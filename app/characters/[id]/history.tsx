@@ -16,6 +16,7 @@ import {
   fetchCharacterWorkoutHistory,
   reopenCompletedWorkoutSession,
 } from "../../../lib/supabase/workout_sessions";
+import { theme } from "../../../src/theme/theme";
 
 function formatStartedAt(startedAtValue: string): string {
   const startedAt = new Date(startedAtValue);
@@ -253,7 +254,7 @@ export default function WorkoutHistoryScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: "#f6f8fb",
+    backgroundColor: theme.colors.bg,
   },
   centerContainer: {
     flex: 1,
@@ -261,7 +262,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     padding: 24,
     gap: 8,
-    backgroundColor: "#f6f8fb",
+    backgroundColor: theme.colors.bg,
   },
   listContent: {
     flexGrow: 1,
@@ -269,19 +270,18 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   sessionCard: {
-    backgroundColor: "#ffffff",
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "#dbe4ee",
-    padding: 16,
+    backgroundColor: theme.colors.surface,
+    borderRadius: theme.radii.card,
+    padding: 18,
     gap: 12,
+    ...theme.shadows.card,
   },
   sessionHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "flex-start",
     borderBottomWidth: 1,
-    borderBottomColor: "#f1f5f9",
+    borderBottomColor: theme.colors.divider,
     paddingBottom: 10,
     gap: 10,
   },
@@ -290,13 +290,13 @@ const styles = StyleSheet.create({
   },
   routineTitle: {
     fontSize: 16,
-    fontWeight: "800",
-    color: "#172033",
+    fontWeight: "700",
+    color: theme.colors.textPrimary,
   },
   dateText: {
     fontSize: 12,
-    color: "#64748b",
-    fontWeight: "600",
+    color: theme.colors.textSecondary,
+    fontWeight: "500",
     marginTop: 2,
   },
   headerStats: {
@@ -308,11 +308,11 @@ const styles = StyleSheet.create({
   statPill: {
     fontSize: 11,
     fontWeight: "700",
-    color: "#0f766e",
-    backgroundColor: "#f0fdfa",
-    paddingHorizontal: 8,
+    color: theme.colors.accentDark,
+    backgroundColor: theme.colors.surfaceTint,
+    paddingHorizontal: 9,
     paddingVertical: 4,
-    borderRadius: 6,
+    borderRadius: theme.radii.pill,
   },
   exercisesList: {
     gap: 8,
@@ -327,41 +327,40 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 13,
     fontWeight: "700",
-    color: "#334155",
+    color: theme.colors.textPrimary,
   },
   exerciseDetails: {
     flexShrink: 1,
     fontSize: 12,
-    fontWeight: "600",
-    color: "#64748b",
+    fontWeight: "500",
+    color: theme.colors.textSecondary,
     textAlign: "right",
   },
   emptyCard: {
-    backgroundColor: "#ffffff",
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "#dbe4ee",
+    backgroundColor: theme.colors.surface,
+    borderRadius: theme.radii.card,
     padding: 24,
     alignItems: "center",
     gap: 6,
     marginTop: 40,
+    ...theme.shadows.card,
   },
   emptyTitle: {
     fontSize: 16,
-    fontWeight: "800",
-    color: "#172033",
+    fontWeight: "700",
+    color: theme.colors.textPrimary,
     textAlign: "center",
   },
   mutedText: {
     fontSize: 13,
-    color: "#64748b",
+    color: theme.colors.textSecondary,
     textAlign: "center",
   },
   reopenButton: {
     alignItems: "center",
-    paddingVertical: 10,
-    backgroundColor: "#0f766e",
-    borderRadius: 8,
+    paddingVertical: 11,
+    backgroundColor: theme.colors.accent,
+    borderRadius: theme.radii.pill,
   },
   reopenButtonText: {
     color: "#ffffff",

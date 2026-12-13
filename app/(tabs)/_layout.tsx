@@ -1,29 +1,39 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Tabs } from "expo-router";
+import { Platform } from "react-native";
+import { theme } from "../../src/theme/theme";
 
 export default function TabsLayout() {
   return (
     <Tabs
         screenOptions={{
             headerShown: false,
-            tabBarActiveTintColor: "#0f766e",
-            tabBarInactiveTintColor: "#64748b",
+            tabBarActiveTintColor: theme.colors.accent,
+            tabBarInactiveTintColor: theme.colors.textSecondary,
+            tabBarActiveBackgroundColor: theme.colors.surfaceTint,
+            tabBarItemStyle: {
+                borderRadius: theme.radii.pill,
+                marginHorizontal: 6,
+                marginVertical: 6,
+            },
             tabBarLabelStyle: {
                 fontSize: 12,
                 fontWeight: "700",
+                marginBottom: 2,
             },
             tabBarStyle: {
-                height: 70,
-                paddingTop: 8,
-                paddingBottom: 10,
-                borderTopWidth: 1,
-                borderTopColor: "#dbe4ee",
-                backgroundColor: "#ffffff",
-                shadowColor: "#101828",
-                shadowOffset: { width: 0, height: -6 },
-                shadowOpacity: 0.08,
-                shadowRadius: 16,
-                elevation: 12,
+                position: "absolute",
+                left: 24,
+                right: 24,
+                bottom: Platform.OS === "ios" ? 24 : 18,
+                height: 68,
+                borderRadius: theme.radii.pill,
+                borderTopWidth: 0,
+                borderWidth: 1,
+                borderColor: theme.colors.border,
+                backgroundColor: theme.colors.surface,
+                paddingHorizontal: 8,
+                ...theme.shadows.floating,
             },
         }}
     >
