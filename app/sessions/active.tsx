@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   ScrollView,
@@ -14,19 +15,30 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { supabase } from "../../lib/supabase/client";
-import { PlannedExercise } from "../../lib/supabase/workout_plans";
+import {
+  fetchVariantOverrides,
+  PlannedExercise,
+  ResolvedPlannedExercise,
+  resolveRoutineExercises,
+} from "../../lib/supabase/workout_plans";
 import {
   ActiveSessionDetails,
   completeWorkoutSession,
   createActiveWorkoutSession,
+  deleteWorkoutSet,
+  discardWorkoutSession,
   fetchLastExercisePerformance,
   fetchOpenWorkoutSession,
   fetchWorkoutSessionById,
   PreviousExercisePerformance,
   recordWorkoutSet,
+  updateWorkoutSet,
 } from "../../lib/supabase/workout_sessions";
+import { theme } from "../../src/theme/theme";
 
 interface LoggedSetData {
+  id?: string;
+  setNumber: number;
   weight: string;
   reps: string;
 }
@@ -34,6 +46,13 @@ interface LoggedSetData {
 interface CurrentSetInputs {
   weight: string;
   reps: string;
+}
+
+interface EditingSetTarget {
+  exerciseId: string;
+  exerciseName: string;
+  setIndex: number;
+  set: LoggedSetData;
 }
 
 function formatElapsedTime(totalSeconds: number): string {
@@ -45,6 +64,14 @@ function formatElapsedTime(totalSeconds: number): string {
     : `${minutes}:${String(seconds).padStart(2, "0")}`;
 }
 
+function showCrossPlatformAlert(title: string, message: string) {
+  if (Platform.OS === "web") {
+    window.alert(`${title}\n\n${message}`);
+  } else {
+    Alert.alert(title, message);
+  }
+}
+
 export default function ActiveSessionScreen() {
   const router = useRouter();
   const {
@@ -54,43 +81,65 @@ export default function ActiveSessionScreen() {
     routineId: routineIdParam,
     routineName: routineNameParam,
     sessionId: sessionIdParam,
-  } =
-    useLocalSearchParams<{
-      characterId?: string | string[];
-      id?: string | string[];
-      routineDayId?: string | string[];
-      routineId?: string | string[];
-      routineName?: string | string[];
-      sessionId?: string | string[];
-    }>();
+    variantId: variantIdParam,
+  } = useLocalSearchParams<{
+    characterId?: string | string[];
+    id?: string | string[];
+    routineDayId?: string | string[];
+    routineId?: string | string[];
+    routineName?: string | string[];
+    sessionId?: string | string[];
+    variantId?: string | string[];
+  }>();
 
   const characterId = Array.isArray(characterIdParam) ? characterIdParam[0] : characterIdParam;
   const routineDayId = Array.isArray(routineDayIdParam) ? routineDayIdParam[0] : routineDayIdParam;
-  const routineId = (Array.isArray(routineIdParam) ? routineIdParam[0] : routineIdParam) ??
+  const routineId =
+    (Array.isArray(routineIdParam) ? routineIdParam[0] : routineIdParam) ??
     (Array.isArray(id) ? id[0] : id);
   const routineName = Array.isArray(routineNameParam) ? routineNameParam[0] : routineNameParam;
   const requestedSessionId = Array.isArray(sessionIdParam) ? sessionIdParam[0] : sessionIdParam;
+  const requestedVariantId = Array.isArray(variantIdParam) ? variantIdParam[0] : variantIdParam;
 
   const [sessionId, setSessionId] = useState<string | null>(requestedSessionId ?? null);
+  const [activeCharacterId, setActiveCharacterId] = useState<string | null>(characterId ?? null);
   const [activeRoutineName, setActiveRoutineName] = useState(routineName ?? "");
   const [persistedLoggedSetsCount, setPersistedLoggedSetsCount] = useState(0);
-  const [exercises, setExercises] = useState<PlannedExercise[]>([]);
+  const [exercises, setExercises] = useState<ResolvedPlannedExercise[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loggedHistory, setLoggedHistory] = useState<Record<string, LoggedSetData[]>>({});
   const [currentInputs, setCurrentInputs] = useState<Record<string, CurrentSetInputs>>({});
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [workoutStartedAt, setWorkoutStartedAt] = useState<string | null>(null);
-  const [baselines, setBaselines] = useState<
-    Record<string, PreviousExercisePerformance | null>
-  >({});
+  const [baselines, setBaselines] = useState<Record<string, PreviousExercisePerformance | null>>({});
   const [baselineLoading, setBaselineLoading] = useState<Record<string, boolean>>({});
   const [baselineErrors, setBaselineErrors] = useState<Record<string, boolean>>({});
   const [isSubmittingWorkout, setIsSubmittingWorkout] = useState(false);
   const [isFinishConfirmOpen, setIsFinishConfirmOpen] = useState(false);
+  const [isDiscardConfirmOpen, setIsDiscardConfirmOpen] = useState(false);
+  const [isDiscardingWorkout, setIsDiscardingWorkout] = useState(false);
   const [savingExerciseId, setSavingExerciseId] = useState<string | null>(null);
+
+  // Rest timer state
+  const [restSecondsLeft, setRestSecondsLeft] = useState(0);
+
+  // Edit/delete logged set modal state
+  const [editingSet, setEditingSet] = useState<EditingSetTarget | null>(null);
+  const [editWeight, setEditWeight] = useState("");
+  const [editReps, setEditReps] = useState("");
+  const [isUpdatingSet, setIsUpdatingSet] = useState(false);
+
+  // Add ad-hoc exercise modal state
+  const [isAddExerciseOpen, setIsAddExerciseOpen] = useState(false);
+  const [newExerciseName, setNewExerciseName] = useState("");
+  const [newExerciseSets, setNewExerciseSets] = useState("3");
+  const [newExerciseMinReps, setNewExerciseMinReps] = useState("8");
+  const [newExerciseMaxReps, setNewExerciseMaxReps] = useState("12");
+
   const isSubmittingWorkoutRef = useRef(false);
   const savingSetRef = useRef(false);
+
   const totalLoggedSetsCount = persistedLoggedSetsCount;
   const remainingSetsCount = exercises.reduce(
     (sum, exercise) =>
@@ -98,18 +147,32 @@ export default function ActiveSessionScreen() {
     0
   );
 
+  // Elapsed workout timer
   useEffect(() => {
     if (!workoutStartedAt) {
       return;
     }
 
     const updateElapsed = () => {
-      setElapsedSeconds(Math.max(0, Math.floor((Date.now() - Date.parse(workoutStartedAt)) / 1000)));
+      setElapsedSeconds(
+        Math.max(0, Math.floor((Date.now() - Date.parse(workoutStartedAt)) / 1000))
+      );
     };
     updateElapsed();
     const timer = setInterval(updateElapsed, 1000);
     return () => clearInterval(timer);
   }, [workoutStartedAt]);
+
+  // Countdown rest timer
+  useEffect(() => {
+    if (restSecondsLeft <= 0) {
+      return;
+    }
+    const timer = setInterval(() => {
+      setRestSecondsLeft((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [restSecondsLeft]);
 
   useEffect(() => {
     let isActive = true;
@@ -136,6 +199,7 @@ export default function ActiveSessionScreen() {
               characterId,
               routineId,
               routineDayId: routineDayId ?? null,
+              variantId: requestedVariantId || null,
               routineNameSnapshot: routineName,
             });
             activeSession = await fetchWorkoutSessionById(newSessionId);
@@ -148,37 +212,80 @@ export default function ActiveSessionScreen() {
         }
 
         const resolvedRoutineId = activeSession.routine_id ?? routineId;
-        const resolvedRoutineDayId = activeSession.routine_day_id ?? routineDayId;
+        const resolvedVariantId = activeSession.variant_id ?? (requestedVariantId || null);
         if (!resolvedRoutineId) {
           throw new Error("A workout routine is required.");
         }
 
-        let exerciseQuery = supabase.from("planned_exercises").select("*");
-        exerciseQuery = resolvedRoutineDayId
-          ? exerciseQuery.eq("routine_day_id", resolvedRoutineDayId)
-          : exerciseQuery.eq("routine_id", resolvedRoutineId);
-        const exerciseResult = await exerciseQuery.order("order_index", { ascending: true });
+        const [exerciseResult, variantOverrides] = await Promise.all([
+          supabase
+            .from("planned_exercises")
+            .select("*")
+            .eq("routine_id", resolvedRoutineId)
+            .order("order_index", { ascending: true }),
+          resolvedVariantId ? fetchVariantOverrides(resolvedVariantId) : Promise.resolve([]),
+        ]);
 
         if (exerciseResult.error) {
           throw exerciseResult.error;
         }
 
         if (isActive) {
-          const loadedExercises = (exerciseResult.data ?? []) as PlannedExercise[];
+          const planned = resolveRoutineExercises(
+            (exerciseResult.data ?? []) as PlannedExercise[],
+            variantOverrides
+          );
+          const plannedNames = new Set(planned.map((e) => e.exercise_name));
+
+          // Restore any ad-hoc exercises that already have logged sets in this session
+          const adHocNames: string[] = [];
+          for (const set of activeSession.logged_sets) {
+            if (set.is_completed && !plannedNames.has(set.exercise_name) && !adHocNames.includes(set.exercise_name)) {
+              adHocNames.push(set.exercise_name);
+            }
+          }
+
+          const adHocExercises: ResolvedPlannedExercise[] = adHocNames.map((name, idx) => {
+            const count = activeSession.logged_sets.filter(
+              (s) => s.exercise_name === name && s.is_completed
+            ).length;
+            return {
+              id: `adhoc-${idx}-${name}`,
+              routine_day_id: activeSession.routine_day_id ?? "",
+              routine_id: activeSession.routine_id,
+              exercise_name: name,
+              target_sets: Math.max(3, count),
+              min_reps: 8,
+              max_reps: 12,
+              rest_seconds: 90,
+              order_index: planned.length + idx,
+              isSwapped: false,
+              baseExerciseName: name,
+            };
+          });
+
+          const loadedExercises = [...planned, ...adHocExercises];
           const existingHistory: Record<string, LoggedSetData[]> = {};
-          for (const exercise of loadedExercises) {
-            existingHistory[exercise.id] = activeSession.logged_sets
+          const adjustedExercises = loadedExercises.map((exercise) => {
+            const setsForExercise = activeSession.logged_sets
               .filter((set) => set.exercise_name === exercise.exercise_name && set.is_completed)
               .sort((left, right) => left.set_number - right.set_number)
               .map((set) => ({
+                id: set.id,
+                setNumber: set.set_number,
                 weight: String(set.weight_used),
                 reps: String(set.reps_completed),
               }));
-          }
+            existingHistory[exercise.id] = setsForExercise;
+            return setsForExercise.length > exercise.target_sets
+              ? { ...exercise, target_sets: setsForExercise.length }
+              : exercise;
+          });
 
           setSessionId(activeSession.id);
+          setActiveCharacterId(activeSession.character_id);
           setActiveRoutineName(activeSession.routine_name_snapshot);
-          setExercises(loadedExercises);
+          setExercises(adjustedExercises);
           setLoggedHistory(existingHistory);
           setPersistedLoggedSetsCount(
             activeSession.logged_sets.filter((set) => set.is_completed).length
@@ -188,13 +295,13 @@ export default function ActiveSessionScreen() {
           setBaselineErrors({});
 
           const loadingState = Object.fromEntries(
-            loadedExercises.map((exercise) => [exercise.id, Boolean(activeSession.character_id)])
+            adjustedExercises.map((exercise) => [exercise.id, Boolean(activeSession.character_id)])
           );
           setBaselineLoading(loadingState);
 
-          if (activeSession.character_id && loadedExercises.length > 0) {
+          if (activeSession.character_id && adjustedExercises.length > 0) {
             const exerciseIdsByName = new Map<string, string[]>();
-            for (const exercise of loadedExercises) {
+            for (const exercise of adjustedExercises) {
               const exerciseIds = exerciseIdsByName.get(exercise.exercise_name) ?? [];
               exerciseIds.push(exercise.id);
               exerciseIdsByName.set(exercise.exercise_name, exerciseIds);
@@ -205,7 +312,8 @@ export default function ActiveSessionScreen() {
                 try {
                   const performance = await fetchLastExercisePerformance(
                     activeSession.character_id,
-                    exerciseName
+                    exerciseName,
+                    activeSession.id
                   );
                   return { exerciseIds, performance, error: false };
                 } catch (err) {
@@ -254,7 +362,7 @@ export default function ActiveSessionScreen() {
     return () => {
       isActive = false;
     };
-  }, [characterId, requestedSessionId, routineDayId, routineId, routineName]);
+  }, [characterId, requestedSessionId, requestedVariantId, routineDayId, routineId, routineName]);
 
   async function handleCompleteSet(exercise: PlannedExercise) {
     if (savingSetRef.current) {
@@ -271,14 +379,15 @@ export default function ActiveSessionScreen() {
     const weight = Number(currentWeight);
     const reps = Number(currentReps);
     if (!Number.isFinite(weight) || weight < 0 || !Number.isInteger(reps) || reps < 1) {
-      const message = "Enter a valid non-negative weight and positive whole-number reps.";
-      if (Platform.OS === "web") {
-        window.alert(message);
-      } else {
-        Alert.alert("Invalid set data", message);
-      }
+      showCrossPlatformAlert(
+        "Invalid set data",
+        "Enter a valid non-negative weight and positive whole-number reps."
+      );
       return;
     }
+
+    const nextSetNumber =
+      currentHistory.reduce((highest, s) => Math.max(highest, s.setNumber), 0) + 1;
 
     savingSetRef.current = true;
     setSavingExerciseId(exercise.id);
@@ -287,19 +396,24 @@ export default function ActiveSessionScreen() {
       if (!sessionId) {
         throw new Error("The active workout session is not ready to save sets.");
       }
-      await recordWorkoutSet(sessionId, {
+      const insertedId = await recordWorkoutSet(sessionId, {
         exercise_name: exercise.exercise_name,
-        set_number: currentHistory.length + 1,
+        set_number: nextSetNumber,
         weight_used: weight,
         reps_completed: reps,
       });
       setPersistedLoggedSetsCount((previous) => previous + 1);
       setLoggedHistory((previous) => ({
         ...previous,
-        [exercise.id]: [...(previous[exercise.id] ?? []), {
-          weight: currentWeight,
-          reps: currentReps,
-        }],
+        [exercise.id]: [
+          ...(previous[exercise.id] ?? []),
+          {
+            id: insertedId,
+            setNumber: nextSetNumber,
+            weight: currentWeight,
+            reps: currentReps,
+          },
+        ],
       }));
       setCurrentInputs((previous) => ({
         ...previous,
@@ -308,40 +422,198 @@ export default function ActiveSessionScreen() {
           reps: String(exercise.min_reps),
         },
       }));
+      // Start rest timer automatically
+      setRestSecondsLeft(exercise.rest_seconds && exercise.rest_seconds > 0 ? exercise.rest_seconds : 90);
     } catch (err) {
       console.error("Failed to save workout set:", err);
       const message = err instanceof Error ? err.message : "Could not save this set.";
-      Alert.alert("Set not saved", `${message}\nYour inputs are still here. Try saving again.`, [
-        { text: "Keep Editing", style: "cancel" },
-        {
-          text: "Retry",
-          onPress: () => void handleCompleteSet(exercise),
-        },
-      ]);
+      if (Platform.OS === "web") {
+        if (
+          window.confirm(
+            `Set not saved\n\n${message}\nYour inputs are still here. Retry saving?`
+          )
+        ) {
+          savingSetRef.current = false;
+          setSavingExerciseId(null);
+          void handleCompleteSet(exercise);
+          return;
+        }
+      } else {
+        Alert.alert("Set not saved", `${message}\nYour inputs are still here. Try saving again.`, [
+          { text: "Keep Editing", style: "cancel" },
+          {
+            text: "Retry",
+            onPress: () => void handleCompleteSet(exercise),
+          },
+        ]);
+      }
     } finally {
       savingSetRef.current = false;
       setSavingExerciseId(null);
     }
   }
 
-  function handlePromptFinishWorkout() {
-    if (savingSetRef.current) {
-      const message = "Wait for the current set to finish saving before completing this workout.";
-      if (Platform.OS === "web") {
-        window.alert(message);
-      } else {
-        Alert.alert("Set still saving", message);
-      }
+  function handleAddExtraSet(exerciseId: string) {
+    setExercises((prev) =>
+      prev.map((ex) => (ex.id === exerciseId ? { ...ex, target_sets: ex.target_sets + 1 } : ex))
+    );
+  }
+
+  function handleOpenEditSet(exercise: PlannedExercise, setIndex: number, set: LoggedSetData) {
+    if (!set.id) {
+      showCrossPlatformAlert("Unavailable", "This set cannot be edited right now.");
+      return;
+    }
+    setEditingSet({
+      exerciseId: exercise.id,
+      exerciseName: exercise.exercise_name,
+      setIndex,
+      set,
+    });
+    setEditWeight(set.weight);
+    setEditReps(set.reps);
+  }
+
+  async function handleSaveEditedSet() {
+    if (!editingSet?.set.id || isUpdatingSet) {
       return;
     }
 
-    if (totalLoggedSetsCount === 0) {
-      const message = "Log at least one set before completing this workout session.";
-      if (Platform.OS === "web") {
-        window.alert(`Empty Workout\n\n${message}`);
-      } else {
-        Alert.alert("Empty Workout", message);
-      }
+    const weight = Number(editWeight || "0");
+    const reps = Number(editReps);
+    if (!Number.isFinite(weight) || weight < 0 || !Number.isInteger(reps) || reps < 1) {
+      showCrossPlatformAlert(
+        "Invalid set data",
+        "Enter a valid non-negative weight and positive whole-number reps."
+      );
+      return;
+    }
+
+    setIsUpdatingSet(true);
+    try {
+      await updateWorkoutSet(editingSet.set.id, {
+        weight_used: weight,
+        reps_completed: reps,
+      });
+      setLoggedHistory((prev) => {
+        const list = [...(prev[editingSet.exerciseId] ?? [])];
+        if (list[editingSet.setIndex]) {
+          list[editingSet.setIndex] = {
+            ...list[editingSet.setIndex],
+            weight: String(weight),
+            reps: String(reps),
+          };
+        }
+        return { ...prev, [editingSet.exerciseId]: list };
+      });
+      setEditingSet(null);
+    } catch (err) {
+      console.error("Failed to update set:", err);
+      showCrossPlatformAlert(
+        "Update Failed",
+        err instanceof Error ? err.message : "Could not update this set."
+      );
+    } finally {
+      setIsUpdatingSet(false);
+    }
+  }
+
+  async function handleDeleteEditedSet() {
+    if (!editingSet?.set.id || isUpdatingSet) {
+      return;
+    }
+
+    setIsUpdatingSet(true);
+    try {
+      await deleteWorkoutSet(editingSet.set.id);
+      setLoggedHistory((prev) => {
+        const list = (prev[editingSet.exerciseId] ?? []).filter(
+          (_, idx) => idx !== editingSet.setIndex
+        );
+        return { ...prev, [editingSet.exerciseId]: list };
+      });
+      setPersistedLoggedSetsCount((prev) => Math.max(0, prev - 1));
+      setEditingSet(null);
+    } catch (err) {
+      console.error("Failed to delete set:", err);
+      showCrossPlatformAlert(
+        "Delete Failed",
+        err instanceof Error ? err.message : "Could not delete this set."
+      );
+    } finally {
+      setIsUpdatingSet(false);
+    }
+  }
+
+  function handleAddAdHocExercise() {
+    const trimmed = newExerciseName.trim();
+    if (!trimmed) {
+      showCrossPlatformAlert("Missing Name", "Enter an exercise name.");
+      return;
+    }
+
+    const sets = Number.parseInt(newExerciseSets, 10);
+    const min = Number.parseInt(newExerciseMinReps, 10);
+    const max = Number.parseInt(newExerciseMaxReps, 10);
+    if (
+      !Number.isInteger(sets) ||
+      sets < 1 ||
+      !Number.isInteger(min) ||
+      min < 1 ||
+      !Number.isInteger(max) ||
+      max < min
+    ) {
+      showCrossPlatformAlert(
+        "Invalid Targets",
+        "Enter valid sets and reps. Max reps must be at least min reps."
+      );
+      return;
+    }
+
+    const adHocId = `adhoc-${Date.now()}`;
+    const newExercise: ResolvedPlannedExercise = {
+      id: adHocId,
+      routine_day_id: routineDayId ?? "",
+      routine_id: routineId ?? null,
+      exercise_name: trimmed,
+      target_sets: sets,
+      min_reps: min,
+      max_reps: max,
+      rest_seconds: 90,
+      order_index: exercises.length,
+      isSwapped: false,
+      baseExerciseName: trimmed,
+    };
+
+    setExercises((prev) => [...prev, newExercise]);
+    setNewExerciseName("");
+    setNewExerciseSets("3");
+    setNewExerciseMinReps("8");
+    setNewExerciseMaxReps("12");
+    setIsAddExerciseOpen(false);
+
+    if (activeCharacterId) {
+      setBaselineLoading((prev) => ({ ...prev, [adHocId]: true }));
+      void fetchLastExercisePerformance(activeCharacterId, trimmed, sessionId)
+        .then((performance) => {
+          setBaselines((prev) => ({ ...prev, [adHocId]: performance }));
+          setBaselineErrors((prev) => ({ ...prev, [adHocId]: false }));
+        })
+        .catch(() => {
+          setBaselineErrors((prev) => ({ ...prev, [adHocId]: true }));
+        })
+        .finally(() => {
+          setBaselineLoading((prev) => ({ ...prev, [adHocId]: false }));
+        });
+    }
+  }
+
+  function handlePromptFinishWorkout() {
+    if (savingSetRef.current) {
+      showCrossPlatformAlert(
+        "Set still saving",
+        "Wait for the current set to finish saving before completing this workout."
+      );
       return;
     }
 
@@ -353,13 +625,12 @@ export default function ActiveSessionScreen() {
       return;
     }
 
-    if (!sessionId || !characterId) {
-      const message = "The active workout session or character is missing.";
-      if (Platform.OS === "web") {
-        window.alert(message);
-      } else {
-        Alert.alert("Unable to save workout", message);
-      }
+    const targetCharId = activeCharacterId ?? characterId;
+    if (!sessionId || !targetCharId) {
+      showCrossPlatformAlert(
+        "Unable to save workout",
+        "The active workout session or character is missing."
+      );
       return;
     }
 
@@ -370,19 +641,46 @@ export default function ActiveSessionScreen() {
       setIsFinishConfirmOpen(false);
       router.replace({
         pathname: "/characters/[id]",
-        params: { id: characterId },
+        params: { id: targetCharId },
       });
     } catch (err) {
       console.error("Failed to finish workout:", err);
-      const message = err instanceof Error ? err.message : "Failed to record workout session.";
-      if (Platform.OS === "web") {
-        window.alert(message);
-      } else {
-        Alert.alert("Unable to save workout", message);
-      }
+      showCrossPlatformAlert(
+        "Unable to save workout",
+        err instanceof Error ? err.message : "Failed to record workout session."
+      );
     } finally {
       isSubmittingWorkoutRef.current = false;
       setIsSubmittingWorkout(false);
+    }
+  }
+
+  async function handleConfirmDiscardWorkout() {
+    if (!sessionId || isDiscardingWorkout) {
+      return;
+    }
+
+    const targetCharId = activeCharacterId ?? characterId;
+    setIsDiscardingWorkout(true);
+    try {
+      await discardWorkoutSession(sessionId);
+      setIsDiscardConfirmOpen(false);
+      if (targetCharId) {
+        router.replace({
+          pathname: "/characters/[id]",
+          params: { id: targetCharId },
+        });
+      } else {
+        router.back();
+      }
+    } catch (err) {
+      console.error("Failed to discard workout:", err);
+      showCrossPlatformAlert(
+        "Discard Failed",
+        err instanceof Error ? err.message : "Could not discard this workout."
+      );
+    } finally {
+      setIsDiscardingWorkout(false);
     }
   }
 
@@ -391,10 +689,11 @@ export default function ActiveSessionScreen() {
       <Stack.Screen
         options={{
           title: activeRoutineName ? `Workout: ${activeRoutineName}` : "Active Workout",
-          headerShown: false,
-          headerStyle: { backgroundColor: "#0f172a" },
-          headerTintColor: "#ffffff",
-          headerTitleStyle: { fontWeight: "800" },
+          headerShown: true,
+          headerStyle: { backgroundColor: theme.colors.bg },
+          headerShadowVisible: false,
+          headerTintColor: theme.colors.textPrimary,
+          headerTitleStyle: { fontWeight: "700", fontSize: 17, color: theme.colors.textPrimary },
           headerBackVisible: false,
           gestureEnabled: false,
         }}
@@ -416,7 +715,10 @@ export default function ActiveSessionScreen() {
           </View>
         </View>
       ) : (
-        <ScrollView contentContainerStyle={styles.scrollContent}>
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+        >
           {workoutStartedAt ? (
             <View style={styles.timerCard}>
               <Text style={styles.timerLabel}>WORKOUT IN PROGRESS</Text>
@@ -424,9 +726,58 @@ export default function ActiveSessionScreen() {
             </View>
           ) : null}
 
+          {/* Rest Timer Bar */}
+          <View style={styles.restTimerCard}>
+            {restSecondsLeft > 0 ? (
+              <View style={styles.restTimerActiveRow}>
+                <View>
+                  <Text style={styles.restTimerLabel}>REST TIMER</Text>
+                  <Text style={styles.restTimerValue}>{formatElapsedTime(restSecondsLeft)}</Text>
+                </View>
+                <View style={styles.restTimerControls}>
+                  <TouchableOpacity
+                    style={styles.restAdjustBtn}
+                    onPress={() => setRestSecondsLeft((s) => Math.max(0, s - 15))}
+                  >
+                    <Text style={styles.restAdjustBtnText}>-15s</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.restAdjustBtn}
+                    onPress={() => setRestSecondsLeft((s) => s + 15)}
+                  >
+                    <Text style={styles.restAdjustBtnText}>+15s</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.restSkipBtn}
+                    onPress={() => setRestSecondsLeft(0)}
+                  >
+                    <Text style={styles.restSkipBtnText}>Skip</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ) : (
+              <View style={styles.restTimerIdleRow}>
+                <Text style={styles.restTimerIdleLabel}>Rest Timer:</Text>
+                <View style={styles.restTimerControls}>
+                  {[60, 90, 120].map((sec) => (
+                    <TouchableOpacity
+                      key={sec}
+                      style={styles.restPresetBtn}
+                      onPress={() => setRestSecondsLeft(sec)}
+                    >
+                      <Text style={styles.restPresetBtnText}>{sec}s</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+            )}
+          </View>
+
           {exercises.length === 0 ? (
             <View style={styles.emptyCard}>
-              <Text style={styles.emptyText}>No planned exercises found for this routine.</Text>
+              <Text style={styles.emptyText}>
+                No planned exercises found for this routine. Add one below to start logging.
+              </Text>
             </View>
           ) : (
             exercises.map((exercise) => {
@@ -450,12 +801,24 @@ export default function ActiveSessionScreen() {
                 <View key={exercise.id} style={styles.exerciseCard}>
                   <View style={styles.exerciseHeader}>
                     <View style={styles.exerciseDetails}>
-                      <Text style={styles.exerciseName}>{exercise.exercise_name}</Text>
+                      <View style={styles.exerciseTitleRow}>
+                        <Text style={styles.exerciseName}>{exercise.exercise_name}</Text>
+                        {exercise.isSwapped ? (
+                          <View style={styles.swappedBadge}>
+                            <Text style={styles.swappedBadgeText}>Swapped</Text>
+                          </View>
+                        ) : null}
+                      </View>
                       <Text style={styles.targetReps}>
                         Target: {exercise.target_sets} sets × {exercise.min_reps}–{exercise.max_reps} reps
                       </Text>
                     </View>
-                    <Text style={[styles.progressBadge, isAllSetsCompleted && styles.progressBadgeDone]}>
+                    <Text
+                      style={[
+                        styles.progressBadge,
+                        isAllSetsCompleted && styles.progressBadgeDone,
+                      ]}
+                    >
                       {isAllSetsCompleted
                         ? "Completed ✓"
                         : `Set ${currentSetNumber} of ${exercise.target_sets}`}
@@ -463,21 +826,31 @@ export default function ActiveSessionScreen() {
                   </View>
 
                   {history.length > 0 ? (
-                    <View style={styles.historyChipsRow}>
-                      {history.map((set, index) => (
-                        <View key={`${exercise.id}-${index}`} style={styles.historyChip}>
-                          <Text style={styles.historyChipText}>
-                            Set {index + 1}: {set.weight} lb × {set.reps} reps
-                          </Text>
-                        </View>
-                      ))}
+                    <View style={styles.historyChipsWrap}>
+                      <View style={styles.historyChipsRow}>
+                        {history.map((set, index) => (
+                          <TouchableOpacity
+                            key={set.id ?? `${exercise.id}-${index}`}
+                            style={styles.historyChip}
+                            onPress={() => handleOpenEditSet(exercise, index, set)}
+                            activeOpacity={0.75}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Edit set ${index + 1} of ${exercise.exercise_name}`}
+                          >
+                            <Text style={styles.historyChipText}>
+                              Set {index + 1}: {set.weight} lb × {set.reps} ✎
+                            </Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                      <Text style={styles.editHintText}>Tap any logged set to edit or delete</Text>
                     </View>
                   ) : null}
 
                   {!isAllSetsCompleted ? (
                     <>
                       <View style={styles.baselineRow} accessibilityLiveRegion="polite">
-                        <Text style={styles.baselineLabel}>Current Best:</Text>
+                        <Text style={styles.baselineLabel}>Last Time:</Text>
                         {baselineLoading[exercise.id] ? (
                           <Text style={styles.baselineValueMuted}>Loading baseline...</Text>
                         ) : baselineErrors[exercise.id] ? (
@@ -550,14 +923,23 @@ export default function ActiveSessionScreen() {
                             accessibilityRole="button"
                             accessibilityLabel={`Log set ${currentSetNumber} of ${exercise.exercise_name}`}
                           >
-                            <Text style={styles.completeSetButtonText}>Log Set {currentSetNumber}</Text>
+                            <Text style={styles.completeSetButtonText}>
+                              Log Set {currentSetNumber}
+                            </Text>
                           </TouchableOpacity>
                         </View>
                       </View>
                     </>
                   ) : (
-                    <View style={styles.doneBanner}>
-                      <Text style={styles.doneBannerText}>All sets finished for this exercise</Text>
+                    <View style={styles.doneBannerRow}>
+                      <Text style={styles.doneBannerText}>All target sets finished</Text>
+                      <TouchableOpacity
+                        style={styles.extraSetButton}
+                        onPress={() => handleAddExtraSet(exercise.id)}
+                        accessibilityRole="button"
+                      >
+                        <Text style={styles.extraSetButtonText}>+ Extra Set</Text>
+                      </TouchableOpacity>
                     </View>
                   )}
                 </View>
@@ -565,21 +947,183 @@ export default function ActiveSessionScreen() {
             })
           )}
 
+          {/* Add Ad-hoc Exercise Button */}
+          <TouchableOpacity
+            style={styles.addExerciseButton}
+            onPress={() => setIsAddExerciseOpen(true)}
+            accessibilityRole="button"
+          >
+            <Text style={styles.addExerciseButtonText}>+ Add Exercise to This Workout</Text>
+          </TouchableOpacity>
+
           {workoutStartedAt ? (
-            <TouchableOpacity
-              style={[styles.finishButton, isSubmittingWorkout && styles.disabledButton]}
-              onPress={handlePromptFinishWorkout}
-              disabled={isSubmittingWorkout}
-              accessibilityRole="button"
-            >
-              <Text style={styles.finishButtonText}>
-                {isSubmittingWorkout ? "Saving Workout..." : "Finish Workout"}
-              </Text>
-            </TouchableOpacity>
+            <View style={styles.sessionFooterActions}>
+              <TouchableOpacity
+                style={[styles.finishButton, isSubmittingWorkout && styles.disabledButton]}
+                onPress={handlePromptFinishWorkout}
+                disabled={isSubmittingWorkout || isDiscardingWorkout}
+                accessibilityRole="button"
+              >
+                <Text style={styles.finishButtonText}>
+                  {isSubmittingWorkout ? "Saving Workout..." : "Finish Workout"}
+                </Text>
+              </TouchableOpacity>
+            </View>
           ) : null}
         </ScrollView>
       )}
 
+      {/* Edit / Delete Logged Set Modal */}
+      <Modal
+        visible={editingSet !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (!isUpdatingSet) {
+            setEditingSet(null);
+          }
+        }}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+          style={styles.confirmModalOverlay}
+        >
+          <View style={styles.confirmModalCard}>
+            <Text style={styles.confirmModalTitle}>
+              Edit Set {editingSet ? editingSet.setIndex + 1 : ""}
+            </Text>
+            <Text style={styles.confirmModalMessage}>{editingSet?.exerciseName}</Text>
+
+            <View style={styles.stepperInputsRow}>
+              <View style={styles.inputGroup}>
+                <Text style={styles.inputMiniLabel}>Weight (lb)</Text>
+                <TextInput
+                  style={styles.stepperInput}
+                  keyboardType="numeric"
+                  value={editWeight}
+                  onChangeText={setEditWeight}
+                />
+              </View>
+              <View style={styles.inputGroup}>
+                <Text style={styles.inputMiniLabel}>Reps</Text>
+                <TextInput
+                  style={styles.stepperInput}
+                  keyboardType="numeric"
+                  value={editReps}
+                  onChangeText={setEditReps}
+                />
+              </View>
+            </View>
+
+            <View style={styles.confirmModalActions}>
+              <TouchableOpacity
+                style={[styles.confirmButton, styles.confirmCancelBtn]}
+                onPress={() => setEditingSet(null)}
+                disabled={isUpdatingSet}
+              >
+                <Text style={styles.confirmCancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.confirmButton,
+                  styles.confirmFinishBtn,
+                  isUpdatingSet && styles.disabledButton,
+                ]}
+                onPress={() => void handleSaveEditedSet()}
+                disabled={isUpdatingSet}
+              >
+                <Text style={styles.confirmFinishText}>
+                  {isUpdatingSet ? "Saving..." : "Save"}
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            <TouchableOpacity
+              style={[styles.deleteSetLink, isUpdatingSet && styles.disabledButton]}
+              onPress={() => void handleDeleteEditedSet()}
+              disabled={isUpdatingSet}
+            >
+              <Text style={styles.deleteSetLinkText}>Delete This Set</Text>
+            </TouchableOpacity>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      {/* Add Ad-hoc Exercise Modal */}
+      <Modal
+        visible={isAddExerciseOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setIsAddExerciseOpen(false)}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+          style={styles.confirmModalOverlay}
+        >
+          <View style={styles.confirmModalCard}>
+            <Text style={styles.confirmModalTitle}>Add Exercise</Text>
+            <Text style={styles.confirmModalMessage}>
+              Log an extra movement in this session without changing your saved plan.
+            </Text>
+
+            <TextInput
+              style={styles.modalInput}
+              placeholder="Exercise name (e.g. Cable Fly)"
+              placeholderTextColor="#94a3b8"
+              value={newExerciseName}
+              onChangeText={setNewExerciseName}
+              autoFocus
+            />
+
+            <View style={styles.stepperInputsRow}>
+              <View style={styles.inputGroup}>
+                <Text style={styles.inputMiniLabel}>Sets</Text>
+                <TextInput
+                  style={styles.stepperInput}
+                  keyboardType="number-pad"
+                  value={newExerciseSets}
+                  onChangeText={setNewExerciseSets}
+                />
+              </View>
+              <View style={styles.inputGroup}>
+                <Text style={styles.inputMiniLabel}>Min Reps</Text>
+                <TextInput
+                  style={styles.stepperInput}
+                  keyboardType="number-pad"
+                  value={newExerciseMinReps}
+                  onChangeText={setNewExerciseMinReps}
+                />
+              </View>
+              <View style={styles.inputGroup}>
+                <Text style={styles.inputMiniLabel}>Max Reps</Text>
+                <TextInput
+                  style={styles.stepperInput}
+                  keyboardType="number-pad"
+                  value={newExerciseMaxReps}
+                  onChangeText={setNewExerciseMaxReps}
+                />
+              </View>
+            </View>
+
+            <View style={styles.confirmModalActions}>
+              <TouchableOpacity
+                style={[styles.confirmButton, styles.confirmCancelBtn]}
+                onPress={() => setIsAddExerciseOpen(false)}
+              >
+                <Text style={styles.confirmCancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.confirmButton, styles.confirmFinishBtn]}
+                onPress={handleAddAdHocExercise}
+              >
+                <Text style={styles.confirmFinishText}>Add</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      {/* Finish Workout Confirmation Modal */}
       <Modal
         visible={isFinishConfirmOpen}
         transparent
@@ -595,16 +1139,22 @@ export default function ActiveSessionScreen() {
             <Text style={styles.confirmModalTitle}>Finish Workout?</Text>
 
             <Text style={styles.confirmModalMessage}>
-              You have logged{" "}
-              <Text style={styles.boldText}>
-                {totalLoggedSetsCount} set{totalLoggedSetsCount === 1 ? "" : "s"}
-              </Text>
-              .
-              {remainingSetsCount > 0
-                ? ` ${remainingSetsCount} planned set${remainingSetsCount === 1 ? "" : "s"} remain unfinished.`
-                : ""}
-              {"\n\n"}
-              Finishing will stop your workout timer and save this session to your history.
+              {totalLoggedSetsCount === 0 ? (
+                "You haven't logged any sets yet. Log at least one set to save this session, or discard it below."
+              ) : (
+                <>
+                  You have logged{" "}
+                  <Text style={styles.boldText}>
+                    {totalLoggedSetsCount} set{totalLoggedSetsCount === 1 ? "" : "s"}
+                  </Text>
+                  .
+                  {remainingSetsCount > 0
+                    ? ` ${remainingSetsCount} planned set${remainingSetsCount === 1 ? "" : "s"} remain unfinished.`
+                    : ""}
+                  {"\n\n"}
+                  Finishing will stop your workout timer and save this session to your history.
+                </>
+              )}
             </Text>
 
             <View style={styles.confirmModalActions}>
@@ -622,15 +1172,73 @@ export default function ActiveSessionScreen() {
                 style={[
                   styles.confirmButton,
                   styles.confirmFinishBtn,
-                  isSubmittingWorkout && styles.disabledButton,
+                  (isSubmittingWorkout || totalLoggedSetsCount === 0) && styles.disabledButton,
                 ]}
                 onPress={() => void handleConfirmFinishWorkout()}
-                disabled={isSubmittingWorkout}
+                disabled={isSubmittingWorkout || totalLoggedSetsCount === 0}
                 activeOpacity={0.7}
                 accessibilityRole="button"
               >
                 <Text style={styles.confirmFinishText}>
                   {isSubmittingWorkout ? "Saving..." : "Confirm Finish"}
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            <TouchableOpacity
+              style={[styles.discardInlineLink, isSubmittingWorkout && styles.disabledButton]}
+              onPress={() => {
+                setIsFinishConfirmOpen(false);
+                setIsDiscardConfirmOpen(true);
+              }}
+              disabled={isSubmittingWorkout}
+              accessibilityRole="button"
+            >
+              <Text style={styles.discardInlineLinkPrompt}>
+                Started the wrong routine?{" "}
+                <Text style={styles.discardInlineLinkText}>Discard workout</Text>
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Discard Workout Confirmation Modal */}
+      <Modal
+        visible={isDiscardConfirmOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (!isDiscardingWorkout) {
+            setIsDiscardConfirmOpen(false);
+          }
+        }}
+      >
+        <View style={styles.confirmModalOverlay}>
+          <View style={styles.confirmModalCard}>
+            <Text style={styles.confirmModalTitle}>Discard Workout?</Text>
+            <Text style={styles.confirmModalMessage}>
+              This will permanently delete this in-progress session and any sets logged so far.
+            </Text>
+            <View style={styles.confirmModalActions}>
+              <TouchableOpacity
+                style={[styles.confirmButton, styles.confirmCancelBtn]}
+                onPress={() => setIsDiscardConfirmOpen(false)}
+                disabled={isDiscardingWorkout}
+              >
+                <Text style={styles.confirmCancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.confirmButton,
+                  styles.confirmDiscardBtn,
+                  isDiscardingWorkout && styles.disabledButton,
+                ]}
+                onPress={() => void handleConfirmDiscardWorkout()}
+                disabled={isDiscardingWorkout}
+              >
+                <Text style={styles.confirmFinishText}>
+                  {isDiscardingWorkout ? "Discarding..." : "Discard"}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -644,47 +1252,124 @@ export default function ActiveSessionScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: "#f6f8fb",
+    backgroundColor: theme.colors.bg,
   },
   centerContainer: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
     padding: 20,
-    backgroundColor: "#f6f8fb",
+    backgroundColor: theme.colors.bg,
   },
   scrollContent: {
     padding: 16,
     gap: 14,
+    paddingBottom: 32,
   },
   timerCard: {
     alignItems: "center",
-    backgroundColor: "#ecfdf5",
-    borderColor: "#a7f3d0",
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingVertical: 12,
+    backgroundColor: theme.colors.surfaceTint,
+    borderRadius: theme.radii.card,
+    paddingVertical: 14,
     gap: 2,
+    ...theme.shadows.card,
   },
   timerLabel: {
-    color: "#047857",
+    color: theme.colors.accentDark,
     fontSize: 11,
-    fontWeight: "800",
+    fontWeight: "700",
     letterSpacing: 0.5,
   },
   timerValue: {
-    color: "#064e3b",
-    fontSize: 22,
+    color: theme.colors.textPrimary,
+    fontSize: 24,
+    fontWeight: "800",
+    fontVariant: ["tabular-nums"],
+  },
+  restTimerCard: {
+    backgroundColor: theme.colors.surface,
+    borderRadius: theme.radii.card,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    ...theme.shadows.card,
+  },
+  restTimerActiveRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+  },
+  restTimerIdleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+  },
+  restTimerLabel: {
+    color: "#0f766e",
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 0.5,
+  },
+  restTimerValue: {
+    color: "#172033",
+    fontSize: 20,
     fontWeight: "900",
     fontVariant: ["tabular-nums"],
   },
-  exerciseCard: {
-    backgroundColor: "#ffffff",
-    borderRadius: 8,
+  restTimerIdleLabel: {
+    color: "#64748b",
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  restTimerControls: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  restAdjustBtn: {
+    backgroundColor: "#f1f5f9",
     borderWidth: 1,
-    borderColor: "#dbe4ee",
-    padding: 14,
+    borderColor: "#cbd5e1",
+    borderRadius: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  restAdjustBtnText: {
+    color: "#334155",
+    fontSize: 12,
+    fontWeight: "800",
+  },
+  restSkipBtn: {
+    backgroundColor: "#0f766e",
+    borderRadius: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  restSkipBtnText: {
+    color: "#ffffff",
+    fontSize: 12,
+    fontWeight: "800",
+  },
+  restPresetBtn: {
+    backgroundColor: "#f0fdfa",
+    borderWidth: 1,
+    borderColor: "#99f6e4",
+    borderRadius: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  restPresetBtnText: {
+    color: "#0f766e",
+    fontSize: 12,
+    fontWeight: "800",
+  },
+  exerciseCard: {
+    backgroundColor: theme.colors.surface,
+    borderRadius: theme.radii.card,
+    padding: 16,
     gap: 10,
+    ...theme.shadows.card,
   },
   exerciseHeader: {
     flexDirection: "row",
@@ -695,11 +1380,30 @@ const styles = StyleSheet.create({
     borderBottomColor: "#f1f5f9",
     paddingBottom: 8,
   },
+  exerciseTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 6,
+  },
   exerciseName: {
-    flex: 1,
     fontSize: 16,
     fontWeight: "800",
     color: "#172033",
+  },
+  swappedBadge: {
+    backgroundColor: "#fef3c7",
+    borderWidth: 1,
+    borderColor: "#fde68a",
+    borderRadius: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+  },
+  swappedBadgeText: {
+    color: "#92400e",
+    fontSize: 10,
+    fontWeight: "800",
+    textTransform: "uppercase",
   },
   targetReps: {
     fontSize: 12,
@@ -723,6 +1427,9 @@ const styles = StyleSheet.create({
     color: "#047857",
     backgroundColor: "#d1fae5",
   },
+  historyChipsWrap: {
+    gap: 4,
+  },
   historyChipsRow: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -730,14 +1437,21 @@ const styles = StyleSheet.create({
   },
   historyChip: {
     backgroundColor: "#f1f5f9",
-    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+    borderRadius: 6,
     paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingVertical: 5,
   },
   historyChipText: {
     fontSize: 11,
     fontWeight: "700",
-    color: "#475569",
+    color: "#334155",
+  },
+  editHintText: {
+    fontSize: 11,
+    color: "#94a3b8",
+    fontWeight: "600",
   },
   baselineRow: {
     flexDirection: "row",
@@ -801,6 +1515,17 @@ const styles = StyleSheet.create({
     color: "#172033",
     textAlign: "center",
   },
+  modalInput: {
+    backgroundColor: "#ffffff",
+    borderWidth: 1,
+    borderColor: "#cbd5e1",
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 15,
+    fontWeight: "600",
+    color: "#172033",
+  },
   completeSetButton: {
     backgroundColor: "#0f766e",
     borderRadius: 6,
@@ -814,29 +1539,77 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "800",
   },
-  doneBanner: {
+  doneBannerRow: {
     backgroundColor: "#f0fdf4",
     borderWidth: 1,
     borderColor: "#bbf7d0",
     borderRadius: 6,
     paddingVertical: 8,
+    paddingHorizontal: 12,
+    flexDirection: "row",
     alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
   },
   doneBannerText: {
     fontSize: 12,
     fontWeight: "700",
     color: "#16a34a",
   },
-  finishButton: {
-    backgroundColor: "#0f766e",
-    borderRadius: 8,
-    paddingVertical: 14,
+  extraSetButton: {
+    backgroundColor: "#ffffff",
+    borderWidth: 1,
+    borderColor: "#86efac",
+    borderRadius: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  extraSetButtonText: {
+    fontSize: 12,
+    fontWeight: "800",
+    color: "#0f766e",
+  },
+  addExerciseButton: {
+    backgroundColor: theme.colors.surfaceTint,
+    borderWidth: 1,
+    borderColor: theme.colors.accentBorder,
+    borderStyle: "dashed",
+    borderRadius: theme.radii.pill,
+    paddingVertical: 13,
     alignItems: "center",
-    marginTop: 10,
+  },
+  addExerciseButtonText: {
+    color: theme.colors.accentDark,
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  sessionFooterActions: {
+    gap: 10,
+    marginTop: 4,
+  },
+  finishButton: {
+    backgroundColor: theme.colors.accent,
+    borderRadius: theme.radii.pill,
+    paddingVertical: 15,
+    alignItems: "center",
+    ...theme.shadows.card,
   },
   finishButtonText: {
     color: "#ffffff",
     fontSize: 16,
+    fontWeight: "800",
+  },
+  discardButton: {
+    backgroundColor: "#fef2f2",
+    borderWidth: 1,
+    borderColor: "#fecaca",
+    borderRadius: 8,
+    paddingVertical: 12,
+    alignItems: "center",
+  },
+  discardButtonText: {
+    color: "#b91c1c",
+    fontSize: 14,
     fontWeight: "800",
   },
   disabledButton: {
@@ -881,7 +1654,7 @@ const styles = StyleSheet.create({
   confirmModalActions: {
     flexDirection: "row",
     gap: 12,
-    marginTop: 8,
+    marginTop: 4,
   },
   confirmButton: {
     flex: 1,
@@ -903,10 +1676,37 @@ const styles = StyleSheet.create({
   confirmFinishBtn: {
     backgroundColor: "#0f766e",
   },
+  confirmDiscardBtn: {
+    backgroundColor: "#dc2626",
+  },
   confirmFinishText: {
     color: "#ffffff",
     fontSize: 15,
     fontWeight: "700",
+  },
+  deleteSetLink: {
+    alignItems: "center",
+    paddingVertical: 8,
+  },
+  deleteSetLinkText: {
+    color: "#dc2626",
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  discardInlineLink: {
+    alignItems: "center",
+    paddingTop: 6,
+    paddingBottom: 2,
+  },
+  discardInlineLinkPrompt: {
+    color: "#64748b",
+    fontSize: 13,
+    fontWeight: "600",
+    textAlign: "center",
+  },
+  discardInlineLinkText: {
+    color: "#dc2626",
+    fontWeight: "800",
   },
   emptyCard: {
     width: "100%",

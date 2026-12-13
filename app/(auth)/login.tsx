@@ -27,6 +27,7 @@ export default function LogIn() {
     const handleLogIn = async () => {
         if (!email || !password){
             showAlert("Error", "Fill out all of the fields");
+            return;
         }
 
     
@@ -96,7 +97,7 @@ export default function LogIn() {
                     {isLoading ? 
                     (<ActivityIndicator size={24} color="#fff"/>)
                     :
-                    (<Text style={styles.primaryButton}> Sign In </Text>)
+                    (<Text style={styles.primaryButtonText}>Sign In</Text>)
                     }
                 </TouchableOpacity>
 

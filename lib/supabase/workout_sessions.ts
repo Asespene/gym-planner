@@ -29,6 +29,7 @@ export interface ActiveSessionDetails {
   character_id: string;
   routine_id: string | null;
   routine_day_id: string | null;
+  variant_id: string | null;
   routine_name_snapshot: string;
   started_at: string;
   logged_sets: ActiveSessionSet[];
@@ -47,6 +48,7 @@ export async function createActiveWorkoutSession(input: {
   characterId: string;
   routineId: string | null;
   routineDayId: string | null;
+  variantId?: string | null;
   routineNameSnapshot: string;
 }): Promise<string> {
   if (!input.characterId || !input.routineNameSnapshot.trim()) {
@@ -74,6 +76,7 @@ export async function createActiveWorkoutSession(input: {
       character_id: input.characterId,
       routine_id: input.routineId,
       routine_day_id: input.routineDayId,
+      variant_id: input.variantId ?? null,
       routine_name_snapshot: input.routineNameSnapshot.trim(),
       status: "in_progress",
       started_at: new Date().toISOString(),
@@ -102,6 +105,7 @@ export async function fetchWorkoutSessionById(sessionId: string): Promise<Active
       character_id,
       routine_id,
       routine_day_id,
+      variant_id,
       routine_name_snapshot,
       started_at,
       logged_sets (
@@ -146,6 +150,7 @@ export async function fetchOpenWorkoutSession(
       character_id,
       routine_id,
       routine_day_id,
+      variant_id,
       routine_name_snapshot,
       started_at,
       logged_sets (
@@ -181,20 +186,91 @@ export async function fetchOpenWorkoutSession(
 export async function recordWorkoutSet(
   sessionId: string,
   set: CompletedWorkoutSet
-): Promise<void> {
+): Promise<string> {
   if (!sessionId) {
     throw new Error("Session ID is required to save a workout set.");
   }
 
-  const { error } = await supabase.from("logged_sets").insert({
-    ...set,
-    workout_session_id: sessionId,
-    is_completed: true,
-  });
+  const { data, error } = await supabase
+    .from("logged_sets")
+    .insert({
+      ...set,
+      workout_session_id: sessionId,
+      is_completed: true,
+    })
+    .select("id")
+    .single();
 
   if (error) {
     console.error("Error saving workout set:", error);
     throw error;
+  }
+
+  return data.id;
+}
+
+export async function updateWorkoutSet(
+  setId: string,
+  updates: { weight_used: number; reps_completed: number }
+): Promise<void> {
+  if (!setId) {
+    throw new Error("Set ID is required to update a workout set.");
+  }
+
+  const { error } = await supabase
+    .from("logged_sets")
+    .update({
+      weight_used: updates.weight_used,
+      reps_completed: updates.reps_completed,
+    })
+    .eq("id", setId);
+
+  if (error) {
+    console.error("Error updating workout set:", error);
+    throw error;
+  }
+}
+
+export async function deleteWorkoutSet(setId: string): Promise<void> {
+  if (!setId) {
+    throw new Error("Set ID is required to delete a workout set.");
+  }
+
+  const { error } = await supabase
+    .from("logged_sets")
+    .delete()
+    .eq("id", setId);
+
+  if (error) {
+    console.error("Error deleting workout set:", error);
+    throw error;
+  }
+}
+
+export async function discardWorkoutSession(sessionId: string): Promise<void> {
+  if (!sessionId) {
+    throw new Error("Session ID is required to discard a workout.");
+  }
+
+  const { error: setsError } = await supabase
+    .from("logged_sets")
+    .delete()
+    .eq("workout_session_id", sessionId);
+
+  if (setsError) {
+    console.error("Error deleting sets while discarding workout:", setsError);
+    throw setsError;
+  }
+
+  const { error: sessionError } = await supabase
+    .from("workout_sessions")
+    .delete()
+    .eq("id", sessionId)
+    .eq("status", "in_progress");
+
+  if (sessionError) {
+    console.error("Error discarding workout session:", sessionError);
+    throw sessionError;
   }
 }
 
@@ -495,5 +571,177 @@ export async function fetchLastExercisePerformance(
     sessionId: session.id,
     completedAt: session.completed_at,
     sets: (sets ?? []) as PreviousSetBaseline[],
+  };
+}
+
+export interface ExerciseSessionEntry {
+  sessionId: string;
+  completedAt: string;
+  routineName: string;
+  topWeight: number;
+  topReps: number;
+  estimated1RM: number;
+  sessionVolume: number;
+  sets: {
+    set_number: number;
+    weight_used: number;
+    reps_completed: number;
+  }[];
+}
+
+export interface ExerciseProgressSummary {
+  exerciseName: string;
+  totalSessions: number;
+  totalSets: number;
+  maxWeightLb: number;
+  maxWeightReps: number;
+  bestEstimated1RM: number;
+  bestSetVolumeLb: number;
+  latestWeightLb: number;
+  latestReps: number;
+  latestDate: string;
+  weightDeltaLb: number | null;
+  sessions: ExerciseSessionEntry[];
+}
+
+export interface CharacterProgressData {
+  totalWorkouts: number;
+  workoutsLast7Days: number;
+  totalSets: number;
+  totalVolumeLb: number;
+  exercises: ExerciseProgressSummary[];
+}
+
+function estimateOneRepMax(weight: number, reps: number): number {
+  if (weight <= 0 || reps <= 0) {
+    return 0;
+  }
+  if (reps === 1) {
+    return Math.round(weight);
+  }
+  return Math.round(weight * (1 + reps / 30));
+}
+
+export async function fetchCharacterProgressData(
+  characterId: string
+): Promise<CharacterProgressData> {
+  const history = await fetchCharacterWorkoutHistory(characterId);
+  const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+
+  let totalSets = 0;
+  let totalVolumeLb = 0;
+  let workoutsLast7Days = 0;
+
+  const exerciseMap = new Map<string, ExerciseSessionEntry[]>();
+
+  for (const session of history) {
+    totalSets += session.total_sets;
+    totalVolumeLb += session.total_volume_lb;
+
+    const sessionTimestamp = Date.parse(session.completed_at ?? session.started_at);
+    if (Number.isFinite(sessionTimestamp) && sessionTimestamp >= sevenDaysAgo) {
+      workoutsLast7Days += 1;
+    }
+
+    for (const exercise of session.exercises) {
+      if (exercise.sets.length === 0) {
+        continue;
+      }
+
+      let topWeight = 0;
+      let topReps = 0;
+      let best1RM = 0;
+      let sessionVolume = 0;
+
+      for (const set of exercise.sets) {
+        sessionVolume += set.weight_used * set.reps_completed;
+        const est = estimateOneRepMax(set.weight_used, set.reps_completed);
+        if (est > best1RM) {
+          best1RM = est;
+        }
+        if (
+          set.weight_used > topWeight ||
+          (set.weight_used === topWeight && set.reps_completed > topReps)
+        ) {
+          topWeight = set.weight_used;
+          topReps = set.reps_completed;
+        }
+      }
+
+      const entries = exerciseMap.get(exercise.name) ?? [];
+      entries.push({
+        sessionId: session.id,
+        completedAt: session.completed_at ?? session.started_at,
+        routineName: session.routine_name,
+        topWeight,
+        topReps,
+        estimated1RM: best1RM,
+        sessionVolume,
+        sets: exercise.sets,
+      });
+      exerciseMap.set(exercise.name, entries);
+    }
+  }
+
+  const exercises: ExerciseProgressSummary[] = Array.from(exerciseMap.entries())
+    .map(([exerciseName, entries]) => {
+      // history is newest-first; sort entries newest-first explicitly
+      const sortedNewestFirst = [...entries].sort(
+        (a, b) => Date.parse(b.completedAt) - Date.parse(a.completedAt)
+      );
+
+      let maxWeightLb = 0;
+      let maxWeightReps = 0;
+      let bestEstimated1RM = 0;
+      let bestSetVolumeLb = 0;
+      let exerciseTotalSets = 0;
+
+      for (const entry of sortedNewestFirst) {
+        exerciseTotalSets += entry.sets.length;
+        if (entry.estimated1RM > bestEstimated1RM) {
+          bestEstimated1RM = entry.estimated1RM;
+        }
+        for (const set of entry.sets) {
+          const vol = set.weight_used * set.reps_completed;
+          if (vol > bestSetVolumeLb) {
+            bestSetVolumeLb = vol;
+          }
+          if (
+            set.weight_used > maxWeightLb ||
+            (set.weight_used === maxWeightLb && set.reps_completed > maxWeightReps)
+          ) {
+            maxWeightLb = set.weight_used;
+            maxWeightReps = set.reps_completed;
+          }
+        }
+      }
+
+      const latest = sortedNewestFirst[0];
+      const previous = sortedNewestFirst[1];
+      const weightDeltaLb = previous ? latest.topWeight - previous.topWeight : null;
+
+      return {
+        exerciseName,
+        totalSessions: sortedNewestFirst.length,
+        totalSets: exerciseTotalSets,
+        maxWeightLb,
+        maxWeightReps,
+        bestEstimated1RM,
+        bestSetVolumeLb,
+        latestWeightLb: latest.topWeight,
+        latestReps: latest.topReps,
+        latestDate: latest.completedAt,
+        weightDeltaLb,
+        sessions: sortedNewestFirst,
+      };
+    })
+    .sort((a, b) => Date.parse(b.latestDate) - Date.parse(a.latestDate));
+
+  return {
+    totalWorkouts: history.length,
+    workoutsLast7Days,
+    totalSets,
+    totalVolumeLb,
+    exercises,
   };
 }

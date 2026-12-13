@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 
 import { supabase } from "../../lib/supabase/client";
 
@@ -30,29 +30,90 @@ export const AuthProvider = ({ children } : { children: ReactNode }) => {
     // true if still checking, false otherwise
     const [isLoadingSession, setIsLoadingSession] = useState(true);
 
-    useEffect(() => {
-        checkSession();
-    }, []);
-
-    const checkSession = async () => {
+    const fetchUserProfile = useCallback(async (userId: string, fallbackEmail: string): Promise<User | null> => {
         try {
-            const { data: { session } } = await supabase.auth.getSession();
+            const { data, error } = await supabase
+                .from("user_profile")
+                .select("*")
+                .eq("id", userId)
+                .maybeSingle();
 
-            if (session?.user) {
-                const profile = await fetchUserProfile(session.user.id, session.user.email ?? "");
-                setUser(profile);
-            } else {
-                setUser(null);
+            if (error) {
+                console.error("Error in fetching the profile!", error);
+                return null;
             }
 
-
+            return {
+                id: userId,
+                name: data?.name || "",
+                username: data?.username || "",
+                email: fallbackEmail,
+                profileImage: data?.profile_image,
+                onboardingCompleted: data?.user_authenticated || false,
+            };
         } catch (error) {
-            console.error("Error","failed to validate session.");
-            setUser(null); 
-        } finally {
-            setIsLoadingSession(false);
+            console.error("Error, fetch failed", error);
+            return null;
         }
-    }
+    }, []);
+
+    useEffect(() => {
+        let isMounted = true;
+
+        async function initSession() {
+            try {
+                const { data: { session } } = await supabase.auth.getSession();
+
+                if (!isMounted) {
+                    return;
+                }
+
+                if (session?.user) {
+                    const profile = await fetchUserProfile(session.user.id, session.user.email ?? "");
+                    if (isMounted) {
+                        setUser(profile);
+                    }
+                } else {
+                    setUser(null);
+                }
+            } catch {
+                console.error("Error", "failed to validate session.");
+                if (isMounted) {
+                    setUser(null);
+                }
+            } finally {
+                if (isMounted) {
+                    setIsLoadingSession(false);
+                }
+            }
+        }
+
+        void initSession();
+
+        const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+            if (!isMounted) {
+                return;
+            }
+
+            if (event === "SIGNED_OUT" || !session?.user) {
+                setUser(null);
+                return;
+            }
+
+            if (event === "TOKEN_REFRESHED") {
+                void fetchUserProfile(session.user.id, session.user.email ?? "").then((profile) => {
+                    if (isMounted && profile) {
+                        setUser(profile);
+                    }
+                });
+            }
+        });
+
+        return () => {
+            isMounted = false;
+            subscription.unsubscribe();
+        };
+    }, [fetchUserProfile]);
 
 
     const signUp = async (email: string, password: string) => {
@@ -162,33 +223,6 @@ export const AuthProvider = ({ children } : { children: ReactNode }) => {
 
     
 
-    const fetchUserProfile = async (userId: string, fallbackEmail: string): Promise<User | null> => {
-        try {
-            const {data, error} = await supabase
-                .from("user_profile")
-                .select("*")
-                .eq("id", userId)
-                .maybeSingle();
-
-                if (error) {
-                    console.error("Error in fetching the profile!", error);
-                    return null;
-                }
-                
-                return {
-                    id: userId,
-                    name: data?.name || "",
-                    username: data?.username || "",
-                    email: fallbackEmail,
-                    profileImage: data?.profile_image,
-                    onboardingCompleted: data?.user_authenticated || false
-                }
-        } catch (error) {
-            console.error("Error, fetch failed", error);
-            return null;
-        }
-    }
-    
     return (
         <AuthContext.Provider value={{user, signUp, updateUser, signIn, signOut, isLoadingSession}}>{children}</AuthContext.Provider>
     );

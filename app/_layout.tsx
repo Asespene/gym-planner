@@ -1,8 +1,9 @@
 import { Stack, useRouter, useSegments } from "expo-router";
 import { useEffect } from "react";
 import { AuthProvider, useAuth } from "../src/context/AuthContext";
+import { theme } from "../src/theme/theme";
 
-function RouteGaurd() {
+function RouteGuard() {
   const router = useRouter();
 
   const { user, isLoadingSession } = useAuth();
@@ -11,7 +12,6 @@ function RouteGaurd() {
 
   //create segments to figure out which part of the app we are in
   const inAuth = segments[0] === "(auth)";
-  const inTabs = segments[0] === "(tabs)";
   const inOnboarding = segments[1] === "setUpProfile";
 
   useEffect(() => {
@@ -45,11 +45,14 @@ function RouteGaurd() {
   return (
     <Stack
         screenOptions={{
-          headerStyle: { backgroundColor: "#0f172a"},
+          headerStyle: { backgroundColor: theme.colors.bg },
+          headerShadowVisible: false,
           animation: "slide_from_right",
-          headerTintColor: "#ffffff",
+          headerTintColor: theme.colors.textPrimary,
           headerTitleStyle: {
-            fontWeight: "800",
+            fontWeight: "700",
+            fontSize: 17,
+            color: theme.colors.textPrimary,
           },
           headerShown: false,
         }}
@@ -97,11 +100,20 @@ function RouteGaurd() {
         />
 
         <Stack.Screen
-          name="sessions/[id]"
+          name="characters/[id]/progress"
           options={{
-            headerShown: false,
-            headerBackVisible: false,
-            gestureEnabled: false,
+            title: "Progress & PRs",
+            headerShown: true,
+            headerBackTitle: "Back",
+          }}
+        />
+
+        <Stack.Screen
+          name="characters/create_workout_plan"
+          options={{
+            title: "Create Workout Plan",
+            headerShown: true,
+            headerBackTitle: "Back",
           }}
         />
 
@@ -119,11 +131,9 @@ function RouteGaurd() {
 }
 
 export default function RootLayout() {
-  
-
   return (
     <AuthProvider>
-      <RouteGaurd />
+      <RouteGuard />
     </AuthProvider>
   );
 }

@@ -1,3 +1,5 @@
+import { Ionicons } from "@expo/vector-icons";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import {
@@ -21,36 +23,21 @@ import {
   fetchPlanDashboardData,
   PlannedExercise,
   Routine,
+  RoutineVariant,
+  RoutineWithDetails,
   WorkoutPlan,
 } from "../../lib/supabase/workout_plans";
 import {
   ActiveSessionDetails,
+  CharacterProgressData,
   createActiveWorkoutSession,
+  fetchCharacterProgressData,
   fetchLatestCompletedSessionToday,
   fetchOpenWorkoutSession,
   LatestCompletedSessionSummary,
 } from "../../lib/supabase/workout_sessions";
+import { theme } from "../../src/theme/theme";
 
-
-// Mock Data for character
-const MockCharacterBioData = {
-
-
-  activePlan: {
-    name: "Strength PPL - 5 Days",
-    hasPlan: true,
-  },
-
-  todayRoutine: {
-    name: "Push A",
-    is_rest_day: false,
-  },
-
-  inProgessSession: null as {
-    id: string;
-    routine_name_snapshot: string;
-  } | null,
-};
 
 const mockCharacterStatsData = {
   overview: {
@@ -107,25 +94,28 @@ export default function CharacterDetails() {
   const [inProgressSession, setInProgressSession] = useState<ActiveSessionDetails | null>(null);
   const [latestCompletedToday, setLatestCompletedToday] =
     useState<LatestCompletedSessionSummary | null>(null);
+  const [progressSummary, setProgressSummary] = useState<CharacterProgressData | null>(null);
 
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isStartConfirmOpen, setIsStartConfirmOpen] = useState(false);
   const [isStartingWorkout, setIsStartingWorkout] = useState(false);
   const [isChooserOpen, setIsChooserOpen] = useState(false);
-  const [availableRoutines, setAvailableRoutines] = useState<
-    (Routine & { planned_exercises: PlannedExercise[] })[]
-  >([]);
+  const [availableRoutines, setAvailableRoutines] = useState<RoutineWithDetails[]>([]);
   const [isLoadingRoutines, setIsLoadingRoutines] = useState(false);
   const [chooserError, setChooserError] = useState<string | null>(null);
   const [pendingRoutine, setPendingRoutine] = useState<
     (Routine & { planned_exercises: PlannedExercise[] }) | null
   >(null);
   const [pendingRoutineDayId, setPendingRoutineDayId] = useState<string | null>(null);
+  const [pendingVariantId, setPendingVariantId] = useState<string | null>(null);
+  const [pendingVariantName, setPendingVariantName] = useState<string | null>(null);
 
   useFocusEffect(
     useCallback(() => {
       if (!id || Array.isArray(id)) { return }
+
+      void AsyncStorage.setItem("@gym-planner:last_character_id", id);
 
       let isMounted = true;
 
@@ -140,13 +130,15 @@ export default function CharacterDetails() {
 
           setCharacter(characterData);
 
-          const [openSession, completedSession] = await Promise.all([
+          const [openSession, completedSession, progressData] = await Promise.all([
             fetchOpenWorkoutSession(id),
             fetchLatestCompletedSessionToday(id),
+            fetchCharacterProgressData(id),
           ]);
           if (!isMounted) { return; }
           setInProgressSession(openSession);
           setLatestCompletedToday(completedSession);
+          setProgressSummary(progressData);
 
           const workoutPlanData = await fetchCurrentActiveWorkoutPlan(id as string);
 
@@ -234,15 +226,28 @@ export default function CharacterDetails() {
 
     setPendingRoutine(todayRoutine.routine);
     setPendingRoutineDayId(todayRoutine.routine_day_id);
+    setPendingVariantId(todayRoutine.variantId ?? null);
+    setPendingVariantName(todayRoutine.variantName ?? null);
     setIsStartConfirmOpen(true);
   }
 
-  function handleSelectRoutine(routine: Routine & { planned_exercises: PlannedExercise[] }) {
+  function handleSelectRoutine(
+    routine: Routine & { planned_exercises: PlannedExercise[] },
+    variant?: RoutineVariant | null
+  ) {
     setIsChooserOpen(false);
     setPendingRoutine(routine);
     setPendingRoutineDayId(null);
+    setPendingVariantId(variant?.id ?? null);
+    setPendingVariantName(variant?.name ?? null);
     setIsStartConfirmOpen(true);
   }
+
+  const pendingDisplayName = pendingRoutine
+    ? pendingVariantName
+      ? `${pendingRoutine.name} · ${pendingVariantName}`
+      : pendingRoutine.name
+    : "Workout";
 
   const handleConfirmStart = async () => {
     if (!pendingRoutine || !characterId || isStartingWorkout) {
@@ -255,7 +260,8 @@ export default function CharacterDetails() {
         characterId,
         routineId: pendingRoutine.id,
         routineDayId: pendingRoutineDayId,
-        routineNameSnapshot: pendingRoutine.name,
+        variantId: pendingVariantId,
+        routineNameSnapshot: pendingDisplayName,
       });
       setIsStartConfirmOpen(false);
       router.push({
@@ -265,7 +271,8 @@ export default function CharacterDetails() {
           sessionId,
           routineId: pendingRoutine.id,
           routineDayId: pendingRoutineDayId ?? "",
-          routineName: pendingRoutine.name,
+          variantId: pendingVariantId ?? "",
+          routineName: pendingDisplayName,
         },
       });
     } catch (err) {
@@ -282,7 +289,7 @@ export default function CharacterDetails() {
   };
 
   const isStartingCompletedRoutineAgain =
-    pendingRoutine?.name === latestCompletedToday?.routine_name_snapshot;
+    pendingDisplayName === latestCompletedToday?.routine_name_snapshot;
 
   return (
     // A Safe area View
@@ -377,6 +384,7 @@ export default function CharacterDetails() {
                     sessionId: inProgressSession.id,
                     routineId: inProgressSession.routine_id ?? "",
                     routineDayId: inProgressSession.routine_day_id ?? "",
+                    variantId: inProgressSession.variant_id ?? "",
                     routineName: inProgressSession.routine_name_snapshot,
                   },
                 })
@@ -433,7 +441,9 @@ export default function CharacterDetails() {
                   {!workoutPlan
                     ? "Create a Workout Plan"
                     : todayRoutine?.routine && !todayRoutine.isRestDay
-                      ? `Start "${todayRoutine.routine.name}"`
+                      ? `Start "${todayRoutine.routine.name}${
+                          todayRoutine.variantName ? ` · ${todayRoutine.variantName}` : ""
+                        }"`
                       : "Start a Workout"}
                 </Text>
               </View>
@@ -441,54 +451,99 @@ export default function CharacterDetails() {
           )}
          
 
-          {/* The Action grid section for the buttons; edit/start the plan, workout-history, character-stats-exp, and tbd button  */}
+          {/* The Action grid section for the buttons; edit/start the plan, workout-history, progress, and more */}
           <View style={styles.gridSection}>
-            
             <View style={styles.actionGrid}>
-
               <TouchableOpacity
                 style={styles.actionTile}
-                activeOpacity={0.7}
+                activeOpacity={0.82}
                 onPress={() => {
                   if (workoutPlan) {
                     router.push(`/characters/${id}/plan`);
                   } else {
                     router.push({
                       pathname: "/characters/create_workout_plan",
-                      params: { characterId: id},
+                      params: { characterId: id },
                     });
                   }
                 }}
-                >
-                <Text style={styles.actionTitle}>Plan</Text>
-                <Text style={styles.actionMeta}>
-                  { workoutPlan ? workoutPlan.name : "No active plan" }
-                </Text>
+                accessibilityRole="button"
+              >
+                <View style={styles.tileTopRow}>
+                  <Text style={styles.actionTitle}>Workout{"\n"}Plan</Text>
+                  <View style={[styles.tileIconBubble, styles.tileIconTeal]}>
+                    <Ionicons name="calendar" size={22} color="#0f766e" />
+                  </View>
+                </View>
+                <View style={styles.tilePill}>
+                  <Text style={styles.actionMeta} numberOfLines={1}>
+                    {workoutPlan ? workoutPlan.name : "Create plan"}
+                  </Text>
+                </View>
               </TouchableOpacity>
-              
+
               <TouchableOpacity
                 style={styles.actionTile}
-                activeOpacity={0.7}
+                activeOpacity={0.82}
                 onPress={() => router.push(`/characters/${id}/history`)}
+                accessibilityRole="button"
               >
-                <Text style={styles.actionTitle}>History</Text>
-                <Text style={styles.actionMeta}>
-                  {mockCharacterStatsData.overview.workoutsCompleted} workouts
-                </Text>
+                <View style={styles.tileTopRow}>
+                  <Text style={styles.actionTitle}>Workout{"\n"}History</Text>
+                  <View style={[styles.tileIconBubble, styles.tileIconIndigo]}>
+                    <Ionicons name="time" size={22} color="#4f46e5" />
+                  </View>
+                </View>
+                <View style={styles.tilePill}>
+                  <Text style={styles.actionMeta} numberOfLines={1}>
+                    {progressSummary?.totalWorkouts ?? 0} workout
+                    {(progressSummary?.totalWorkouts ?? 0) === 1 ? "" : "s"}
+                  </Text>
+                </View>
               </TouchableOpacity>
 
-              <TouchableOpacity style={styles.actionTile}>
-                <Text style={styles.actionTitle}>Records</Text>
-                <Text style={styles.actionMeta}>
-                  {mockCharacterStatsData.recentPersonalRecords.length} recent PRs
-                </Text>
+              <TouchableOpacity
+                style={styles.actionTile}
+                activeOpacity={0.82}
+                onPress={() =>
+                  router.push({
+                    pathname: "/characters/[id]/progress",
+                    params: { id: characterId ?? "" },
+                  })
+                }
+                accessibilityRole="button"
+              >
+                <View style={styles.tileTopRow}>
+                  <Text style={styles.actionTitle}>Progress{"\n"}& PRs</Text>
+                  <View style={[styles.tileIconBubble, styles.tileIconAmber]}>
+                    <Ionicons name="trophy" size={22} color="#d97706" />
+                  </View>
+                </View>
+                <View style={styles.tilePill}>
+                  <Text style={styles.actionMeta} numberOfLines={1}>
+                    {progressSummary?.exercises.length ?? 0} tracked lift
+                    {(progressSummary?.exercises.length ?? 0) === 1 ? "" : "s"}
+                  </Text>
+                </View>
               </TouchableOpacity>
 
-              <TouchableOpacity style={styles.actionTile}>
-                <Text style={styles.actionTitleMuted}>More</Text>
-                <Text style={styles.actionMeta}>Coming soon</Text>
+              <TouchableOpacity
+                style={[styles.actionTile, styles.actionTileMuted]}
+                activeOpacity={0.9}
+                disabled
+              >
+                <View style={styles.tileTopRow}>
+                  <Text style={styles.actionTitleMuted}>More{"\n"}Tools</Text>
+                  <View style={[styles.tileIconBubble, styles.tileIconNeutral]}>
+                    <Ionicons name="sparkles" size={20} color="#94a3b8" />
+                  </View>
+                </View>
+                <View style={styles.tilePill}>
+                  <Text style={styles.actionMetaMuted} numberOfLines={1}>
+                    Coming soon
+                  </Text>
+                </View>
               </TouchableOpacity>
-              
             </View>
           </View>
         </ScrollView>
@@ -516,17 +571,37 @@ export default function CharacterDetails() {
             ) : availableRoutines.length > 0 ? (
               <ScrollView style={styles.routinesList}>
                 {availableRoutines.map((routine) => (
-                  <TouchableOpacity
-                    key={routine.id}
-                    style={styles.routineOption}
-                    onPress={() => handleSelectRoutine(routine)}
-                    accessibilityRole="button"
-                  >
-                    <Text style={styles.routineOptionName}>{routine.name}</Text>
-                    {routine.description ? (
-                      <Text style={styles.routineOptionDescription}>{routine.description}</Text>
+                  <View key={routine.id} style={styles.routineOptionGroup}>
+                    <TouchableOpacity
+                      style={styles.routineOption}
+                      onPress={() => handleSelectRoutine(routine, null)}
+                      accessibilityRole="button"
+                    >
+                      <Text style={styles.routineOptionName}>
+                        {routine.name}
+                        {routine.routine_variants.length > 0 ? " (Base)" : ""}
+                      </Text>
+                      {routine.description ? (
+                        <Text style={styles.routineOptionDescription}>{routine.description}</Text>
+                      ) : null}
+                    </TouchableOpacity>
+                    {routine.routine_variants.length > 0 ? (
+                      <View style={styles.chooserVariantsRow}>
+                        {routine.routine_variants.map((variant) => (
+                          <TouchableOpacity
+                            key={variant.id}
+                            style={styles.chooserVariantChip}
+                            onPress={() => handleSelectRoutine(routine, variant)}
+                            accessibilityRole="button"
+                          >
+                            <Text style={styles.chooserVariantChipText}>
+                              {variant.name}
+                            </Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
                     ) : null}
-                  </TouchableOpacity>
+                  </View>
                 ))}
               </ScrollView>
             ) : (
@@ -560,14 +635,14 @@ export default function CharacterDetails() {
             <Text style={styles.confirmModalTitle}>
               {isStartingCompletedRoutineAgain
                 ? "Begin Another Workout?"
-                : `Start ${pendingRoutine?.name || "Workout"}?`}
+                : `Start ${pendingDisplayName}?`}
             </Text>
 
             <Text style={styles.confirmModalMessage}>
               {pendingRoutine?.planned_exercises?.length || 0} exercises planned.
               {"\n\n"}
               {isStartingCompletedRoutineAgain
-                ? `You completed ${pendingRoutine?.name} today. Start another session?`
+                ? `You completed ${pendingDisplayName} today. Start another session?`
                 : "Your session and workout timer will begin once you confirm."}
             </Text>
 
@@ -604,7 +679,7 @@ export default function CharacterDetails() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: "#f6f8fb",
+    backgroundColor: theme.colors.bg,
   },
   screenContainer: {
     flex: 1,
@@ -612,26 +687,20 @@ const styles = StyleSheet.create({
   scrollContent: {
     flex: 1,
     paddingHorizontal: 18,
-    paddingTop: 18,
+    paddingTop: 14,
     paddingBottom: 32,
     gap: 14,
   },
   stageSection: {
     flex: 1,
-    backgroundColor: "#ffffff",
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "#dbe4ee",
-    padding: 14,
+    backgroundColor: theme.colors.surface,
+    borderRadius: theme.radii.card,
+    padding: 16,
     flexDirection: "row",
     alignItems: "stretch",
     justifyContent: "space-between",
     gap: 10,
-    shadowColor: "#101828",
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.06,
-    shadowRadius: 18,
-    elevation: 3,
+    ...theme.shadows.card,
   },
   sideColumn: {
     flex: 1,
@@ -639,9 +708,9 @@ const styles = StyleSheet.create({
   },
   columnTitle: {
     fontSize: 11,
-    fontWeight: "800",
-    color: "#0f766e",
-    letterSpacing: 0,
+    fontWeight: "700",
+    color: theme.colors.accentDark,
+    letterSpacing: 0.4,
     marginBottom: 8,
     textTransform: "uppercase",
     minHeight: 28,
@@ -650,19 +719,20 @@ const styles = StyleSheet.create({
     gap: 3,
     paddingBottom: 10,
     borderBottomWidth: 1,
-    borderBottomColor: "#edf2f7",
+    borderBottomColor: theme.colors.divider,
   },
   bioLabel: {
     fontSize: 10,
-    fontWeight: "800",
-    color: "#64748b",
+    fontWeight: "700",
+    color: theme.colors.textSecondary,
     textTransform: "uppercase",
+    letterSpacing: 0.3,
   },
   bioValue: {
     fontSize: 13,
-    fontWeight: "800",
+    fontWeight: "700",
     lineHeight: 18,
-    color: "#172033",
+    color: theme.colors.textPrimary,
   },
   avatarColumn: {
     flex: 1.3,
@@ -722,20 +792,16 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
   },
   ctaSection: {
-    minHeight: 76,
-    backgroundColor: "#0f172a",
-    borderRadius: 8,
-    paddingHorizontal: 16,
+    minHeight: 74,
+    backgroundColor: theme.colors.accent,
+    borderRadius: theme.radii.card,
+    paddingHorizontal: 18,
     paddingVertical: 14,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     gap: 14,
-    shadowColor: "#0f172a",
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.14,
-    shadowRadius: 20,
-    elevation: 4,
+    ...theme.shadows.card,
   },
   ctaCopy: {
     flex: 1,
@@ -744,47 +810,48 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   ctaLabel: {
-    color: "#99f6e4",
+    color: theme.colors.accentSoft,
     fontSize: 11,
-    fontWeight: "800",
+    fontWeight: "700",
     lineHeight: 15,
+    letterSpacing: 0.5,
     textTransform: "uppercase",
   },
   ctaTitle: {
-    color: "#ffffff",
-    fontSize: 22,
-    fontWeight: "900",
-    lineHeight: 28,
+    color: theme.colors.white,
+    fontSize: 20,
+    fontWeight: "800",
+    lineHeight: 26,
   },
   resumeCard: {
-    backgroundColor: "#065f46",
+    backgroundColor: theme.colors.accentDark,
   },
   completedWrapper: {
     gap: 8,
   },
   completedCard: {
-    backgroundColor: "#ffffff",
+    backgroundColor: theme.colors.surface,
     borderWidth: 1.5,
-    borderColor: "#059669",
+    borderColor: theme.colors.accent,
   },
   completedOverline: {
-    color: "#059669",
+    color: theme.colors.accentDark,
     fontSize: 11,
-    fontWeight: "800",
+    fontWeight: "700",
     letterSpacing: 0.5,
   },
   completedTitle: {
-    color: "#172033",
+    color: theme.colors.textPrimary,
     fontSize: 18,
     fontWeight: "800",
   },
   completedMeta: {
-    color: "#64748b",
+    color: theme.colors.textSecondary,
     fontSize: 13,
-    fontWeight: "600",
+    fontWeight: "500",
   },
   viewWorkoutText: {
-    color: "#047857",
+    color: theme.colors.accentDark,
     fontSize: 12,
     fontWeight: "700",
   },
@@ -794,59 +861,93 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   secondaryActionText: {
-    color: "#0f766e",
+    color: theme.colors.accentDark,
     fontSize: 14,
     fontWeight: "700",
   },
-  
   gridSection: {
-    backgroundColor: "#ffffff",
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "#dbe4ee",
-    padding: 14,
-    gap: 14,
-    shadowColor: "#101828",
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.05,
-    shadowRadius: 18,
-    elevation: 2,
+    gap: 12,
   },
- 
- 
   actionGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 10,
+    justifyContent: "space-between",
+    rowGap: 12,
   },
   actionTile: {
-    width: "47.5%",
-    minHeight: 110,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "#dbe4ee",
-    backgroundColor: "#f8fafc",
-    padding: 16,
+    width: "48.2%",
+    minHeight: 132,
+    borderRadius: theme.radii.card,
+    backgroundColor: theme.colors.surface,
+    padding: 14,
     justifyContent: "space-between",
+    gap: 14,
+    ...theme.shadows.card,
   },
-  
+  actionTileMuted: {
+    opacity: 0.72,
+  },
+  tileTopRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  tileIconBubble: {
+    width: 42,
+    height: 42,
+    borderRadius: theme.radii.cardInner,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  tileIconTeal: {
+    backgroundColor: theme.colors.surfaceTint,
+  },
+  tileIconIndigo: {
+    backgroundColor: "#e0e7ff",
+  },
+  tileIconAmber: {
+    backgroundColor: theme.colors.warningBg,
+  },
+  tileIconNeutral: {
+    backgroundColor: theme.colors.surfaceMuted,
+  },
+  tilePill: {
+    width: "100%",
+    backgroundColor: theme.colors.surfaceMuted,
+    borderRadius: theme.radii.pill,
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   actionTitle: {
-    color: "#172033",
+    flex: 1,
+    color: theme.colors.textPrimary,
     fontSize: 15,
-    fontWeight: "900",
+    fontWeight: "700",
     lineHeight: 20,
   },
   actionTitleMuted: {
-    color: "#94a3b8",
+    flex: 1,
+    color: theme.colors.textMuted,
     fontSize: 15,
-    fontWeight: "900",
+    fontWeight: "700",
     lineHeight: 20,
   },
   actionMeta: {
-    color: "#64748b",
+    color: theme.colors.textPrimary,
     fontSize: 12,
     fontWeight: "700",
     lineHeight: 16,
+    textAlign: "center",
+  },
+  actionMetaMuted: {
+    color: theme.colors.textMuted,
+    fontSize: 12,
+    fontWeight: "600",
+    lineHeight: 16,
+    textAlign: "center",
   },
   confirmModalOverlay: {
     flex: 1,
@@ -881,13 +982,35 @@ const styles = StyleSheet.create({
     flexGrow: 0,
     maxHeight: 300,
   },
+  routineOptionGroup: {
+    marginBottom: 8,
+    gap: 6,
+  },
   routineOption: {
     padding: 12,
     backgroundColor: "#f8fafc",
     borderWidth: 1,
     borderColor: "#e2e8f0",
     borderRadius: 8,
-    marginBottom: 8,
+  },
+  chooserVariantsRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+    paddingLeft: 8,
+  },
+  chooserVariantChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 6,
+    backgroundColor: "#f0fdfa",
+    borderWidth: 1,
+    borderColor: "#99f6e4",
+  },
+  chooserVariantChipText: {
+    color: "#0f766e",
+    fontSize: 12,
+    fontWeight: "700",
   },
   routineOptionName: {
     color: "#172033",

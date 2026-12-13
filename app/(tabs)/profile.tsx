@@ -18,6 +18,7 @@ import { uploadProfileImage } from "@/lib/supabase/storage";
 import { useImagePicker } from "../../src/hooks/useImagePicker";
 
 import BottomSheetComponent from "../../components/BottomSheet";
+import { theme } from "../../src/theme/theme";
 
 export default function Profile() {
   const { user, updateUser, signOut } = useAuth();
@@ -28,6 +29,8 @@ export default function Profile() {
   const [isUploading, setIsUploading] = useState(false);
 
   const [isAvatarSheetOpen, setIsAvatarSheetOpen] = useState(false);
+
+  const displayedProfileImage = profileImage ?? user?.profileImage ?? null;
 
   const handlePickImagePress = async () => {
     const uri = await pickImage();
@@ -126,9 +129,9 @@ export default function Profile() {
               activeOpacity={0.85}
               onPress={() => setIsAvatarSheetOpen(true)}
             >
-              {profileImage ? 
+              {displayedProfileImage ? 
               (
-                <Image source={{ uri: profileImage }} style={styles.profileImage}></Image>
+                <Image source={{ uri: displayedProfileImage }} style={styles.profileImage} />
               )
               :
               (
@@ -188,11 +191,6 @@ export default function Profile() {
             
           </View>
         </View>
-
-        {/* Section for the buttons of the profile page that includes the logout */}
-        <View>
-
-        </View>
       </ScrollView>
 
 
@@ -239,41 +237,43 @@ export default function Profile() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#f6f8fb",
+    backgroundColor: theme.colors.bg,
   },
   scrollContent: {
     flexGrow: 1,
     paddingHorizontal: 20,
-    paddingTop: 22,
-    paddingBottom: 34,
+    paddingTop: 20,
+    paddingBottom: 116,
   },
   header: {
     width: "100%",
     maxWidth: 420,
     alignSelf: "center",
-    marginBottom: 22,
+    marginBottom: 20,
   },
   kicker: {
-    color: "#0f766e",
-    fontSize: 13,
-    fontWeight: "800",
-    lineHeight: 18,
+    color: theme.colors.accentDark,
+    fontSize: 12,
+    fontWeight: "700",
+    lineHeight: 16,
+    letterSpacing: 0.4,
     textTransform: "uppercase",
   },
   title: {
-    marginTop: 6,
-    color: "#172033",
-    fontSize: 34,
-    fontWeight: "900",
-    lineHeight: 40,
+    marginTop: 4,
+    color: theme.colors.textPrimary,
+    fontSize: 28,
+    fontWeight: "800",
+    letterSpacing: -0.4,
+    lineHeight: 34,
   },
   subtitle: {
     maxWidth: 340,
-    marginTop: 8,
-    color: "#64748b",
-    fontSize: 16,
-    fontWeight: "600",
-    lineHeight: 24,
+    marginTop: 6,
+    color: theme.colors.textSecondary,
+    fontSize: 14,
+    fontWeight: "500",
+    lineHeight: 20,
   },
 
   formCard: {
@@ -282,25 +282,19 @@ const styles = StyleSheet.create({
     alignSelf: "center",
     overflow: "hidden",
     paddingHorizontal: 20,
-    paddingTop: 22,
+    paddingTop: 24,
     paddingBottom: 20,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "#dbe4ee",
-    backgroundColor: "#ffffff",
-    shadowColor: "#101828",
-    shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.1,
-    shadowRadius: 24,
-    elevation: 6,
+    borderRadius: theme.radii.card,
+    backgroundColor: theme.colors.surface,
+    ...theme.shadows.card,
   },
   cardAccent: {
     position: "absolute",
     top: 0,
     left: 0,
     right: 0,
-    height: 5,
-    backgroundColor: "#0f766e",
+    height: 4,
+    backgroundColor: theme.colors.accent,
   },
 
   avatarWrap: {
@@ -386,33 +380,32 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 12,
     padding: 12,
-    borderRadius: 8,
-    backgroundColor: "#f8fafc",
-    borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderRadius: theme.radii.cardInner,
+    backgroundColor: theme.colors.bg,
   },
   detailIcon: {
     width: 38,
     height: 38,
-    borderRadius: 8,
+    borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#ecfdf5",
+    backgroundColor: theme.colors.surfaceTint,
   },
   detailCopy: {
     flex: 1,
     minWidth: 0,
   },
   detailLabel: {
-    color: "#64748b",
-    fontSize: 12,
-    fontWeight: "800",
-    lineHeight: 16,
+    color: theme.colors.textSecondary,
+    fontSize: 11,
+    fontWeight: "700",
+    lineHeight: 15,
+    letterSpacing: 0.4,
     textTransform: "uppercase",
   },
   detailValue: {
     marginTop: 2,
-    color: "#172033",
+    color: theme.colors.textPrimary,
     fontSize: 15,
     fontWeight: "700",
     lineHeight: 20,
@@ -423,10 +416,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 12,
     padding: 12,
-    borderRadius: 8,
-    backgroundColor: "#fef2f2",
+    borderRadius: theme.radii.cardInner,
+    backgroundColor: theme.colors.dangerBg,
     borderWidth: 1,
-    borderColor: "#fecaca",
+    borderColor: theme.colors.dangerBorder,
   },
   signOutIcon: {
     width: 38,

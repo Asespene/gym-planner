@@ -1,28 +1,39 @@
+import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
     ActivityIndicator,
     KeyboardAvoidingView,
     Modal,
+    NativeScrollEvent,
+    NativeSyntheticEvent,
     Platform,
     ScrollView,
     StyleSheet,
     Text,
     TextInput,
     TouchableOpacity,
+    useWindowDimensions,
     View,
 } from "react-native";
 
 import {
     createPlannedExercise,
     createRoutine,
+    createRoutineVariant,
     deletePlannedExercise,
+    deleteRoutineVariant,
+    deleteRoutineVariantOverride,
     fetchPlanDashboardData,
     PlanDashboardData,
-    PlannedExercise,
-    Routine,
+    ResolvedPlannedExercise,
+    resolveRoutineExercises,
+    RoutineWithDetails,
+    updateRoutine,
     updateRoutineDayAssignment,
+    upsertRoutineVariantOverride,
 } from "../../../lib/supabase/workout_plans";
+import { theme } from "../../../src/theme/theme";
 
 
 const DAYS_OF_WEEK = [
@@ -35,9 +46,17 @@ const DAYS_OF_WEEK = [
     'Saturday'
 ];
 
+const SHORT_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
 export default function PlanDashBoard() {
+    const { width: windowWidth } = useWindowDimensions();
+    const dayCardWidth = Math.min(windowWidth - 40, 440);
+    const dayCardGap = 12;
+    const dayScrollRef = useRef<ScrollView | null>(null);
+
     const [dashboardData, setDashboardData] = useState<PlanDashboardData | null>(null);
-    const [activeDayIndex, setActiveDayIndex] = useState<number>(() => new Date().getDay());
+    const [activeDayIndex, setActiveDayIndex] = useState<number>(1);
+    const [isRoutinesExpanded, setIsRoutinesExpanded] = useState(false);
 
     const [isLoading, setIsLoading] = useState(true);
 
@@ -51,13 +70,25 @@ export default function PlanDashBoard() {
         id: string;
         dayOfWeek: number;
         routineId: string | null;
+        variantId: string | null;
         isRest: boolean;
     } | null>(null);
     const [isAssigningDay, setIsAssigningDay] = useState(false);
     const [assignmentError, setAssignmentError] = useState<string | null>(null);
-    const [editingRoutine, setEditingRoutine] = useState<
-        (Routine & { planned_exercises: PlannedExercise[] }) | null
-    >(null);
+    const [editingRoutine, setEditingRoutine] = useState<RoutineWithDetails | null>(null);
+    const [editRoutineName, setEditRoutineName] = useState("");
+    const [editRoutineDescription, setEditRoutineDescription] = useState("");
+    const [isSavingRoutineDetails, setIsSavingRoutineDetails] = useState(false);
+    const [selectedVariantId, setSelectedVariantId] = useState<string | null>(null);
+    const [isAddingVariant, setIsAddingVariant] = useState(false);
+    const [newVariantName, setNewVariantName] = useState("");
+    const [isSubmittingVariant, setIsSubmittingVariant] = useState(false);
+    const [swappingExerciseId, setSwappingExerciseId] = useState<string | null>(null);
+    const [swapExerciseName, setSwapExerciseName] = useState("");
+    const [swapTargetSets, setSwapTargetSets] = useState("3");
+    const [swapMinReps, setSwapMinReps] = useState("8");
+    const [swapMaxReps, setSwapMaxReps] = useState("12");
+    const [isSavingSwap, setIsSavingSwap] = useState(false);
     const [isAddingExerciseInline, setIsAddingExerciseInline] = useState(false);
     const [exerciseName, setExerciseName] = useState("");
     const [targetSets, setTargetSets] = useState("3");
@@ -73,12 +104,24 @@ export default function PlanDashBoard() {
     const characterId = Array.isArray(id) ? id[0] : id;
     const targetPlanId = Array.isArray(planId) ? planId[0] : planId;
 
-    const handlePrevDay = () => {
-        setActiveDayIndex((previous) => (previous === 0 ? 6 : previous - 1));
-    };
+    const scrollToDay = useCallback(
+        (dayIndex: number) => {
+            const clamped = ((dayIndex % 7) + 7) % 7;
+            setActiveDayIndex(clamped);
+            dayScrollRef.current?.scrollTo({
+                x: clamped * (dayCardWidth + dayCardGap),
+                animated: true,
+            });
+        },
+        [dayCardWidth]
+    );
 
-    const handleNextDay = () => {
-        setActiveDayIndex((previous) => (previous === 6 ? 0 : previous + 1));
+    const handleDayCarouselScrollEnd = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+        const offsetX = event.nativeEvent.contentOffset.x;
+        const nextIndex = Math.round(offsetX / (dayCardWidth + dayCardGap));
+        if (nextIndex >= 0 && nextIndex <= 6 && nextIndex !== activeDayIndex) {
+            setActiveDayIndex(nextIndex);
+        }
     };
 
     const loadPlan = useCallback(async (showLoading = true) => {
@@ -138,7 +181,11 @@ export default function PlanDashBoard() {
         }
     }
 
-    async function handleAssignRoutine(routineId: string | null, isRest: boolean) {
+    async function handleAssignRoutine(
+        routineId: string | null,
+        isRest: boolean,
+        variantId: string | null = null
+    ) {
         if (!selectedDayForAssignment || isAssigningDay) {
             return;
         }
@@ -149,6 +196,7 @@ export default function PlanDashBoard() {
             await updateRoutineDayAssignment({
                 routine_day_id: selectedDayForAssignment.id,
                 routine_id: routineId,
+                variant_id: variantId,
                 is_rest_day: isRest,
             });
 
@@ -162,14 +210,231 @@ export default function PlanDashBoard() {
         }
     }
 
-    function handleOpenEditRoutine(routine: Routine & { planned_exercises: PlannedExercise[] }) {
+    function handleOpenEditRoutine(routine: RoutineWithDetails) {
         setExerciseError(null);
         setIsAddingExerciseInline(false);
         setExerciseName("");
         setTargetSets("3");
         setMinReps("8");
         setMaxReps("12");
+        setEditRoutineName(routine.name);
+        setEditRoutineDescription(routine.description ?? "");
+        setSelectedVariantId(null);
+        setIsAddingVariant(false);
+        setNewVariantName("");
+        setSwappingExerciseId(null);
         setEditingRoutine(routine);
+    }
+
+    async function handleCreateVariant() {
+        if (!editingRoutine || !newVariantName.trim() || isSubmittingVariant) {
+            return;
+        }
+
+        try {
+            setIsSubmittingVariant(true);
+            setExerciseError(null);
+            const created = await createRoutineVariant({
+                routine_id: editingRoutine.id,
+                name: newVariantName.trim(),
+            });
+            setEditingRoutine((prev) =>
+                prev && prev.id === editingRoutine.id
+                    ? {
+                        ...prev,
+                        routine_variants: [...prev.routine_variants, created],
+                    }
+                    : prev
+            );
+            setSelectedVariantId(created.id);
+            setNewVariantName("");
+            setIsAddingVariant(false);
+            await loadPlan(false);
+        } catch (err) {
+            console.error("Error creating variant:", err);
+            setExerciseError(err instanceof Error ? err.message : "Failed to create variant.");
+        } finally {
+            setIsSubmittingVariant(false);
+        }
+    }
+
+    async function handleDeleteVariant(variantId: string) {
+        if (!editingRoutine || isSubmittingVariant) {
+            return;
+        }
+
+        try {
+            setIsSubmittingVariant(true);
+            setExerciseError(null);
+            await deleteRoutineVariant(variantId);
+            setEditingRoutine((prev) =>
+                prev && prev.id === editingRoutine.id
+                    ? {
+                        ...prev,
+                        routine_variants: prev.routine_variants.filter((v) => v.id !== variantId),
+                    }
+                    : prev
+            );
+            setSelectedVariantId(null);
+            setSwappingExerciseId(null);
+            await loadPlan(false);
+        } catch (err) {
+            console.error("Error deleting variant:", err);
+            setExerciseError(err instanceof Error ? err.message : "Failed to delete variant.");
+        } finally {
+            setIsSubmittingVariant(false);
+        }
+    }
+
+    function handleStartSwap(exercise: ResolvedPlannedExercise) {
+        setExerciseError(null);
+        setSwappingExerciseId(exercise.id);
+        setSwapExerciseName(exercise.exercise_name);
+        setSwapTargetSets(String(exercise.target_sets));
+        setSwapMinReps(String(exercise.min_reps));
+        setSwapMaxReps(String(exercise.max_reps));
+    }
+
+    async function handleSaveSwap(baseExerciseId: string) {
+        if (!editingRoutine || !selectedVariantId || isSavingSwap) {
+            return;
+        }
+
+        const trimmedName = swapExerciseName.trim();
+        if (!trimmedName) {
+            setExerciseError("Swapped exercise name cannot be empty.");
+            return;
+        }
+
+        const sets = Number.parseInt(swapTargetSets, 10);
+        const min = Number.parseInt(swapMinReps, 10);
+        const max = Number.parseInt(swapMaxReps, 10);
+        if (
+            !Number.isInteger(sets) ||
+            sets < 1 ||
+            !Number.isInteger(min) ||
+            min < 1 ||
+            !Number.isInteger(max) ||
+            max < min
+        ) {
+            setExerciseError("Enter valid sets and reps. Maximum reps must be at least minimum reps.");
+            return;
+        }
+
+        try {
+            setIsSavingSwap(true);
+            setExerciseError(null);
+            const saved = await upsertRoutineVariantOverride({
+                variant_id: selectedVariantId,
+                planned_exercise_id: baseExerciseId,
+                exercise_name: trimmedName,
+                target_sets: sets,
+                min_reps: min,
+                max_reps: max,
+            });
+            setEditingRoutine((prev) =>
+                prev && prev.id === editingRoutine.id
+                    ? {
+                        ...prev,
+                        routine_variants: prev.routine_variants.map((variant) => {
+                            if (variant.id !== selectedVariantId) {
+                                return variant;
+                            }
+                            const existing = variant.routine_variant_overrides ?? [];
+                            const filtered = existing.filter(
+                                (o) => o.planned_exercise_id !== baseExerciseId
+                            );
+                            return {
+                                ...variant,
+                                routine_variant_overrides: [...filtered, saved],
+                            };
+                        }),
+                    }
+                    : prev
+            );
+            setSwappingExerciseId(null);
+            await loadPlan(false);
+        } catch (err) {
+            console.error("Error saving swap override:", err);
+            setExerciseError(err instanceof Error ? err.message : "Failed to save exercise swap.");
+        } finally {
+            setIsSavingSwap(false);
+        }
+    }
+
+    async function handleResetSwap(overrideId: string, baseExerciseId: string) {
+        if (!editingRoutine || !selectedVariantId || isSavingSwap) {
+            return;
+        }
+
+        try {
+            setIsSavingSwap(true);
+            setExerciseError(null);
+            await deleteRoutineVariantOverride(overrideId);
+            setEditingRoutine((prev) =>
+                prev && prev.id === editingRoutine.id
+                    ? {
+                        ...prev,
+                        routine_variants: prev.routine_variants.map((variant) =>
+                            variant.id === selectedVariantId
+                                ? {
+                                    ...variant,
+                                    routine_variant_overrides: (
+                                        variant.routine_variant_overrides ?? []
+                                    ).filter((o) => o.planned_exercise_id !== baseExerciseId),
+                                }
+                                : variant
+                        ),
+                    }
+                    : prev
+            );
+            if (swappingExerciseId === baseExerciseId) {
+                setSwappingExerciseId(null);
+            }
+            await loadPlan(false);
+        } catch (err) {
+            console.error("Error resetting swap override:", err);
+            setExerciseError(err instanceof Error ? err.message : "Failed to reset exercise swap.");
+        } finally {
+            setIsSavingSwap(false);
+        }
+    }
+
+    async function handleSaveRoutineDetails() {
+        if (!editingRoutine || isSavingRoutineDetails) {
+            return;
+        }
+
+        const trimmedName = editRoutineName.trim();
+        if (!trimmedName) {
+            setExerciseError("Routine name cannot be empty.");
+            return;
+        }
+
+        try {
+            setIsSavingRoutineDetails(true);
+            setExerciseError(null);
+            const updated = await updateRoutine({
+                routine_id: editingRoutine.id,
+                name: trimmedName,
+                description: editRoutineDescription.trim() || null,
+            });
+            setEditingRoutine((previous) =>
+                previous && previous.id === editingRoutine.id
+                    ? {
+                        ...previous,
+                        name: updated.name,
+                        description: updated.description ?? null,
+                    }
+                    : previous
+            );
+            await loadPlan(false);
+        } catch (err) {
+            console.error("Error updating routine:", err);
+            setExerciseError(err instanceof Error ? err.message : "Failed to update routine.");
+        } finally {
+            setIsSavingRoutineDetails(false);
+        }
     }
 
     async function handleDeleteExercise(exerciseId: string) {
@@ -206,10 +471,6 @@ export default function PlanDashBoard() {
         }
 
         const assignedDay = scheduleDays.find((day) => day.routineId === editingRoutine.id);
-        if (!assignedDay) {
-            setExerciseError("Assign this routine to a schedule day before adding exercises.");
-            return;
-        }
 
         const sets = Number.parseInt(targetSets, 10);
         const min = Number.parseInt(minReps, 10);
@@ -229,7 +490,7 @@ export default function PlanDashBoard() {
                 -1
             ) + 1;
             const newExercise = await createPlannedExercise({
-                routine_day_id: assignedDay.id,
+                routine_day_id: assignedDay?.id ?? null,
                 routine_id: editingRoutine.id,
                 exercise_name: exerciseName.trim(),
                 target_sets: sets,
@@ -320,6 +581,7 @@ export default function PlanDashBoard() {
 
     //normal state
     const { plan, routines, scheduleDays } = dashboardData;
+    const activeTrainingDaysCount = scheduleDays.filter((d) => !d.isRest).length;
 
     return (
         <ScrollView
@@ -327,163 +589,368 @@ export default function PlanDashBoard() {
             contentContainerStyle={styles.content}
             showsVerticalScrollIndicator={false}
         >
-            <View style={styles.planCard}>
-                <View style={styles.planTitleRow}>
-                    <Text style={styles.planTitle}>{plan.name}</Text>
-                    {plan.is_active && (
-                        <View style={styles.activeBadge}>  
-                            <Text style={styles.activeBadgeText}>Active</Text>
+            {/* Bevel-style Hero Header */}
+            <View style={styles.bevelHeader}>
+                <Text style={styles.heroTitle}>Weekly Schedule</Text>
+
+                <View style={styles.statusPillsRow}>
+                    <View style={[styles.bevelPill, styles.bevelPillPrimary]}>
+                        <View style={styles.bevelPillIconCircle}>
+                            <Ionicons name="barbell" size={16} color="#ffffff" />
                         </View>
-                    )}
+                        <View style={styles.bevelPillCopy}>
+                            <Text style={styles.bevelPillTitle} numberOfLines={1}>
+                                {plan.name}
+                            </Text>
+                            <Text style={styles.bevelPillSubtitle} numberOfLines={1}>
+                                {plan.description ? plan.description : plan.is_active ? "Active plan" : "Saved plan"}
+                            </Text>
+                        </View>
+                    </View>
+
+                    <View style={styles.bevelPillCompact}>
+                        <View style={styles.bevelPillNeutralCircle}>
+                            <Ionicons name="calendar-outline" size={15} color="#475569" />
+                        </View>
+                        <View>
+                            <Text style={styles.bevelPillTitle}>{activeTrainingDaysCount}/7</Text>
+                            <Text style={styles.bevelPillSubtitle}>Days</Text>
+                        </View>
+                    </View>
                 </View>
-            {plan.description ? (
-                <Text style={styles.description}>{plan.description}</Text>
-            ): null}
+
+                {/* Compact Weekday Selector Strip */}
+                <View style={styles.weekdayStrip}>
+                    {SHORT_DAYS.map((shortLabel, idx) => {
+                        const dayEntry = scheduleDays.find((d) => d.dayOfWeek === idx);
+                        const isSelected = activeDayIndex === idx;
+                        const hasWorkout = Boolean(dayEntry && !dayEntry.isRest);
+                        return (
+                            <TouchableOpacity
+                                key={shortLabel}
+                                style={[
+                                    styles.weekdayPill,
+                                    isSelected && styles.weekdayPillSelected,
+                                ]}
+                                onPress={() => scrollToDay(idx)}
+                                accessibilityRole="button"
+                                accessibilityLabel={`View ${DAYS_OF_WEEK[idx]}`}
+                            >
+                                <Text
+                                    style={[
+                                        styles.weekdayPillText,
+                                        isSelected && styles.weekdayPillTextSelected,
+                                    ]}
+                                >
+                                    {shortLabel}
+                                </Text>
+                                <View
+                                    style={[
+                                        styles.weekdayDot,
+                                        hasWorkout && styles.weekdayDotActive,
+                                        isSelected && hasWorkout && styles.weekdayDotOnSelected,
+                                    ]}
+                                />
+                            </TouchableOpacity>
+                        );
+                    })}
+                </View>
             </View>
 
-
-            {/* Weekly Schedule Single-Day Carousel */}
-            <View style={styles.scheduleSection}>
-                <View style={styles.scheduleHeaderRow}>
-                    <Text style={styles.sectionTitle}>Weekly Schedule</Text>
-                    <Text style={styles.scheduleCounter}>Day {activeDayIndex + 1} of 7</Text>
-                </View>
-
-                {scheduleDays.length === 0 ? (
-                    <View style={styles.emptySchedule}>
-                        <Text style={styles.stateMessage}>No schedule configured yet!</Text>
-                    </View>
-                ) : (
-                    (() => {
-                        const currentDay = scheduleDays.find(
-                            (day) => day.dayOfWeek === activeDayIndex
+            {/* Swipeable Day Block Carousel (Rich Top Section) */}
+            <View style={styles.carouselWrapper}>
+                <ScrollView
+                    ref={dayScrollRef}
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    decelerationRate="fast"
+                    snapToInterval={dayCardWidth + dayCardGap}
+                    snapToAlignment="start"
+                    contentOffset={{ x: activeDayIndex * (dayCardWidth + dayCardGap), y: 0 }}
+                    onMomentumScrollEnd={handleDayCarouselScrollEnd}
+                    contentContainerStyle={styles.dayCarouselContent}
+                >
+                    {DAYS_OF_WEEK.map((dayLabel, dayIdx) => {
+                        const dayEntry = scheduleDays.find((d) => d.dayOfWeek === dayIdx);
+                        const assignedRoutine =
+                            dayEntry && !dayEntry.isRest && dayEntry.routineId
+                                ? routines.find((r) => r.id === dayEntry.routineId) ?? null
+                                : null;
+                        const assignedVariant =
+                            assignedRoutine && dayEntry?.variantId
+                                ? assignedRoutine.routine_variants.find(
+                                      (v) => v.id === dayEntry.variantId
+                                  ) ?? null
+                                : null;
+                        const resolvedExercises = assignedRoutine
+                            ? resolveRoutineExercises(
+                                  assignedRoutine.planned_exercises,
+                                  assignedVariant?.routine_variant_overrides
+                              )
+                            : [];
+                        const totalSets = resolvedExercises.reduce(
+                            (sum, ex) => sum + ex.target_sets,
+                            0
                         );
-                        const isToday = new Date().getDay() === activeDayIndex;
+                        const swappedCount = resolvedExercises.filter((ex) => ex.isSwapped).length;
 
                         return (
-                            <View style={styles.carouselContainer}>
-                                <TouchableOpacity
-                                    style={styles.arrowButton}
-                                    onPress={handlePrevDay}
-                                    accessibilityRole="button"
-                                    accessibilityLabel="Previous day"
-                                >
-                                    <Text style={styles.arrowText}>‹</Text>
-                                </TouchableOpacity>
-
-                                <TouchableOpacity
-                                    style={[
-                                        styles.singleDayCard,
-                                        isToday && styles.singleDayCardToday,
-                                    ]}
-                                    activeOpacity={0.7}
-                                    disabled={!currentDay}
-                                    onPress={() => {
-                                        if (currentDay) {
-                                            setAssignmentError(null);
-                                            setSelectedDayForAssignment(currentDay);
-                                        }
-                                    }}
-                                    accessibilityRole="button"
-                                    accessibilityLabel={`Edit ${DAYS_OF_WEEK[activeDayIndex]} assignment`}
-                                >
-                                    <View style={styles.dayBadgeRow}>
-                                        {isToday ? (
-                                            <View style={styles.todayIndicator}>
-                                                <Text style={styles.todayIndicatorText}>TODAY</Text>
-                                            </View>
-                                        ) : null}
-                                        <Text style={styles.tapToEditHint}>Tap to change</Text>
-                                    </View>
-
-                                    <Text style={styles.singleDayName}>
-                                        {DAYS_OF_WEEK[activeDayIndex]}
-                                    </Text>
-
-                                    <View style={styles.routineDisplayBox}>
-                                        <Text
-                                            style={[
-                                                styles.singleDayRoutine,
-                                                currentDay?.isRest && styles.restRoutineText,
-                                            ]}
+                            <View
+                                key={dayLabel}
+                                style={[styles.bevelHeroCard, { width: dayCardWidth }]}
+                            >
+                                {/* Hero Card Top Row */}
+                                <View style={styles.heroCardHeader}>
+                                    <View style={styles.heroDayNav}>
+                                        <TouchableOpacity
+                                            style={styles.miniArrowBtn}
+                                            onPress={() => scrollToDay(dayIdx - 1)}
+                                            accessibilityLabel="Previous day"
                                         >
-                                            {currentDay
-                                                ? currentDay.isRest
-                                                    ? "Rest Day"
-                                                    : currentDay.routineName || "Unassigned"
-                                                : "Unassigned"}
-                                        </Text>
+                                            <Ionicons name="chevron-back" size={16} color="#475569" />
+                                        </TouchableOpacity>
+                                        <Text style={styles.heroDayTitle}>{dayLabel}</Text>
+                                        <TouchableOpacity
+                                            style={styles.miniArrowBtn}
+                                            onPress={() => scrollToDay(dayIdx + 1)}
+                                            accessibilityLabel="Next day"
+                                        >
+                                            <Ionicons name="chevron-forward" size={16} color="#475569" />
+                                        </TouchableOpacity>
                                     </View>
-                                </TouchableOpacity>
 
-                                <TouchableOpacity
-                                    style={styles.arrowButton}
-                                    onPress={handleNextDay}
-                                    accessibilityRole="button"
-                                    accessibilityLabel="Next day"
-                                >
-                                    <Text style={styles.arrowText}>›</Text>
-                                </TouchableOpacity>
-                            </View>
-                        );
-                    })()
-                )}
-            </View>
-
-            {/* Routines & Planned Exercises */}
-            <View style={styles.routinesSection}>
-                <View style={styles.sectionHeaderRow}>
-                    <Text style={styles.sectionTitle}>Workout Routines</Text>
-                    <TouchableOpacity
-                        style={styles.addRoutineButton}
-                        onPress={() => {
-                            setRoutineError(null);
-                            setIsRoutineModalOpen(true);
-                        }}
-                    >
-                        <Text style={styles.addRoutineButtonText}>+ Add Routine</Text>
-                    </TouchableOpacity>
-                </View>
-
-                {routines.length === 0 ? (
-                    <View style={styles.emptyCard}>
-                        <Text style={styles.stateMessage}>No routines added to this plan yet.</Text>
-                    </View>
-                ) : (
-                    routines.map((routine) => (
-                        <View key={routine.id} style={styles.routineCard}>
-                            <View style={styles.routineHeaderRow}>
-                                <View style={styles.routineHeaderCopy}>
-                                    <Text style={styles.routineTitle}>{routine.name}</Text>
-                                    {routine.description ? (
-                                        <Text style={styles.routineDescription}>{routine.description}</Text>
-                                    ) : null}
+                                    <TouchableOpacity
+                                        style={styles.changeAssignPill}
+                                        disabled={!dayEntry}
+                                        onPress={() => {
+                                            if (dayEntry) {
+                                                setAssignmentError(null);
+                                                setSelectedDayForAssignment(dayEntry);
+                                            }
+                                        }}
+                                        accessibilityRole="button"
+                                        accessibilityLabel={`Change ${dayLabel} routine`}
+                                    >
+                                        <Text style={styles.changeAssignPillText}>Assign</Text>
+                                        <Ionicons name="chevron-down" size={14} color="#0f766e" />
+                                    </TouchableOpacity>
                                 </View>
-                                <TouchableOpacity
-                                    style={styles.editRoutineButton}
-                                    onPress={() => handleOpenEditRoutine(routine)}
-                                >
-                                    <Text style={styles.editRoutineButtonText}>Edit</Text>
-                                </TouchableOpacity>
-                            </View>
 
-                            <View style={styles.exerciseList}>
-                                {routine.planned_exercises.length === 0 ? (
-                                    <Text style={styles.emptyExerciseText}>No exercises assigned yet.</Text>
-                                ) : (
-                                    routine.planned_exercises.map((exercise) => (
-                                        <View key={exercise.id} style={styles.exerciseRow}>
-                                            <Text style={styles.exerciseName}>{exercise.exercise_name}</Text>
-                                            <Text style={styles.exerciseTargets}>
-                                                {exercise.target_sets} sets × {exercise.min_reps}–{exercise.max_reps} reps
+                                {/* 3-Column Bevel Metrics Strip */}
+                                {assignedRoutine ? (
+                                    <View style={styles.metricsStrip}>
+                                        <View style={styles.metricCol}>
+                                            <Text style={styles.metricBigValue}>
+                                                {resolvedExercises.length}
+                                            </Text>
+                                            <Text style={styles.metricCaption}>Exercises</Text>
+                                        </View>
+                                        <View style={styles.metricDivider} />
+                                        <View style={styles.metricCol}>
+                                            <Text style={styles.metricBigValue}>{totalSets}</Text>
+                                            <Text style={styles.metricCaption}>Total Sets</Text>
+                                        </View>
+                                        <View style={styles.metricDivider} />
+                                        <View style={styles.metricCol}>
+                                            <Text style={styles.metricBigValue} numberOfLines={1}>
+                                                {assignedVariant ? assignedVariant.name : "Base"}
+                                            </Text>
+                                            <Text style={styles.metricCaption}>
+                                                {swappedCount > 0
+                                                    ? `${swappedCount} swapped`
+                                                    : "Version"}
                                             </Text>
                                         </View>
-                                    ))
+                                    </View>
+                                ) : (
+                                    <View style={styles.restHeroBox}>
+                                        <View style={styles.restIconCircle}>
+                                            <Ionicons name="moon-outline" size={22} color="#64748b" />
+                                        </View>
+                                        <Text style={styles.restHeroTitle}>Rest Day</Text>
+                                        <Text style={styles.restHeroSubtitle}>
+                                            Recovery day — tap Assign to schedule a routine here.
+                                        </Text>
+                                    </View>
                                 )}
+
+                                {/* Bottom Insight / Routine Exercise Preview */}
+                                {assignedRoutine ? (
+                                    <View style={styles.heroDetailsSection}>
+                                        <View style={styles.heroRoutineMetaRow}>
+                                            <View style={styles.heroRoutineTitleWrap}>
+                                                <Text style={styles.heroRoutineName}>
+                                                    {assignedRoutine.name}
+                                                </Text>
+                                                {assignedVariant ? (
+                                                    <View style={styles.variantChip}>
+                                                        <Text style={styles.variantChipText}>
+                                                            {assignedVariant.name}
+                                                        </Text>
+                                                    </View>
+                                                ) : null}
+                                            </View>
+                                            <TouchableOpacity
+                                                onPress={() => handleOpenEditRoutine(assignedRoutine)}
+                                            >
+                                                <Text style={styles.heroEditLink}>Edit routine</Text>
+                                            </TouchableOpacity>
+                                        </View>
+
+                                        {assignedRoutine.description ? (
+                                            <Text style={styles.heroRoutineDesc}>
+                                                {assignedRoutine.description}
+                                            </Text>
+                                        ) : null}
+
+                                        <View style={styles.heroExerciseList}>
+                                            {resolvedExercises.length === 0 ? (
+                                                <Text style={styles.emptyExerciseText}>
+                                                    No exercises added to this routine yet.
+                                                </Text>
+                                            ) : (
+                                                resolvedExercises.map((exercise) => (
+                                                    <View
+                                                        key={exercise.id}
+                                                        style={styles.heroExerciseRow}
+                                                    >
+                                                        <View style={styles.heroExerciseNameWrap}>
+                                                            <Text style={styles.exerciseName}>
+                                                                {exercise.exercise_name}
+                                                            </Text>
+                                                            {exercise.isSwapped ? (
+                                                                <View style={styles.swappedBadge}>
+                                                                    <Text style={styles.swappedBadgeText}>
+                                                                        Swapped
+                                                                    </Text>
+                                                                </View>
+                                                            ) : null}
+                                                        </View>
+                                                        <Text style={styles.exerciseTargets}>
+                                                            {exercise.target_sets} × {exercise.min_reps}–
+                                                            {exercise.max_reps}
+                                                        </Text>
+                                                    </View>
+                                                ))
+                                            )}
+                                        </View>
+                                    </View>
+                                ) : null}
+                            </View>
+                        );
+                    })}
+                </ScrollView>
+            </View>
+
+            {/* Collapsible / Hideable Workout Routines Section */}
+            <View style={styles.routinesSection}>
+                <View style={styles.bevelCollapsibleCard}>
+                    <TouchableOpacity
+                        style={styles.collapsibleHeader}
+                        activeOpacity={0.78}
+                        onPress={() => setIsRoutinesExpanded((prev) => !prev)}
+                        accessibilityRole="button"
+                    >
+                        <View style={styles.collapsibleLeft}>
+                            <Text style={styles.sectionTitle}>Workout Routines</Text>
+                            <Text style={styles.collapsibleSubtitle}>
+                                {routines.length} routine{routines.length === 1 ? "" : "s"} in{" "}
+                                {plan.name}
+                            </Text>
+                        </View>
+                        <View style={styles.collapsibleRight}>
+                            <TouchableOpacity
+                                style={styles.addRoutinePill}
+                                onPress={() => {
+                                    setRoutineError(null);
+                                    setIsRoutineModalOpen(true);
+                                }}
+                            >
+                                <Ionicons name="add" size={15} color="#ffffff" />
+                                <Text style={styles.addRoutineButtonText}>Add</Text>
+                            </TouchableOpacity>
+                            <View style={styles.moreTogglePill}>
+                                <Text style={styles.moreToggleText}>
+                                    {isRoutinesExpanded ? "Hide" : "More"}
+                                </Text>
+                                <Ionicons
+                                    name={isRoutinesExpanded ? "chevron-up" : "chevron-down"}
+                                    size={14}
+                                    color="#334155"
+                                />
                             </View>
                         </View>
-                    ))
-                )}
+                    </TouchableOpacity>
+
+                    {isRoutinesExpanded ? (
+                        <View style={styles.collapsibleBody}>
+                            {routines.length === 0 ? (
+                                <Text style={styles.stateMessage}>
+                                    No routines added to this plan yet.
+                                </Text>
+                            ) : (
+                                routines.map((routine) => (
+                                    <View key={routine.id} style={styles.routineCard}>
+                                        <View style={styles.routineHeaderRow}>
+                                            <View style={styles.routineHeaderCopy}>
+                                                <View style={styles.routineTitleWrap}>
+                                                    <Text style={styles.routineTitle}>
+                                                        {routine.name}
+                                                    </Text>
+                                                    {routine.routine_variants.length > 0 ? (
+                                                        <View style={styles.variantCountBadge}>
+                                                            <Text style={styles.variantCountBadgeText}>
+                                                                {routine.routine_variants.length} variant
+                                                                {routine.routine_variants.length === 1
+                                                                    ? ""
+                                                                    : "s"}
+                                                            </Text>
+                                                        </View>
+                                                    ) : null}
+                                                </View>
+                                                {routine.description ? (
+                                                    <Text style={styles.routineDescription}>
+                                                        {routine.description}
+                                                    </Text>
+                                                ) : null}
+                                            </View>
+                                            <TouchableOpacity
+                                                style={styles.editRoutineButton}
+                                                onPress={() => handleOpenEditRoutine(routine)}
+                                            >
+                                                <Text style={styles.editRoutineButtonText}>Edit</Text>
+                                            </TouchableOpacity>
+                                        </View>
+
+                                        <View style={styles.exerciseList}>
+                                            {routine.planned_exercises.length === 0 ? (
+                                                <Text style={styles.emptyExerciseText}>
+                                                    No exercises assigned yet.
+                                                </Text>
+                                            ) : (
+                                                routine.planned_exercises.map((exercise) => (
+                                                    <View
+                                                        key={exercise.id}
+                                                        style={styles.exerciseRow}
+                                                    >
+                                                        <Text style={styles.exerciseName}>
+                                                            {exercise.exercise_name}
+                                                        </Text>
+                                                        <Text style={styles.exerciseTargets}>
+                                                            {exercise.target_sets} sets ×{" "}
+                                                            {exercise.min_reps}–{exercise.max_reps}{" "}
+                                                            reps
+                                                        </Text>
+                                                    </View>
+                                                ))
+                                            )}
+                                        </View>
+                                    </View>
+                                ))
+                            )}
+                        </View>
+                    ) : null}
+                </View>
             </View>
 
             <Modal
@@ -563,7 +1030,7 @@ export default function PlanDashBoard() {
                 animationType="slide"
                 transparent
                 onRequestClose={() => {
-                    if (!isSubmittingExercise && !deletingExerciseId) {
+                    if (!isSubmittingExercise && !deletingExerciseId && !isSavingRoutineDetails) {
                         setEditingRoutine(null);
                         setIsAddingExerciseInline(false);
                     }
@@ -577,7 +1044,7 @@ export default function PlanDashBoard() {
                         <View style={styles.sheetHeader}>
                             <View style={styles.sheetHeadingCopy}>
                                 <Text style={styles.sheetTitle}>{editingRoutine?.name}</Text>
-                                <Text style={styles.sheetSubtitle}>Manage routine movements</Text>
+                                <Text style={styles.sheetSubtitle}>Manage routine details & movements</Text>
                             </View>
                             <TouchableOpacity
                                 style={styles.closeSheetButton}
@@ -585,7 +1052,7 @@ export default function PlanDashBoard() {
                                     setEditingRoutine(null);
                                     setIsAddingExerciseInline(false);
                                 }}
-                                disabled={isSubmittingExercise || deletingExerciseId !== null}
+                                disabled={isSubmittingExercise || deletingExerciseId !== null || isSavingRoutineDetails}
                                 accessibilityRole="button"
                                 accessibilityLabel="Done managing routine"
                             >
@@ -598,117 +1065,457 @@ export default function PlanDashBoard() {
                             contentContainerStyle={styles.routineEditorContent}
                             keyboardShouldPersistTaps="handled"
                         >
-                            {!isAddingExerciseInline ? (
+                            <View style={styles.inlineFormCard}>
+                                <Text style={styles.formHeading}>Routine Details</Text>
+                                <TextInput
+                                    style={styles.input}
+                                    placeholder="Routine name"
+                                    placeholderTextColor="#94a3b8"
+                                    value={editRoutineName}
+                                    onChangeText={setEditRoutineName}
+                                />
+                                <TextInput
+                                    style={styles.input}
+                                    placeholder="Description or notes (optional)"
+                                    placeholderTextColor="#94a3b8"
+                                    value={editRoutineDescription}
+                                    onChangeText={setEditRoutineDescription}
+                                />
                                 <TouchableOpacity
-                                    style={styles.openAddExerciseBar}
-                                    onPress={() => {
-                                        setExerciseError(null);
-                                        setIsAddingExerciseInline(true);
-                                    }}
-                                    accessibilityRole="button"
+                                    style={[
+                                        styles.modalButton,
+                                        styles.submitButton,
+                                        (!editRoutineName.trim() ||
+                                            isSavingRoutineDetails ||
+                                            (editRoutineName.trim() === editingRoutine?.name &&
+                                                (editRoutineDescription.trim() || null) ===
+                                                    (editingRoutine?.description ?? null))) &&
+                                            styles.disabledButton,
+                                    ]}
+                                    onPress={() => void handleSaveRoutineDetails()}
+                                    disabled={
+                                        !editRoutineName.trim() ||
+                                        isSavingRoutineDetails ||
+                                        (editRoutineName.trim() === editingRoutine?.name &&
+                                            (editRoutineDescription.trim() || null) ===
+                                                (editingRoutine?.description ?? null))
+                                    }
                                 >
-                                    <Text style={styles.openAddExerciseBarText}>+ Add New Exercise</Text>
+                                    <Text style={styles.submitButtonText}>
+                                        {isSavingRoutineDetails ? "Saving..." : "Save Routine Details"}
+                                    </Text>
                                 </TouchableOpacity>
-                            ) : (
-                                <View style={styles.inlineFormCard}>
-                                    <Text style={styles.formHeading}>New Exercise</Text>
-                                    <TextInput
-                                        style={styles.input}
-                                        placeholder="Exercise name (e.g. Incline DB Press)"
-                                        placeholderTextColor="#94a3b8"
-                                        value={exerciseName}
-                                        onChangeText={setExerciseName}
-                                        autoFocus
-                                    />
-
-                                    <View style={styles.numInputsRow}>
-                                        <View style={styles.numInputGroup}>
-                                            <Text style={styles.inputLabel}>Sets</Text>
-                                            <TextInput
-                                                style={styles.input}
-                                                keyboardType="number-pad"
-                                                value={targetSets}
-                                                onChangeText={setTargetSets}
-                                            />
-                                        </View>
-                                        <View style={styles.numInputGroup}>
-                                            <Text style={styles.inputLabel}>Min Reps</Text>
-                                            <TextInput
-                                                style={styles.input}
-                                                keyboardType="number-pad"
-                                                value={minReps}
-                                                onChangeText={setMinReps}
-                                            />
-                                        </View>
-                                        <View style={styles.numInputGroup}>
-                                            <Text style={styles.inputLabel}>Max Reps</Text>
-                                            <TextInput
-                                                style={styles.input}
-                                                keyboardType="number-pad"
-                                                value={maxReps}
-                                                onChangeText={setMaxReps}
-                                            />
-                                        </View>
-                                    </View>
-
-                                    <View style={styles.modalButtonRow}>
+                            </View>
+                            {/* Variant Switcher */}
+                            <View style={styles.variantSection}>
+                                <View style={styles.variantSectionHeader}>
+                                    <Text style={styles.formHeading}>Routine Version</Text>
+                                    {!isAddingVariant ? (
                                         <TouchableOpacity
-                                            style={[styles.modalButton, styles.cancelButton]}
+                                            style={styles.addVariantLink}
                                             onPress={() => {
-                                                setIsAddingExerciseInline(false);
                                                 setExerciseError(null);
+                                                setIsAddingVariant(true);
                                             }}
-                                            disabled={isSubmittingExercise}
                                         >
-                                            <Text style={styles.cancelButtonText}>Cancel</Text>
+                                            <Text style={styles.addVariantLinkText}>+ New Variant</Text>
                                         </TouchableOpacity>
-                                        <TouchableOpacity
-                                            style={[
-                                                styles.modalButton,
-                                                styles.submitButton,
-                                                (!exerciseName.trim() || isSubmittingExercise) && styles.disabledButton,
-                                            ]}
-                                            onPress={() => void handleCreateExerciseInline()}
-                                            disabled={!exerciseName.trim() || isSubmittingExercise}
-                                        >
-                                            <Text style={styles.submitButtonText}>
-                                                {isSubmittingExercise ? "Adding..." : "Save"}
-                                            </Text>
-                                        </TouchableOpacity>
-                                    </View>
+                                    ) : null}
                                 </View>
-                            )}
 
-                            {exerciseError ? <Text style={styles.routineError}>{exerciseError}</Text> : null}
-
-                            {editingRoutine?.planned_exercises.length === 0 ? (
-                                <Text style={styles.emptyExerciseText}>No exercises in this routine yet.</Text>
-                            ) : (
-                                editingRoutine?.planned_exercises.map((exercise) => (
-                                    <View key={exercise.id} style={styles.manageExerciseRow}>
-                                        <View style={styles.manageExerciseCopy}>
-                                            <Text style={styles.manageExerciseName}>{exercise.exercise_name}</Text>
-                                            <Text style={styles.manageExerciseMeta}>
-                                                {exercise.target_sets} sets × {exercise.min_reps}–{exercise.max_reps} reps
-                                            </Text>
-                                        </View>
-                                        <TouchableOpacity
+                                <ScrollView
+                                    horizontal
+                                    showsHorizontalScrollIndicator={false}
+                                    contentContainerStyle={styles.variantPillsRow}
+                                >
+                                    <TouchableOpacity
+                                        style={[
+                                            styles.variantPill,
+                                            selectedVariantId === null && styles.variantPillActive,
+                                        ]}
+                                        onPress={() => {
+                                            setSelectedVariantId(null);
+                                            setSwappingExerciseId(null);
+                                            setExerciseError(null);
+                                        }}
+                                    >
+                                        <Text
                                             style={[
-                                                styles.deleteExerciseButton,
-                                                deletingExerciseId === exercise.id && styles.disabledButton,
+                                                styles.variantPillText,
+                                                selectedVariantId === null && styles.variantPillTextActive,
                                             ]}
-                                            onPress={() => void handleDeleteExercise(exercise.id)}
-                                            disabled={deletingExerciseId !== null}
-                                            accessibilityRole="button"
-                                            accessibilityLabel={`Remove ${exercise.exercise_name}`}
                                         >
-                                            <Text style={styles.deleteExerciseButtonText}>
-                                                {deletingExerciseId === exercise.id ? "…" : "−"}
-                                            </Text>
-                                        </TouchableOpacity>
+                                            Base
+                                        </Text>
+                                    </TouchableOpacity>
+
+                                    {editingRoutine?.routine_variants.map((variant) => {
+                                        const isActive = selectedVariantId === variant.id;
+                                        return (
+                                            <TouchableOpacity
+                                                key={variant.id}
+                                                style={[
+                                                    styles.variantPill,
+                                                    isActive && styles.variantPillActive,
+                                                ]}
+                                                onPress={() => {
+                                                    setSelectedVariantId(variant.id);
+                                                    setIsAddingExerciseInline(false);
+                                                    setSwappingExerciseId(null);
+                                                    setExerciseError(null);
+                                                }}
+                                            >
+                                                <Text
+                                                    style={[
+                                                        styles.variantPillText,
+                                                        isActive && styles.variantPillTextActive,
+                                                    ]}
+                                                >
+                                                    {variant.name}
+                                                </Text>
+                                            </TouchableOpacity>
+                                        );
+                                    })}
+                                </ScrollView>
+
+                                {isAddingVariant ? (
+                                    <View style={styles.inlineFormCard}>
+                                        <Text style={styles.formHeading}>Create Variant</Text>
+                                        <TextInput
+                                            style={styles.input}
+                                            placeholder="Variant name (e.g., Thursday, Variant B)"
+                                            placeholderTextColor="#94a3b8"
+                                            value={newVariantName}
+                                            onChangeText={setNewVariantName}
+                                            autoFocus
+                                        />
+                                        <View style={styles.modalButtonRow}>
+                                            <TouchableOpacity
+                                                style={[styles.modalButton, styles.cancelButton]}
+                                                onPress={() => {
+                                                    setIsAddingVariant(false);
+                                                    setNewVariantName("");
+                                                }}
+                                                disabled={isSubmittingVariant}
+                                            >
+                                                <Text style={styles.cancelButtonText}>Cancel</Text>
+                                            </TouchableOpacity>
+                                            <TouchableOpacity
+                                                style={[
+                                                    styles.modalButton,
+                                                    styles.submitButton,
+                                                    (!newVariantName.trim() || isSubmittingVariant) &&
+                                                        styles.disabledButton,
+                                                ]}
+                                                onPress={() => void handleCreateVariant()}
+                                                disabled={!newVariantName.trim() || isSubmittingVariant}
+                                            >
+                                                <Text style={styles.submitButtonText}>
+                                                    {isSubmittingVariant ? "Creating..." : "Create"}
+                                                </Text>
+                                            </TouchableOpacity>
+                                        </View>
                                     </View>
-                                ))
-                            )}
+                                ) : null}
+                            </View>
+
+                            {selectedVariantId === null ? (
+                                <>
+                                    {!isAddingExerciseInline ? (
+                                        <TouchableOpacity
+                                            style={styles.openAddExerciseBar}
+                                            onPress={() => {
+                                                setExerciseError(null);
+                                                setIsAddingExerciseInline(true);
+                                            }}
+                                            accessibilityRole="button"
+                                        >
+                                            <Text style={styles.openAddExerciseBarText}>+ Add Base Exercise</Text>
+                                        </TouchableOpacity>
+                                    ) : (
+                                        <View style={styles.inlineFormCard}>
+                                            <Text style={styles.formHeading}>New Exercise</Text>
+                                            <TextInput
+                                                style={styles.input}
+                                                placeholder="Exercise name (e.g. Incline DB Press)"
+                                                placeholderTextColor="#94a3b8"
+                                                value={exerciseName}
+                                                onChangeText={setExerciseName}
+                                                autoFocus
+                                            />
+
+                                            <View style={styles.numInputsRow}>
+                                                <View style={styles.numInputGroup}>
+                                                    <Text style={styles.inputLabel}>Sets</Text>
+                                                    <TextInput
+                                                        style={styles.input}
+                                                        keyboardType="number-pad"
+                                                        value={targetSets}
+                                                        onChangeText={setTargetSets}
+                                                    />
+                                                </View>
+                                                <View style={styles.numInputGroup}>
+                                                    <Text style={styles.inputLabel}>Min Reps</Text>
+                                                    <TextInput
+                                                        style={styles.input}
+                                                        keyboardType="number-pad"
+                                                        value={minReps}
+                                                        onChangeText={setMinReps}
+                                                    />
+                                                </View>
+                                                <View style={styles.numInputGroup}>
+                                                    <Text style={styles.inputLabel}>Max Reps</Text>
+                                                    <TextInput
+                                                        style={styles.input}
+                                                        keyboardType="number-pad"
+                                                        value={maxReps}
+                                                        onChangeText={setMaxReps}
+                                                    />
+                                                </View>
+                                            </View>
+
+                                            <View style={styles.modalButtonRow}>
+                                                <TouchableOpacity
+                                                    style={[styles.modalButton, styles.cancelButton]}
+                                                    onPress={() => {
+                                                        setIsAddingExerciseInline(false);
+                                                        setExerciseError(null);
+                                                    }}
+                                                    disabled={isSubmittingExercise}
+                                                >
+                                                    <Text style={styles.cancelButtonText}>Cancel</Text>
+                                                </TouchableOpacity>
+                                                <TouchableOpacity
+                                                    style={[
+                                                        styles.modalButton,
+                                                        styles.submitButton,
+                                                        (!exerciseName.trim() || isSubmittingExercise) &&
+                                                            styles.disabledButton,
+                                                    ]}
+                                                    onPress={() => void handleCreateExerciseInline()}
+                                                    disabled={!exerciseName.trim() || isSubmittingExercise}
+                                                >
+                                                    <Text style={styles.submitButtonText}>
+                                                        {isSubmittingExercise ? "Adding..." : "Save"}
+                                                    </Text>
+                                                </TouchableOpacity>
+                                            </View>
+                                        </View>
+                                    )}
+
+                                    {exerciseError ? (
+                                        <Text style={styles.routineError}>{exerciseError}</Text>
+                                    ) : null}
+
+                                    {editingRoutine?.planned_exercises.length === 0 ? (
+                                        <Text style={styles.emptyExerciseText}>
+                                            No exercises in this routine yet.
+                                        </Text>
+                                    ) : (
+                                        editingRoutine?.planned_exercises.map((exercise) => (
+                                            <View key={exercise.id} style={styles.manageExerciseRow}>
+                                                <View style={styles.manageExerciseCopy}>
+                                                    <Text style={styles.manageExerciseName}>
+                                                        {exercise.exercise_name}
+                                                    </Text>
+                                                    <Text style={styles.manageExerciseMeta}>
+                                                        {exercise.target_sets} sets × {exercise.min_reps}–
+                                                        {exercise.max_reps} reps
+                                                    </Text>
+                                                </View>
+                                                <TouchableOpacity
+                                                    style={[
+                                                        styles.deleteExerciseButton,
+                                                        deletingExerciseId === exercise.id &&
+                                                            styles.disabledButton,
+                                                    ]}
+                                                    onPress={() => void handleDeleteExercise(exercise.id)}
+                                                    disabled={deletingExerciseId !== null}
+                                                    accessibilityRole="button"
+                                                    accessibilityLabel={`Remove ${exercise.exercise_name}`}
+                                                >
+                                                    <Text style={styles.deleteExerciseButtonText}>
+                                                        {deletingExerciseId === exercise.id ? "…" : "−"}
+                                                    </Text>
+                                                </TouchableOpacity>
+                                            </View>
+                                        ))
+                                    )}
+                                </>
+                            ) : (() => {
+                                const activeVariant = editingRoutine?.routine_variants.find(
+                                    (v) => v.id === selectedVariantId
+                                );
+                                if (!activeVariant || !editingRoutine) {
+                                    return null;
+                                }
+                                const resolved = resolveRoutineExercises(
+                                    editingRoutine.planned_exercises,
+                                    activeVariant.routine_variant_overrides
+                                );
+
+                                return (
+                                    <>
+                                        <View style={styles.variantInfoBanner}>
+                                            <Text style={styles.variantInfoText}>
+                                                Swaps here only affect &quot;{activeVariant.name}&quot;. Unswapped
+                                                exercises inherit edits from Base.
+                                            </Text>
+                                            <TouchableOpacity
+                                                onPress={() => void handleDeleteVariant(activeVariant.id)}
+                                                disabled={isSubmittingVariant}
+                                            >
+                                                <Text style={styles.deleteVariantText}>Delete Variant</Text>
+                                            </TouchableOpacity>
+                                        </View>
+
+                                        {exerciseError ? (
+                                            <Text style={styles.routineError}>{exerciseError}</Text>
+                                        ) : null}
+
+                                        {resolved.length === 0 ? (
+                                            <Text style={styles.emptyExerciseText}>
+                                                Add exercises in Base first, then swap slots here.
+                                            </Text>
+                                        ) : (
+                                            resolved.map((exercise) => {
+                                                const isEditingThisSwap = swappingExerciseId === exercise.id;
+                                                return (
+                                                    <View key={exercise.id} style={styles.variantSlotCard}>
+                                                        <View style={styles.manageExerciseRowBorderless}>
+                                                            <View style={styles.manageExerciseCopy}>
+                                                                <View style={styles.slotNameRow}>
+                                                                    <Text style={styles.manageExerciseName}>
+                                                                        {exercise.exercise_name}
+                                                                    </Text>
+                                                                    {exercise.isSwapped ? (
+                                                                        <View style={styles.swappedBadge}>
+                                                                            <Text style={styles.swappedBadgeText}>
+                                                                                Swapped
+                                                                            </Text>
+                                                                        </View>
+                                                                    ) : null}
+                                                                </View>
+                                                                <Text style={styles.manageExerciseMeta}>
+                                                                    {exercise.target_sets} sets × {exercise.min_reps}–
+                                                                    {exercise.max_reps} reps
+                                                                </Text>
+                                                                {exercise.isSwapped ? (
+                                                                    <Text style={styles.baseReferenceText}>
+                                                                        Base: {exercise.baseExerciseName}
+                                                                    </Text>
+                                                                ) : null}
+                                                            </View>
+
+                                                            <View style={styles.swapActionsRow}>
+                                                                <TouchableOpacity
+                                                                    style={styles.swapButton}
+                                                                    onPress={() => handleStartSwap(exercise)}
+                                                                    disabled={isSavingSwap}
+                                                                >
+                                                                    <Text style={styles.swapButtonText}>
+                                                                        {exercise.isSwapped ? "Edit" : "Swap"}
+                                                                    </Text>
+                                                                </TouchableOpacity>
+                                                                {exercise.isSwapped && exercise.overrideId ? (
+                                                                    <TouchableOpacity
+                                                                        style={styles.resetSwapButton}
+                                                                        onPress={() =>
+                                                                            void handleResetSwap(
+                                                                                exercise.overrideId!,
+                                                                                exercise.id
+                                                                            )
+                                                                        }
+                                                                        disabled={isSavingSwap}
+                                                                    >
+                                                                        <Text style={styles.resetSwapButtonText}>
+                                                                            Reset
+                                                                        </Text>
+                                                                    </TouchableOpacity>
+                                                                ) : null}
+                                                            </View>
+                                                        </View>
+
+                                                        {isEditingThisSwap ? (
+                                                            <View style={styles.inlineFormCard}>
+                                                                <Text style={styles.formHeading}>
+                                                                    Swap for {activeVariant.name}
+                                                                </Text>
+                                                                <TextInput
+                                                                    style={styles.input}
+                                                                    placeholder="Replacement exercise (e.g. JM Press)"
+                                                                    placeholderTextColor="#94a3b8"
+                                                                    value={swapExerciseName}
+                                                                    onChangeText={setSwapExerciseName}
+                                                                    autoFocus
+                                                                />
+                                                                <View style={styles.numInputsRow}>
+                                                                    <View style={styles.numInputGroup}>
+                                                                        <Text style={styles.inputLabel}>Sets</Text>
+                                                                        <TextInput
+                                                                            style={styles.input}
+                                                                            keyboardType="number-pad"
+                                                                            value={swapTargetSets}
+                                                                            onChangeText={setSwapTargetSets}
+                                                                        />
+                                                                    </View>
+                                                                    <View style={styles.numInputGroup}>
+                                                                        <Text style={styles.inputLabel}>Min Reps</Text>
+                                                                        <TextInput
+                                                                            style={styles.input}
+                                                                            keyboardType="number-pad"
+                                                                            value={swapMinReps}
+                                                                            onChangeText={setSwapMinReps}
+                                                                        />
+                                                                    </View>
+                                                                    <View style={styles.numInputGroup}>
+                                                                        <Text style={styles.inputLabel}>Max Reps</Text>
+                                                                        <TextInput
+                                                                            style={styles.input}
+                                                                            keyboardType="number-pad"
+                                                                            value={swapMaxReps}
+                                                                            onChangeText={setSwapMaxReps}
+                                                                        />
+                                                                    </View>
+                                                                </View>
+                                                                <View style={styles.modalButtonRow}>
+                                                                    <TouchableOpacity
+                                                                        style={[styles.modalButton, styles.cancelButton]}
+                                                                        onPress={() => setSwappingExerciseId(null)}
+                                                                        disabled={isSavingSwap}
+                                                                    >
+                                                                        <Text style={styles.cancelButtonText}>
+                                                                            Cancel
+                                                                        </Text>
+                                                                    </TouchableOpacity>
+                                                                    <TouchableOpacity
+                                                                        style={[
+                                                                            styles.modalButton,
+                                                                            styles.submitButton,
+                                                                            (!swapExerciseName.trim() || isSavingSwap) &&
+                                                                                styles.disabledButton,
+                                                                        ]}
+                                                                        onPress={() =>
+                                                                            void handleSaveSwap(exercise.id)
+                                                                        }
+                                                                        disabled={
+                                                                            !swapExerciseName.trim() || isSavingSwap
+                                                                        }
+                                                                    >
+                                                                        <Text style={styles.submitButtonText}>
+                                                                            {isSavingSwap ? "Saving..." : "Save Swap"}
+                                                                        </Text>
+                                                                    </TouchableOpacity>
+                                                                </View>
+                                                            </View>
+                                                        ) : null}
+                                                    </View>
+                                                );
+                                            })
+                                        )}
+                                    </>
+                                );
+                            })()}
                         </ScrollView>
                     </View>
                 </KeyboardAvoidingView>
@@ -732,13 +1539,17 @@ export default function PlanDashBoard() {
                                 : "Assign Schedule"}
                         </Text>
 
-                        <View style={styles.optionList}>
+                        <ScrollView
+                            style={styles.optionListScroll}
+                            contentContainerStyle={styles.optionList}
+                            showsVerticalScrollIndicator={false}
+                        >
                             <TouchableOpacity
                                 style={[
                                     styles.optionCard,
                                     selectedDayForAssignment?.isRest && styles.optionCardSelected,
                                 ]}
-                                onPress={() => void handleAssignRoutine(null, true)}
+                                onPress={() => void handleAssignRoutine(null, true, null)}
                                 disabled={isAssigningDay}
                             >
                                 <Text style={styles.optionTitle}>Rest Day</Text>
@@ -746,28 +1557,72 @@ export default function PlanDashBoard() {
                             </TouchableOpacity>
 
                             {routines.map((routine) => {
-                                const isSelected =
+                                const isBaseSelected =
                                     !selectedDayForAssignment?.isRest &&
-                                    selectedDayForAssignment?.routineId === routine.id;
+                                    selectedDayForAssignment?.routineId === routine.id &&
+                                    !selectedDayForAssignment?.variantId;
 
                                 return (
-                                    <TouchableOpacity
-                                        key={routine.id}
-                                        style={[
-                                            styles.optionCard,
-                                            isSelected && styles.optionCardSelected,
-                                        ]}
-                                        onPress={() => void handleAssignRoutine(routine.id, false)}
-                                        disabled={isAssigningDay}
-                                    >
-                                        <Text style={styles.optionTitle}>{routine.name}</Text>
-                                        {routine.description ? (
-                                            <Text style={styles.optionSubtitle}>{routine.description}</Text>
+                                    <View key={routine.id} style={styles.assignRoutineGroup}>
+                                        <TouchableOpacity
+                                            style={[
+                                                styles.optionCard,
+                                                isBaseSelected && styles.optionCardSelected,
+                                            ]}
+                                            onPress={() => void handleAssignRoutine(routine.id, false, null)}
+                                            disabled={isAssigningDay}
+                                        >
+                                            <Text style={styles.optionTitle}>
+                                                {routine.name}
+                                                {routine.routine_variants.length > 0 ? " (Base)" : ""}
+                                            </Text>
+                                            {routine.description ? (
+                                                <Text style={styles.optionSubtitle}>{routine.description}</Text>
+                                            ) : null}
+                                        </TouchableOpacity>
+
+                                        {routine.routine_variants.length > 0 ? (
+                                            <View style={styles.assignVariantsRow}>
+                                                {routine.routine_variants.map((variant) => {
+                                                    const isVariantSelected =
+                                                        !selectedDayForAssignment?.isRest &&
+                                                        selectedDayForAssignment?.routineId === routine.id &&
+                                                        selectedDayForAssignment?.variantId === variant.id;
+                                                    return (
+                                                        <TouchableOpacity
+                                                            key={variant.id}
+                                                            style={[
+                                                                styles.assignVariantChip,
+                                                                isVariantSelected &&
+                                                                    styles.assignVariantChipSelected,
+                                                            ]}
+                                                            onPress={() =>
+                                                                void handleAssignRoutine(
+                                                                    routine.id,
+                                                                    false,
+                                                                    variant.id
+                                                                )
+                                                            }
+                                                            disabled={isAssigningDay}
+                                                        >
+                                                            <Text
+                                                                style={[
+                                                                    styles.assignVariantChipText,
+                                                                    isVariantSelected &&
+                                                                        styles.assignVariantChipTextSelected,
+                                                                ]}
+                                                            >
+                                                                {variant.name}
+                                                            </Text>
+                                                        </TouchableOpacity>
+                                                    );
+                                                })}
+                                            </View>
                                         ) : null}
-                                    </TouchableOpacity>
+                                    </View>
                                 );
                             })}
-                        </View>
+                        </ScrollView>
 
                         {assignmentError ? (
                             <Text style={styles.routineError}>{assignmentError}</Text>
@@ -792,205 +1647,367 @@ export default function PlanDashBoard() {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: "#f6f8fb",
+        backgroundColor: theme.colors.bg,
     },
     content: {
         flexGrow: 1,
-        padding: 20,
-        gap: 16,
+        paddingVertical: 14,
+        paddingBottom: 36,
+        gap: 18,
     },
-    planCard: {
-        padding: 18,
-        backgroundColor: "#ffffff",
-        borderWidth: 1,
-        borderColor: "#dbe4ee",
-        borderRadius: 8,
-        gap: 10,
+    bevelHeader: {
+        paddingHorizontal: 20,
+        gap: 14,
     },
-    planTitleRow: {
+    heroTitle: {
+        color: theme.colors.textPrimary,
+        fontSize: 26,
+        fontWeight: "800",
+        letterSpacing: -0.4,
+    },
+    statusPillsRow: {
         flexDirection: "row",
         alignItems: "center",
+        gap: 10,
+    },
+    bevelPill: {
+        flex: 1,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 10,
+        backgroundColor: theme.colors.surface,
+        borderRadius: theme.radii.pill,
+        paddingVertical: 8,
+        paddingLeft: 8,
+        paddingRight: 16,
+        ...theme.shadows.card,
+    },
+    bevelPillPrimary: {
+        flex: 1.6,
+    },
+    bevelPillCompact: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+        backgroundColor: theme.colors.surface,
+        borderRadius: theme.radii.pill,
+        paddingVertical: 8,
+        paddingLeft: 8,
+        paddingRight: 14,
+        ...theme.shadows.card,
+    },
+    bevelPillIconCircle: {
+        width: 34,
+        height: 34,
+        borderRadius: 17,
+        backgroundColor: theme.colors.accent,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    bevelPillNeutralCircle: {
+        width: 34,
+        height: 34,
+        borderRadius: 17,
+        backgroundColor: theme.colors.surfaceMuted,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    bevelPillCopy: {
+        flex: 1,
+        minWidth: 0,
+    },
+    bevelPillTitle: {
+        color: theme.colors.textPrimary,
+        fontSize: 13,
+        fontWeight: "700",
+    },
+    bevelPillSubtitle: {
+        color: theme.colors.textSecondary,
+        fontSize: 11,
+        fontWeight: "500",
+    },
+    weekdayStrip: {
+        flexDirection: "row",
         justifyContent: "space-between",
+        gap: 4,
+    },
+    weekdayPill: {
+        flex: 1,
+        alignItems: "center",
+        paddingVertical: 8,
+        borderRadius: theme.radii.cardInner,
+        backgroundColor: theme.colors.surface,
+        gap: 4,
+    },
+    weekdayPillSelected: {
+        backgroundColor: theme.colors.accent,
+    },
+    weekdayPillText: {
+        color: theme.colors.textSecondary,
+        fontSize: 12,
+        fontWeight: "700",
+    },
+    weekdayPillTextSelected: {
+        color: theme.colors.white,
+    },
+    weekdayDot: {
+        width: 5,
+        height: 5,
+        borderRadius: 2.5,
+        backgroundColor: "transparent",
+    },
+    weekdayDotActive: {
+        backgroundColor: theme.colors.accent,
+    },
+    weekdayDotOnSelected: {
+        backgroundColor: theme.colors.accentSoft,
+    },
+    carouselWrapper: {
+        width: "100%",
+    },
+    dayCarouselContent: {
+        paddingHorizontal: 20,
         gap: 12,
     },
-    planTitle: {
-        flex: 1,
+    bevelHeroCard: {
+        backgroundColor: theme.colors.surface,
+        borderRadius: theme.radii.card,
+        padding: 18,
+        gap: 16,
+        ...theme.shadows.card,
+    },
+    heroCardHeader: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 8,
+    },
+    heroDayNav: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+    },
+    miniArrowBtn: {
+        width: 28,
+        height: 28,
+        borderRadius: 14,
+        backgroundColor: "#f1f5f9",
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    heroDayTitle: {
         color: "#172033",
-        fontSize: 24,
-        fontWeight: "800",
+        fontSize: 20,
+        fontWeight: "900",
+        minWidth: 108,
+        textAlign: "center",
     },
-    activeBadge: {
-        paddingHorizontal: 10,
-        paddingVertical: 5,
-        backgroundColor: "#ecfdf5",
+    changeAssignPill: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 4,
+        backgroundColor: "#f0fdfa",
+        borderWidth: 1,
+        borderColor: "#99f6e4",
         borderRadius: 999,
+        paddingHorizontal: 12,
+        paddingVertical: 6,
     },
-    activeBadgeText: {
+    changeAssignPillText: {
         color: "#0f766e",
         fontSize: 12,
-        fontWeight: "700",
+        fontWeight: "800",
     },
-    description: {
-        color: "#64748b",
-        fontSize: 15,
-        lineHeight: 22,
-    },
-    scheduleSection: {
-        gap: 10,
-    },
-    scheduleHeaderRow: {
+    metricsStrip: {
         flexDirection: "row",
-        justifyContent: "space-between",
         alignItems: "center",
+        backgroundColor: "#f8fafc",
+        borderRadius: 16,
+        paddingVertical: 14,
+        paddingHorizontal: 8,
     },
-    scheduleCounter: {
+    metricCol: {
+        flex: 1,
+        alignItems: "center",
+        gap: 3,
+        paddingHorizontal: 4,
+    },
+    metricDivider: {
+        width: 1,
+        height: 30,
+        backgroundColor: "#e2e8f0",
+    },
+    metricBigValue: {
+        color: "#172033",
+        fontSize: 18,
+        fontWeight: "900",
+        textAlign: "center",
+    },
+    metricCaption: {
         color: "#64748b",
-        fontSize: 12,
+        fontSize: 11,
         fontWeight: "700",
     },
-    sectionTitle: {
+    restHeroBox: {
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: "#f8fafc",
+        borderRadius: 16,
+        paddingVertical: 26,
+        paddingHorizontal: 18,
+        gap: 8,
+    },
+    restIconCircle: {
+        width: 46,
+        height: 46,
+        borderRadius: 23,
+        backgroundColor: "#e2e8f0",
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    restHeroTitle: {
         color: "#172033",
         fontSize: 18,
         fontWeight: "800",
     },
-    carouselContainer: {
+    restHeroSubtitle: {
+        color: "#64748b",
+        fontSize: 13,
+        fontWeight: "600",
+        textAlign: "center",
+        lineHeight: 19,
+    },
+    heroDetailsSection: {
+        borderTopWidth: 1,
+        borderTopColor: "#f1f5f9",
+        paddingTop: 14,
+        gap: 10,
+    },
+    heroRoutineMetaRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 8,
+    },
+    heroRoutineTitleWrap: {
+        flex: 1,
+        flexDirection: "row",
+        alignItems: "center",
+        flexWrap: "wrap",
+        gap: 8,
+    },
+    heroRoutineName: {
+        color: "#172033",
+        fontSize: 16,
+        fontWeight: "800",
+    },
+    heroEditLink: {
+        color: "#0f766e",
+        fontSize: 13,
+        fontWeight: "800",
+    },
+    heroRoutineDesc: {
+        color: "#64748b",
+        fontSize: 13,
+        lineHeight: 18,
+    },
+    heroExerciseList: {
+        gap: 8,
+    },
+    heroExerciseRow: {
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "space-between",
         gap: 10,
-    },
-    arrowButton: {
-        width: 44,
-        height: 44,
-        borderRadius: 22,
-        backgroundColor: "#ffffff",
-        borderWidth: 1,
-        borderColor: "#dbe4ee",
-        alignItems: "center",
-        justifyContent: "center",
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.05,
-        shadowRadius: 2,
-        elevation: 1,
-    },
-    arrowText: {
-        color: "#0f766e",
-        fontSize: 28,
-        fontWeight: "700",
-        lineHeight: 32,
-        textAlign: "center",
-    },
-    singleDayCard: {
-        flex: 1,
-        height: 160,
-        padding: 16,
-        backgroundColor: "#ffffff",
-        borderWidth: 1,
-        borderColor: "#dbe4ee",
-        borderRadius: 12,
-        justifyContent: "space-between",
-        alignItems: "center",
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.04,
-        shadowRadius: 4,
-        elevation: 2,
-    },
-    singleDayCardToday: {
-        borderColor: "#0f766e",
-        borderWidth: 2,
-    },
-    dayBadgeRow: {
-        width: "100%",
-        flexDirection: "row",
-        justifyContent: "space-between",
-        alignItems: "center",
-    },
-    todayIndicator: {
-        paddingHorizontal: 8,
         paddingVertical: 2,
-        backgroundColor: "#f0fdfa",
-        borderRadius: 4,
-        borderWidth: 1,
-        borderColor: "#99f6e4",
     },
-    todayIndicatorText: {
-        color: "#0f766e",
-        fontSize: 10,
-        fontWeight: "800",
-        letterSpacing: 0.5,
-    },
-    tapToEditHint: {
-        color: "#94a3b8",
-        fontSize: 11,
-        fontWeight: "600",
-        marginLeft: "auto",
-    },
-    singleDayName: {
-        color: "#172033",
-        fontSize: 22,
-        fontWeight: "700",
-        textAlign: "center",
-    },
-    routineDisplayBox: {
-        width: "100%",
-        paddingVertical: 8,
-        paddingHorizontal: 16,
-        backgroundColor: "#f8fafc",
-        borderRadius: 8,
+    heroExerciseNameWrap: {
+        flex: 1,
+        flexDirection: "row",
         alignItems: "center",
-    },
-    singleDayRoutine: {
-        color: "#0f766e",
-        fontSize: 16,
-        fontWeight: "700",
-        textAlign: "center",
-    },
-    restRoutineText: {
-        color: "#64748b",
-    },
-    emptySchedule: {
-        padding: 16,
-        backgroundColor: "#ffffff",
-        borderWidth: 1,
-        borderColor: "#dbe4ee",
-        borderRadius: 8,
+        flexWrap: "wrap",
+        gap: 6,
     },
     routinesSection: {
+        paddingHorizontal: 20,
+    },
+    bevelCollapsibleCard: {
+        backgroundColor: "#ffffff",
+        borderRadius: 22,
+        padding: 16,
+        gap: 14,
+        shadowColor: "#0f172a",
+        shadowOffset: { width: 0, height: 6 },
+        shadowOpacity: 0.05,
+        shadowRadius: 16,
+        elevation: 2,
+    },
+    collapsibleHeader: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
         gap: 10,
     },
-    sectionHeaderRow: {
-        flexDirection: "row",
-        justifyContent: "space-between",
-        alignItems: "center",
-        gap: 12,
+    collapsibleLeft: {
+        flex: 1,
+        gap: 2,
     },
-    addRoutineButton: {
+    collapsibleSubtitle: {
+        color: "#64748b",
+        fontSize: 12,
+        fontWeight: "600",
+    },
+    collapsibleRight: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+    },
+    addRoutinePill: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 3,
+        backgroundColor: "#0f766e",
+        borderRadius: 999,
+        paddingHorizontal: 11,
+        paddingVertical: 6,
+    },
+    moreTogglePill: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 4,
+        backgroundColor: "#f1f5f9",
+        borderRadius: 999,
         paddingHorizontal: 12,
         paddingVertical: 6,
-        backgroundColor: "#0f766e",
-        borderRadius: 6,
+    },
+    moreToggleText: {
+        color: "#334155",
+        fontSize: 12,
+        fontWeight: "800",
+    },
+    collapsibleBody: {
+        borderTopWidth: 1,
+        borderTopColor: "#f1f5f9",
+        paddingTop: 12,
+        gap: 10,
+    },
+    sectionTitle: {
+        color: "#172033",
+        fontSize: 17,
+        fontWeight: "800",
     },
     addRoutineButtonText: {
         color: "#ffffff",
-        fontSize: 13,
-        fontWeight: "700",
-    },
-    emptyCard: {
-        padding: 16,
-        backgroundColor: "#ffffff",
-        borderWidth: 1,
-        borderColor: "#dbe4ee",
-        borderRadius: 8,
+        fontSize: 12,
+        fontWeight: "800",
     },
     routineCard: {
-        padding: 16,
-        backgroundColor: "#ffffff",
+        padding: 14,
+        backgroundColor: "#f8fafc",
         borderWidth: 1,
-        borderColor: "#dbe4ee",
-        borderRadius: 8,
-        gap: 12,
+        borderColor: "#e2e8f0",
+        borderRadius: 16,
+        gap: 10,
     },
     routineHeaderRow: {
         flexDirection: "row",
@@ -1253,9 +2270,207 @@ const styles = StyleSheet.create({
     disabledButton: {
         opacity: 0.5,
     },
+    optionListScroll: {
+        maxHeight: 340,
+    },
     optionList: {
         gap: 8,
-        maxHeight: 320,
+    },
+    variantChip: {
+        marginTop: 4,
+        paddingHorizontal: 8,
+        paddingVertical: 2,
+        borderRadius: 999,
+        backgroundColor: "#ecfdf5",
+        borderWidth: 1,
+        borderColor: "#99f6e4",
+    },
+    variantChipText: {
+        color: "#0f766e",
+        fontSize: 11,
+        fontWeight: "800",
+    },
+    routineTitleWrap: {
+        flexDirection: "row",
+        alignItems: "center",
+        flexWrap: "wrap",
+        gap: 8,
+    },
+    variantCountBadge: {
+        paddingHorizontal: 7,
+        paddingVertical: 2,
+        borderRadius: 999,
+        backgroundColor: "#f0fdfa",
+        borderWidth: 1,
+        borderColor: "#99f6e4",
+    },
+    variantCountBadgeText: {
+        color: "#0f766e",
+        fontSize: 11,
+        fontWeight: "700",
+    },
+    variantSection: {
+        gap: 8,
+    },
+    variantSectionHeader: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+    },
+    addVariantLink: {
+        paddingHorizontal: 10,
+        paddingVertical: 4,
+        borderRadius: 6,
+        backgroundColor: "#f0fdfa",
+        borderWidth: 1,
+        borderColor: "#99f6e4",
+    },
+    addVariantLinkText: {
+        color: "#0f766e",
+        fontSize: 12,
+        fontWeight: "800",
+    },
+    variantPillsRow: {
+        flexDirection: "row",
+        gap: 8,
+        paddingVertical: 2,
+    },
+    variantPill: {
+        paddingHorizontal: 14,
+        paddingVertical: 7,
+        borderRadius: 999,
+        backgroundColor: "#f1f5f9",
+        borderWidth: 1,
+        borderColor: "#cbd5e1",
+    },
+    variantPillActive: {
+        backgroundColor: "#0f766e",
+        borderColor: "#0f766e",
+    },
+    variantPillText: {
+        color: "#334155",
+        fontSize: 13,
+        fontWeight: "700",
+    },
+    variantPillTextActive: {
+        color: "#ffffff",
+    },
+    variantInfoBanner: {
+        backgroundColor: "#f0fdfa",
+        borderWidth: 1,
+        borderColor: "#99f6e4",
+        borderRadius: 8,
+        padding: 10,
+        gap: 6,
+    },
+    variantInfoText: {
+        color: "#115e59",
+        fontSize: 12,
+        fontWeight: "600",
+        lineHeight: 17,
+    },
+    deleteVariantText: {
+        color: "#dc2626",
+        fontSize: 12,
+        fontWeight: "800",
+    },
+    variantSlotCard: {
+        borderBottomWidth: 1,
+        borderBottomColor: "#f1f5f9",
+        paddingVertical: 10,
+        gap: 8,
+    },
+    manageExerciseRowBorderless: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 10,
+    },
+    slotNameRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        flexWrap: "wrap",
+        gap: 6,
+    },
+    swappedBadge: {
+        backgroundColor: "#fef3c7",
+        borderWidth: 1,
+        borderColor: "#fde68a",
+        borderRadius: 4,
+        paddingHorizontal: 6,
+        paddingVertical: 1,
+    },
+    swappedBadgeText: {
+        color: "#92400e",
+        fontSize: 10,
+        fontWeight: "800",
+        textTransform: "uppercase",
+    },
+    baseReferenceText: {
+        color: "#94a3b8",
+        fontSize: 11,
+        fontWeight: "600",
+        marginTop: 2,
+    },
+    swapActionsRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+    },
+    swapButton: {
+        paddingHorizontal: 10,
+        paddingVertical: 6,
+        borderRadius: 6,
+        backgroundColor: "#f0fdfa",
+        borderWidth: 1,
+        borderColor: "#99f6e4",
+    },
+    swapButtonText: {
+        color: "#0f766e",
+        fontSize: 12,
+        fontWeight: "800",
+    },
+    resetSwapButton: {
+        paddingHorizontal: 9,
+        paddingVertical: 6,
+        borderRadius: 6,
+        backgroundColor: "#fef2f2",
+        borderWidth: 1,
+        borderColor: "#fecaca",
+    },
+    resetSwapButtonText: {
+        color: "#b91c1c",
+        fontSize: 12,
+        fontWeight: "800",
+    },
+    assignRoutineGroup: {
+        gap: 6,
+    },
+    assignVariantsRow: {
+        flexDirection: "row",
+        flexWrap: "wrap",
+        gap: 6,
+        paddingLeft: 8,
+    },
+    assignVariantChip: {
+        paddingHorizontal: 10,
+        paddingVertical: 6,
+        borderRadius: 6,
+        backgroundColor: "#f8fafc",
+        borderWidth: 1,
+        borderColor: "#cbd5e1",
+    },
+    assignVariantChipSelected: {
+        backgroundColor: "#f0fdfa",
+        borderColor: "#0f766e",
+    },
+    assignVariantChipText: {
+        color: "#334155",
+        fontSize: 12,
+        fontWeight: "700",
+    },
+    assignVariantChipTextSelected: {
+        color: "#0f766e",
     },
     optionCard: {
         padding: 14,

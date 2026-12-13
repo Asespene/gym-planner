@@ -12,7 +12,7 @@ export interface WorkoutPlan {
 
 export interface PlannedExercise {
     id: string;
-    routine_day_id: string;
+    routine_day_id?: string | null;
     routine_id?: string | null;
     exercise_name: string;
     target_sets: number;
@@ -24,21 +24,52 @@ export interface PlannedExercise {
     created_at?: string;
 }
 
+export interface RoutineVariantOverride {
+    id: string;
+    variant_id: string;
+    planned_exercise_id: string;
+    exercise_name: string;
+    target_sets?: number | null;
+    min_reps?: number | null;
+    max_reps?: number | null;
+    created_at?: string;
+}
+
+export interface RoutineVariant {
+    id: string;
+    routine_id: string;
+    name: string;
+    created_at?: string;
+    routine_variant_overrides?: RoutineVariantOverride[];
+}
+
+export interface ResolvedPlannedExercise extends PlannedExercise {
+    isSwapped: boolean;
+    baseExerciseName: string;
+    overrideId?: string;
+}
+
 export interface Routine {
     id: string;
     workout_plan_id: string;
     name: string;
-    description?: string | null,
+    description?: string | null;
     order_index: number;
     created_at: string;
-    updated_at: string
+    updated_at: string;
 }
+
+export type RoutineWithDetails = Routine & {
+    planned_exercises: PlannedExercise[];
+    routine_variants: RoutineVariant[];
+};
 
 export type RoutineDay = {
     id: string;
     workout_plan_id: string; 
     name?: string | null;
     routine_id: string | null;
+    variant_id?: string | null;
     day_of_week: number;
     is_rest_day: boolean;
 }
@@ -49,20 +80,59 @@ export interface DayRoutineDetails {
     routine_day_id: string;
     day_of_week: number;
     isRestDay: boolean;
+    variantId: string | null;
+    variantName: string | null;
     routine: (Routine & { planned_exercises: PlannedExercise[] }) | null;
+    resolvedExercises: ResolvedPlannedExercise[];
 }
 
 //complete payload for plan dashboard
 export interface PlanDashboardData {
     plan: WorkoutPlan;
-    routines: (Routine & { planned_exercises: PlannedExercise[] })[];
+    routines: RoutineWithDetails[];
     scheduleDays: {
         id: string;
         dayOfWeek: number;
         routineId: string | null;
-        routineName : string;
+        routineName: string;
+        variantId: string | null;
+        variantName: string | null;
         isRest: boolean;
     }[];
+}
+
+export function resolveRoutineExercises(
+    baseExercises: PlannedExercise[],
+    overrides?: RoutineVariantOverride[] | null
+): ResolvedPlannedExercise[] {
+    const overrideByExerciseId = new Map<string, RoutineVariantOverride>();
+    for (const override of overrides ?? []) {
+        overrideByExerciseId.set(override.planned_exercise_id, override);
+    }
+
+    return [...baseExercises]
+        .sort((a, b) => a.order_index - b.order_index)
+        .map((base) => {
+            const override = overrideByExerciseId.get(base.id);
+            if (!override) {
+                return {
+                    ...base,
+                    isSwapped: false,
+                    baseExerciseName: base.exercise_name,
+                };
+            }
+
+            return {
+                ...base,
+                exercise_name: override.exercise_name,
+                target_sets: override.target_sets ?? base.target_sets,
+                min_reps: override.min_reps ?? base.min_reps,
+                max_reps: override.max_reps ?? base.max_reps,
+                isSwapped: true,
+                baseExerciseName: base.exercise_name,
+                overrideId: override.id,
+            };
+        });
 }
 
 
@@ -107,10 +177,16 @@ export async function fetchCurrentDayRoutine(workoutPlanId: string, dayOfWeek: n
             id,
             day_of_week,
             routine_id,
+            variant_id,
             is_rest_day,
             routines (
                 *,
                 planned_exercises (*)    
+            ),
+            routine_variants (
+                id,
+                name,
+                routine_variant_overrides (*)
             )
         `)
         .eq("workout_plan_id", workoutPlanId)
@@ -125,12 +201,28 @@ export async function fetchCurrentDayRoutine(workoutPlanId: string, dayOfWeek: n
             return null;
         }
 
-        const assignedRoutine = Array.isArray(data.routines) ? data.routines[0] : data.routines;
+        const assignedRoutine = (Array.isArray(data.routines) ? data.routines[0] : data.routines) as
+            | (Routine & { planned_exercises: PlannedExercise[] })
+            | null;
+        const assignedVariant = (Array.isArray(data.routine_variants)
+            ? data.routine_variants[0]
+            : data.routine_variants) as RoutineVariant | null;
+
+        const resolvedExercises = assignedRoutine
+            ? resolveRoutineExercises(
+                assignedRoutine.planned_exercises ?? [],
+                assignedVariant?.routine_variant_overrides ?? []
+            )
+            : [];
+
         return {
             routine_day_id: data.id,
             day_of_week: data.day_of_week,
             isRestDay: !data.routine_id || data.is_rest_day,
+            variantId: data.variant_id ?? null,
+            variantName: assignedVariant?.name ?? null,
             routine: assignedRoutine ?? null,
+            resolvedExercises,
         };
     } catch (err) {
         console.error("Error in fetching the current day routine", err);
@@ -232,15 +324,47 @@ export async function createRoutine(input: {
     return data as Routine;
 }
 
+export async function updateRoutine(input: {
+    routine_id: string;
+    name: string;
+    description?: string | null;
+}): Promise<Routine> {
+    if (!input.routine_id) {
+        throw new Error("Routine ID is required.");
+    }
+    if (!input.name || !input.name.trim()) {
+        throw new Error("Routine name is required.");
+    }
+
+    const { data, error } = await supabase
+        .from("routines")
+        .update({
+            name: input.name.trim(),
+            description: input.description?.trim() || null,
+        })
+        .eq("id", input.routine_id)
+        .select()
+        .single();
+
+    if (error) {
+        console.error("Error updating routine:", error);
+        throw error;
+    }
+
+    return data as Routine;
+}
+
 export async function updateRoutineDayAssignment(input: {
     routine_day_id: string;
     routine_id: string | null;
+    variant_id?: string | null;
     is_rest_day: boolean;
 }): Promise<void> {
     const { error } = await supabase
         .from("routine_days")
         .update({
             routine_id: input.routine_id,
+            variant_id: input.is_rest_day || !input.routine_id ? null : (input.variant_id ?? null),
             is_rest_day: input.is_rest_day,
         })
         .eq("id", input.routine_day_id);
@@ -251,8 +375,130 @@ export async function updateRoutineDayAssignment(input: {
     }
 }
 
+export async function createRoutineVariant(input: {
+    routine_id: string;
+    name: string;
+}): Promise<RoutineVariant> {
+    if (!input.routine_id) {
+        throw new Error("Routine ID is required.");
+    }
+    if (!input.name || !input.name.trim()) {
+        throw new Error("Variant name is required.");
+    }
+
+    const { data, error } = await supabase
+        .from("routine_variants")
+        .insert({
+            routine_id: input.routine_id,
+            name: input.name.trim(),
+        })
+        .select("*")
+        .single();
+
+    if (error) {
+        console.error("Error creating routine variant:", error);
+        throw error;
+    }
+
+    return {
+        ...(data as RoutineVariant),
+        routine_variant_overrides: [],
+    };
+}
+
+export async function deleteRoutineVariant(variantId: string): Promise<void> {
+    if (!variantId) {
+        throw new Error("Variant ID is required.");
+    }
+
+    const { error } = await supabase
+        .from("routine_variants")
+        .delete()
+        .eq("id", variantId);
+
+    if (error) {
+        console.error("Error deleting routine variant:", error);
+        throw error;
+    }
+}
+
+export async function upsertRoutineVariantOverride(input: {
+    variant_id: string;
+    planned_exercise_id: string;
+    exercise_name: string;
+    target_sets?: number | null;
+    min_reps?: number | null;
+    max_reps?: number | null;
+}): Promise<RoutineVariantOverride> {
+    if (!input.variant_id || !input.planned_exercise_id) {
+        throw new Error("Variant ID and base exercise ID are required.");
+    }
+    if (!input.exercise_name || !input.exercise_name.trim()) {
+        throw new Error("Exercise name is required.");
+    }
+
+    const { data, error } = await supabase
+        .from("routine_variant_overrides")
+        .upsert(
+            {
+                variant_id: input.variant_id,
+                planned_exercise_id: input.planned_exercise_id,
+                exercise_name: input.exercise_name.trim(),
+                target_sets: input.target_sets ?? null,
+                min_reps: input.min_reps ?? null,
+                max_reps: input.max_reps ?? null,
+            },
+            { onConflict: "variant_id,planned_exercise_id" }
+        )
+        .select("*")
+        .single();
+
+    if (error) {
+        console.error("Error saving routine variant override:", error);
+        throw error;
+    }
+
+    return data as RoutineVariantOverride;
+}
+
+export async function deleteRoutineVariantOverride(overrideId: string): Promise<void> {
+    if (!overrideId) {
+        throw new Error("Override ID is required.");
+    }
+
+    const { error } = await supabase
+        .from("routine_variant_overrides")
+        .delete()
+        .eq("id", overrideId);
+
+    if (error) {
+        console.error("Error deleting routine variant override:", error);
+        throw error;
+    }
+}
+
+export async function fetchVariantOverrides(
+    variantId: string
+): Promise<RoutineVariantOverride[]> {
+    if (!variantId) {
+        return [];
+    }
+
+    const { data, error } = await supabase
+        .from("routine_variant_overrides")
+        .select("*")
+        .eq("variant_id", variantId);
+
+    if (error) {
+        console.error("Error fetching variant overrides:", error);
+        throw error;
+    }
+
+    return (data ?? []) as RoutineVariantOverride[];
+}
+
 export async function createPlannedExercise(input: {
-    routine_day_id: string;
+    routine_day_id?: string | null;
     routine_id?: string | null;
     exercise_name: string;
     target_sets?: number;
@@ -262,8 +508,8 @@ export async function createPlannedExercise(input: {
     notes?: string | null;
     order_index?: number;
 }): Promise<PlannedExercise> {
-    if (!input.routine_day_id) {
-        throw new Error("routine_day_id is required.");
+    if (!input.routine_id && !input.routine_day_id) {
+        throw new Error("routine_id or routine_day_id is required.");
     }
     if (!input.exercise_name || !input.exercise_name.trim()) {
         throw new Error("Exercise name is required.");
@@ -272,7 +518,7 @@ export async function createPlannedExercise(input: {
     const { data, error } = await supabase
         .from("planned_exercises")
         .insert({
-            routine_day_id: input.routine_day_id,
+            routine_day_id: input.routine_day_id ?? null,
             routine_id: input.routine_id ?? null,
             exercise_name: input.exercise_name.trim(),
             target_sets: input.target_sets ?? 3,
@@ -338,7 +584,14 @@ export async function fetchPlanDashboardData(characterId: string, planId?: strin
 
         const { data: routines, error: routinesError } = await supabase
             .from("routines")
-            .select(`*, planned_exercises (*)`)
+            .select(`
+                *,
+                planned_exercises (*),
+                routine_variants (
+                    *,
+                    routine_variant_overrides (*)
+                )
+            `)
             .eq("workout_plan_id", plan.id)
             .order("order_index", { ascending: true });
 
@@ -346,7 +599,7 @@ export async function fetchPlanDashboardData(characterId: string, planId?: strin
 
         const { data: days, error: daysError } = await supabase
             .from("routine_days")
-            .select(`id, day_of_week, routine_id, is_rest_day, routines (id, name)`)
+            .select(`id, day_of_week, routine_id, variant_id, is_rest_day, routines (id, name), routine_variants (id, name)`)
             .eq("workout_plan_id", plan.id)
             .order("day_of_week", { ascending: true });
 
@@ -364,12 +617,13 @@ export async function fetchPlanDashboardData(characterId: string, planId?: strin
                 is_rest_day: true,
                 order_index: index,
                 routine_id: null,
+                variant_id: null,
             }));
 
             const { data: createdDays, error: seedError } = await supabase
                 .from("routine_days")
                 .insert(initialDays)
-                .select(`id, day_of_week, routine_id, is_rest_day, routines (id, name)`);
+                .select(`id, day_of_week, routine_id, variant_id, is_rest_day, routines (id, name), routine_variants (id, name)`);
 
             if (seedError) {
                 console.error("Error creating initial routine days:", seedError);
@@ -385,14 +639,28 @@ export async function fetchPlanDashboardData(characterId: string, planId?: strin
 
         return {
             plan: plan as WorkoutPlan,
-            routines: (routines ?? []) as (Routine & { planned_exercises: PlannedExercise[] })[],
-            scheduleDays : resolvedDays.map((d) => {
+            routines: ((routines ?? []) as RoutineWithDetails[]).map((r) => ({
+                ...r,
+                planned_exercises: [...(r.planned_exercises ?? [])].sort(
+                    (a, b) => a.order_index - b.order_index
+                ),
+                routine_variants: (r.routine_variants ?? []).map((v) => ({
+                    ...v,
+                    routine_variant_overrides: v.routine_variant_overrides ?? [],
+                })),
+            })),
+            scheduleDays: resolvedDays.map((d) => {
                 const assigned = Array.isArray(d.routines) ? d.routines[0] : d.routines;
+                const assignedVariant = Array.isArray(d.routine_variants)
+                    ? d.routine_variants[0]
+                    : d.routine_variants;
                 return {
                     id: d.id,
                     dayOfWeek: d.day_of_week,
                     routineId: d.routine_id,
                     routineName: assigned?.name ?? (d.is_rest_day ? "Rest Day" : "Unassigned"),
+                    variantId: d.variant_id ?? null,
+                    variantName: assignedVariant?.name ?? null,
                     isRest: !d.routine_id || d.is_rest_day,
                 };
             }),
