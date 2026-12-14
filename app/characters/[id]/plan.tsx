@@ -55,7 +55,8 @@ export default function PlanDashBoard() {
     const dayScrollRef = useRef<ScrollView | null>(null);
 
     const [dashboardData, setDashboardData] = useState<PlanDashboardData | null>(null);
-    const [activeDayIndex, setActiveDayIndex] = useState<number>(1);
+    const [activeDayIndex, setActiveDayIndex] = useState<number>(() => new Date().getDay());
+    const hasInitializedScroll = useRef(false);
     const [isRoutinesExpanded, setIsRoutinesExpanded] = useState(false);
 
     const [isLoading, setIsLoading] = useState(true);
@@ -666,7 +667,15 @@ export default function PlanDashBoard() {
                     decelerationRate="fast"
                     snapToInterval={dayCardWidth + dayCardGap}
                     snapToAlignment="start"
-                    contentOffset={{ x: activeDayIndex * (dayCardWidth + dayCardGap), y: 0 }}
+                    onLayout={() => {
+                        if (!hasInitializedScroll.current) {
+                            hasInitializedScroll.current = true;
+                            dayScrollRef.current?.scrollTo({
+                                x: activeDayIndex * (dayCardWidth + dayCardGap),
+                                animated: false,
+                            });
+                        }
+                    }}
                     onMomentumScrollEnd={handleDayCarouselScrollEnd}
                     contentContainerStyle={styles.dayCarouselContent}
                 >
