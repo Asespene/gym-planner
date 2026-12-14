@@ -1,3 +1,4 @@
+import { Ionicons } from "@expo/vector-icons";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -11,6 +12,7 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  Vibration,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -62,6 +64,117 @@ function formatElapsedTime(totalSeconds: number): string {
   return hours > 0
     ? `${hours}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`
     : `${minutes}:${String(seconds).padStart(2, "0")}`;
+}
+
+function formatHeroTimer(totalSeconds: number): { hours: number; minutes: string; seconds: string } {
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = String(Math.floor((totalSeconds % 3600) / 60)).padStart(2, "0");
+  const seconds = String(totalSeconds % 60).padStart(2, "0");
+  return { hours, minutes, seconds };
+}
+
+type WebAudioContextCtor = new () => {
+  state: string;
+  currentTime: number;
+  destination: unknown;
+  resume: () => Promise<void>;
+  createOscillator: () => {
+    type: string;
+    frequency: { setValueAtTime: (value: number, time: number) => void };
+    connect: (dest: unknown) => void;
+    start: (time?: number) => void;
+    stop: (time?: number) => void;
+  };
+  createGain: () => {
+    gain: {
+      setValueAtTime: (value: number, time: number) => void;
+      exponentialRampToValueAtTime: (value: number, time: number) => void;
+    };
+    connect: (dest: unknown) => void;
+  };
+};
+
+let sharedAudioCtx: InstanceType<WebAudioContextCtor> | null = null;
+
+function getWebAudioContext(): InstanceType<WebAudioContextCtor> | null {
+  if (Platform.OS !== "web" || typeof window === "undefined") {
+    return null;
+  }
+  const win = window as unknown as {
+    AudioContext?: WebAudioContextCtor;
+    webkitAudioContext?: WebAudioContextCtor;
+  };
+  const Ctor = win.AudioContext ?? win.webkitAudioContext;
+  if (!Ctor) {
+    return null;
+  }
+  if (!sharedAudioCtx) {
+    sharedAudioCtx = new Ctor();
+  }
+  return sharedAudioCtx;
+}
+
+function unlockWebAudio() {
+  try {
+    const ctx = getWebAudioContext();
+    if (ctx && ctx.state === "suspended") {
+      void ctx.resume();
+    }
+  } catch {
+    // Ignore audio unlock errors on restricted browsers
+  }
+}
+
+function playRestCompleteAlert() {
+  if (Platform.OS === "web") {
+    try {
+      const ctx = getWebAudioContext();
+      if (ctx) {
+        if (ctx.state === "suspended") {
+          void ctx.resume();
+        }
+        const now = ctx.currentTime;
+        const notes = [
+          { freq: 660, start: now, duration: 0.16 },
+          { freq: 880, start: now + 0.18, duration: 0.24 },
+        ];
+        for (const note of notes) {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(note.freq, note.start);
+          gain.gain.setValueAtTime(0.001, note.start);
+          gain.gain.exponentialRampToValueAtTime(0.28, note.start + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, note.start + note.duration);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(note.start);
+          osc.stop(note.start + note.duration);
+        }
+      }
+    } catch {
+      // Ignore Web Audio errors
+    }
+
+    try {
+      if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+        navigator.vibrate([200, 100, 200]);
+      }
+    } catch {
+      // Ignore unsupported vibrate
+    }
+    return;
+  }
+
+  try {
+    Vibration.vibrate([0, 250, 120, 250]);
+  } catch {
+    // Ignore vibration errors
+  }
+}
+
+function getFutureTimestampMs(seconds: number): number {
+  return Date.now() + seconds * 1000;
 }
 
 function showCrossPlatformAlert(title: string, message: string) {
@@ -121,8 +234,11 @@ export default function ActiveSessionScreen() {
   const [isDiscardingWorkout, setIsDiscardingWorkout] = useState(false);
   const [savingExerciseId, setSavingExerciseId] = useState<string | null>(null);
 
-  // Rest timer state
+  // Rest timer state (timestamp-based so it stays accurate even if phone locks)
+  const [restEndsAt, setRestEndsAt] = useState<number | null>(null);
   const [restSecondsLeft, setRestSecondsLeft] = useState(0);
+  const [restJustFinished, setRestJustFinished] = useState(false);
+  const [exerciseFilter, setExerciseFilter] = useState<"all" | "remaining" | "done">("all");
 
   // Edit/delete logged set modal state
   const [editingSet, setEditingSet] = useState<EditingSetTarget | null>(null);
@@ -141,11 +257,31 @@ export default function ActiveSessionScreen() {
   const savingSetRef = useRef(false);
 
   const totalLoggedSetsCount = persistedLoggedSetsCount;
+  const totalPlannedSetsCount = exercises.reduce((sum, ex) => sum + ex.target_sets, 0);
   const remainingSetsCount = exercises.reduce(
     (sum, exercise) =>
       sum + Math.max(0, exercise.target_sets - (loggedHistory[exercise.id]?.length ?? 0)),
     0
   );
+  const completionPercent =
+    totalPlannedSetsCount > 0
+      ? Math.min(100, Math.round((totalLoggedSetsCount / totalPlannedSetsCount) * 100))
+      : 0;
+  const doneExercisesCount = exercises.filter(
+    (ex) => (loggedHistory[ex.id]?.length ?? 0) >= ex.target_sets
+  ).length;
+  const remainingExercisesCount = exercises.length - doneExercisesCount;
+  const visibleExercises = exercises.filter((ex) => {
+    const isDone = (loggedHistory[ex.id]?.length ?? 0) >= ex.target_sets;
+    if (exerciseFilter === "remaining") {
+      return !isDone;
+    }
+    if (exerciseFilter === "done") {
+      return isDone;
+    }
+    return true;
+  });
+  const heroTime = formatHeroTimer(elapsedSeconds);
 
   // Elapsed workout timer
   useEffect(() => {
@@ -163,16 +299,68 @@ export default function ActiveSessionScreen() {
     return () => clearInterval(timer);
   }, [workoutStartedAt]);
 
-  // Countdown rest timer
+  function startRestTimer(seconds: number) {
+    unlockWebAudio();
+    const safeSeconds = Math.max(1, Math.round(seconds));
+    setRestJustFinished(false);
+    setRestEndsAt(getFutureTimestampMs(safeSeconds));
+    setRestSecondsLeft(safeSeconds);
+  }
+
+  function adjustRestTimer(deltaSeconds: number) {
+    unlockWebAudio();
+    setRestEndsAt((prev) => {
+      if (!prev) {
+        return null;
+      }
+      const nextEndsAt = prev + deltaSeconds * 1000;
+      const remaining = Math.ceil((nextEndsAt - Date.now()) / 1000);
+      if (remaining <= 0) {
+        setRestSecondsLeft(0);
+        return null;
+      }
+      setRestSecondsLeft(remaining);
+      return nextEndsAt;
+    });
+  }
+
+  function skipRestTimer() {
+    setRestEndsAt(null);
+    setRestSecondsLeft(0);
+    setRestJustFinished(false);
+  }
+
+  // Countdown rest timer (timestamp-accurate)
   useEffect(() => {
-    if (restSecondsLeft <= 0) {
+    if (!restEndsAt) {
       return;
     }
-    const timer = setInterval(() => {
-      setRestSecondsLeft((prev) => (prev > 1 ? prev - 1 : 0));
-    }, 1000);
+
+    const tick = () => {
+      const remaining = Math.ceil((restEndsAt - Date.now()) / 1000);
+      if (remaining <= 0) {
+        setRestEndsAt(null);
+        setRestSecondsLeft(0);
+        setRestJustFinished(true);
+        playRestCompleteAlert();
+      } else {
+        setRestSecondsLeft(remaining);
+      }
+    };
+
+    tick();
+    const timer = setInterval(tick, 250);
     return () => clearInterval(timer);
-  }, [restSecondsLeft]);
+  }, [restEndsAt]);
+
+  // Auto-dismiss "Rest complete!" banner after 5 seconds
+  useEffect(() => {
+    if (!restJustFinished) {
+      return;
+    }
+    const timeout = setTimeout(() => setRestJustFinished(false), 5000);
+    return () => clearTimeout(timeout);
+  }, [restJustFinished]);
 
   useEffect(() => {
     let isActive = true;
@@ -391,6 +579,7 @@ export default function ActiveSessionScreen() {
 
     savingSetRef.current = true;
     setSavingExerciseId(exercise.id);
+    unlockWebAudio();
 
     try {
       if (!sessionId) {
@@ -423,7 +612,7 @@ export default function ActiveSessionScreen() {
         },
       }));
       // Start rest timer automatically
-      setRestSecondsLeft(exercise.rest_seconds && exercise.rest_seconds > 0 ? exercise.rest_seconds : 90);
+      startRestTimer(exercise.rest_seconds && exercise.rest_seconds > 0 ? exercise.rest_seconds : 90);
     } catch (err) {
       console.error("Failed to save workout set:", err);
       const message = err instanceof Error ? err.message : "Could not save this set.";
@@ -685,15 +874,11 @@ export default function ActiveSessionScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={["bottom"]}>
+    <SafeAreaView style={styles.safeArea} edges={["top", "bottom"]}>
       <Stack.Screen
         options={{
           title: activeRoutineName ? `Workout: ${activeRoutineName}` : "Active Workout",
-          headerShown: true,
-          headerStyle: { backgroundColor: theme.colors.bg },
-          headerShadowVisible: false,
-          headerTintColor: theme.colors.textPrimary,
-          headerTitleStyle: { fontWeight: "700", fontSize: 17, color: theme.colors.textPrimary },
+          headerShown: false,
           headerBackVisible: false,
           gestureEnabled: false,
         }}
@@ -702,7 +887,7 @@ export default function ActiveSessionScreen() {
 
       {isLoading ? (
         <View style={styles.centerContainer}>
-          <ActivityIndicator size="large" color="#0f766e" />
+          <ActivityIndicator size="large" color={theme.colors.accent} />
           <Text style={styles.emptyText}>Loading workout...</Text>
         </View>
       ) : loadError ? (
@@ -715,72 +900,179 @@ export default function ActiveSessionScreen() {
           </View>
         </View>
       ) : (
-        <ScrollView
-          contentContainerStyle={styles.scrollContent}
-          keyboardShouldPersistTaps="handled"
-        >
-          {workoutStartedAt ? (
-            <View style={styles.timerCard}>
-              <Text style={styles.timerLabel}>WORKOUT IN PROGRESS</Text>
-              <Text style={styles.timerValue}>{formatElapsedTime(elapsedSeconds)}</Text>
-            </View>
-          ) : null}
+        <View style={styles.splitContainer}>
+          {/* Top Hero Stage (Timer + Routine + Rest Timer) */}
+          <View style={styles.heroStage}>
+            <View style={styles.heroGlow} />
 
-          {/* Rest Timer Bar */}
-          <View style={styles.restTimerCard}>
-            {restSecondsLeft > 0 ? (
-              <View style={styles.restTimerActiveRow}>
-                <View>
-                  <Text style={styles.restTimerLabel}>REST TIMER</Text>
-                  <Text style={styles.restTimerValue}>{formatElapsedTime(restSecondsLeft)}</Text>
-                </View>
-                <View style={styles.restTimerControls}>
-                  <TouchableOpacity
-                    style={styles.restAdjustBtn}
-                    onPress={() => setRestSecondsLeft((s) => Math.max(0, s - 15))}
-                  >
-                    <Text style={styles.restAdjustBtnText}>-15s</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={styles.restAdjustBtn}
-                    onPress={() => setRestSecondsLeft((s) => s + 15)}
-                  >
-                    <Text style={styles.restAdjustBtnText}>+15s</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={styles.restSkipBtn}
-                    onPress={() => setRestSecondsLeft(0)}
-                  >
-                    <Text style={styles.restSkipBtnText}>Skip</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            ) : (
-              <View style={styles.restTimerIdleRow}>
-                <Text style={styles.restTimerIdleLabel}>Rest Timer:</Text>
-                <View style={styles.restTimerControls}>
-                  {[60, 90, 120].map((sec) => (
-                    <TouchableOpacity
-                      key={sec}
-                      style={styles.restPresetBtn}
-                      onPress={() => setRestSecondsLeft(sec)}
-                    >
-                      <Text style={styles.restPresetBtnText}>{sec}s</Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              </View>
-            )}
-          </View>
-
-          {exercises.length === 0 ? (
-            <View style={styles.emptyCard}>
-              <Text style={styles.emptyText}>
-                No planned exercises found for this routine. Add one below to start logging.
+            <View style={styles.heroTopMeta}>
+              <Text style={styles.heroEyebrow}>You&apos;re training</Text>
+              <Text style={styles.heroRoutineTitle} numberOfLines={1}>
+                {activeRoutineName || "Active Workout"}
               </Text>
             </View>
-          ) : (
-            exercises.map((exercise) => {
+
+            {workoutStartedAt ? (
+              <View style={styles.heroTimerBlock}>
+                <Text style={styles.heroTimerValue}>
+                  {heroTime.hours > 0 ? (
+                    <>
+                      {heroTime.hours}
+                      <Text style={styles.heroTimerUnit}>hr </Text>
+                    </>
+                  ) : null}
+                  {heroTime.minutes}
+                  <Text style={styles.heroTimerUnit}>m </Text>
+                  {heroTime.seconds}
+                  <Text style={styles.heroTimerUnit}>s</Text>
+                </Text>
+
+                <Text style={styles.heroProgressText}>
+                  {totalLoggedSetsCount} of {totalPlannedSetsCount} sets · {completionPercent}% done
+                </Text>
+
+                <View style={styles.heroProgressTrack}>
+                  <View
+                    style={[styles.heroProgressFill, { width: `${completionPercent}%` }]}
+                  />
+                </View>
+              </View>
+            ) : null}
+
+            {/* Integrated Rest Timer Pill */}
+            <View
+              style={[
+                styles.heroRestPill,
+                restSecondsLeft > 0 && styles.heroRestPillActive,
+                restJustFinished && restSecondsLeft === 0 && styles.heroRestPillDone,
+              ]}
+            >
+              {restSecondsLeft > 0 ? (
+                <View style={styles.heroRestActiveRow}>
+                  <View style={styles.heroRestTimeGroup}>
+                    <Ionicons name="timer-outline" size={16} color={theme.colors.accentDark} />
+                    <Text style={styles.heroRestActiveText}>
+                      Rest {formatElapsedTime(restSecondsLeft)}
+                    </Text>
+                  </View>
+                  <View style={styles.restTimerControls}>
+                    <TouchableOpacity
+                      style={styles.heroRestAdjustBtn}
+                      onPress={() => adjustRestTimer(-15)}
+                    >
+                      <Text style={styles.heroRestAdjustText}>-15s</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.heroRestAdjustBtn}
+                      onPress={() => adjustRestTimer(15)}
+                    >
+                      <Text style={styles.heroRestAdjustText}>+15s</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.heroRestSkipBtn}
+                      onPress={skipRestTimer}
+                    >
+                      <Text style={styles.heroRestSkipText}>Skip</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ) : restJustFinished ? (
+                <TouchableOpacity
+                  style={styles.heroRestDoneRow}
+                  activeOpacity={0.85}
+                  onPress={() => setRestJustFinished(false)}
+                >
+                  <View style={styles.heroRestTimeGroup}>
+                    <Ionicons name="checkmark-circle" size={18} color={theme.colors.success} />
+                    <Text style={styles.heroRestDoneText}>Rest complete! Next set ready</Text>
+                  </View>
+                  <Text style={styles.heroRestDismissText}>Dismiss</Text>
+                </TouchableOpacity>
+              ) : (
+                <View style={styles.heroRestIdleRow}>
+                  <View style={styles.heroRestTimeGroup}>
+                    <Ionicons name="timer-outline" size={15} color="#ccfbf1" />
+                    <Text style={styles.heroRestIdleLabel}>Rest timer</Text>
+                  </View>
+                  <View style={styles.restTimerControls}>
+                    {[60, 90, 120].map((sec) => (
+                      <TouchableOpacity
+                        key={sec}
+                        style={styles.heroRestPresetBtn}
+                        onPress={() => startRestTimer(sec)}
+                      >
+                        <Text style={styles.heroRestPresetText}>{sec}s</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </View>
+              )}
+            </View>
+          </View>
+
+          {/* Bottom Scrollable White Sheet */}
+          <View style={styles.sheetPanel}>
+            <View style={styles.sheetHandle} />
+
+            <View style={styles.sheetHeader}>
+              <View style={styles.sheetTitleRow}>
+                <Ionicons name="barbell-outline" size={18} color={theme.colors.textPrimary} />
+                <Text style={styles.sheetTitle}>Your Exercises</Text>
+              </View>
+
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.filterPillsRow}
+              >
+                {(
+                  [
+                    { key: "all", label: `All (${exercises.length})` },
+                    { key: "remaining", label: `Remaining (${remainingExercisesCount})` },
+                    { key: "done", label: `Done (${doneExercisesCount})` },
+                  ] as const
+                ).map((tab) => {
+                  const isActive = exerciseFilter === tab.key;
+                  return (
+                    <TouchableOpacity
+                      key={tab.key}
+                      style={[styles.filterPill, isActive && styles.filterPillActive]}
+                      onPress={() => setExerciseFilter(tab.key)}
+                      accessibilityRole="button"
+                    >
+                      <Text
+                        style={[styles.filterPillText, isActive && styles.filterPillTextActive]}
+                      >
+                        {tab.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            </View>
+
+            <ScrollView
+              style={styles.sheetScroll}
+              contentContainerStyle={styles.scrollContent}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
+              {exercises.length === 0 ? (
+                <View style={styles.emptyCard}>
+                  <Text style={styles.emptyText}>
+                    No planned exercises found for this routine. Add one below to start logging.
+                  </Text>
+                </View>
+              ) : visibleExercises.length === 0 ? (
+                <View style={styles.emptyCard}>
+                  <Text style={styles.emptyText}>
+                    {exerciseFilter === "remaining"
+                      ? "All exercises are finished!"
+                      : "No completed exercises yet."}
+                  </Text>
+                </View>
+              ) : (
+                visibleExercises.map((exercise) => {
               const history = loggedHistory[exercise.id] ?? [];
               const currentSetNumber = history.length + 1;
               const isAllSetsCompleted = history.length >= exercise.target_sets;
@@ -947,30 +1239,33 @@ export default function ActiveSessionScreen() {
             })
           )}
 
-          {/* Add Ad-hoc Exercise Button */}
-          <TouchableOpacity
-            style={styles.addExerciseButton}
-            onPress={() => setIsAddExerciseOpen(true)}
-            accessibilityRole="button"
-          >
-            <Text style={styles.addExerciseButtonText}>+ Add Exercise to This Workout</Text>
-          </TouchableOpacity>
-
-          {workoutStartedAt ? (
-            <View style={styles.sessionFooterActions}>
+              {/* Add Ad-hoc Exercise Button */}
               <TouchableOpacity
-                style={[styles.finishButton, isSubmittingWorkout && styles.disabledButton]}
-                onPress={handlePromptFinishWorkout}
-                disabled={isSubmittingWorkout || isDiscardingWorkout}
+                style={styles.addExerciseButton}
+                onPress={() => setIsAddExerciseOpen(true)}
                 accessibilityRole="button"
               >
-                <Text style={styles.finishButtonText}>
-                  {isSubmittingWorkout ? "Saving Workout..." : "Finish Workout"}
-                </Text>
+                <Text style={styles.addExerciseButtonText}>+ Add Exercise to This Workout</Text>
               </TouchableOpacity>
-            </View>
-          ) : null}
-        </ScrollView>
+            </ScrollView>
+
+            {/* Sticky Bottom Finish Action */}
+            {workoutStartedAt ? (
+              <View style={styles.sheetFooter}>
+                <TouchableOpacity
+                  style={[styles.finishButton, isSubmittingWorkout && styles.disabledButton]}
+                  onPress={handlePromptFinishWorkout}
+                  disabled={isSubmittingWorkout || isDiscardingWorkout}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.finishButtonText}>
+                    {isSubmittingWorkout ? "Saving Workout..." : "Finish Workout"}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            ) : null}
+          </View>
+        </View>
       )}
 
       {/* Edit / Delete Logged Set Modal */}
@@ -1252,7 +1547,234 @@ export default function ActiveSessionScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
+    backgroundColor: theme.colors.accentDark,
+  },
+  splitContainer: {
+    flex: 1,
+    backgroundColor: theme.colors.accentDark,
+  },
+  heroStage: {
+    paddingHorizontal: 20,
+    paddingTop: 14,
+    paddingBottom: 20,
+    gap: 12,
+    overflow: "hidden",
+  },
+  heroGlow: {
+    position: "absolute",
+    top: -40,
+    right: -40,
+    width: 220,
+    height: 220,
+    borderRadius: 110,
+    backgroundColor: "rgba(94, 234, 212, 0.16)",
+  },
+  heroTopMeta: {
+    gap: 2,
+  },
+  heroEyebrow: {
+    color: "#ccfbf1",
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  heroRoutineTitle: {
+    color: theme.colors.white,
+    fontSize: 22,
+    fontWeight: "800",
+    letterSpacing: -0.3,
+  },
+  heroTimerBlock: {
+    gap: 6,
+  },
+  heroTimerValue: {
+    color: theme.colors.white,
+    fontSize: 34,
+    fontWeight: "900",
+    letterSpacing: -0.5,
+    fontVariant: ["tabular-nums"],
+  },
+  heroTimerUnit: {
+    fontSize: 18,
+    fontWeight: "700",
+    color: "#ccfbf1",
+  },
+  heroProgressText: {
+    color: "#ccfbf1",
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  heroProgressTrack: {
+    height: 5,
+    borderRadius: theme.radii.pill,
+    backgroundColor: "rgba(255, 255, 255, 0.22)",
+    overflow: "hidden",
+    marginTop: 2,
+  },
+  heroProgressFill: {
+    height: "100%",
+    borderRadius: theme.radii.pill,
+    backgroundColor: "#5eead4",
+  },
+  heroRestPill: {
+    backgroundColor: "rgba(255, 255, 255, 0.14)",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.22)",
+    borderRadius: theme.radii.pill,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+  },
+  heroRestPillActive: {
+    backgroundColor: theme.colors.surface,
+    borderColor: theme.colors.surface,
+  },
+  heroRestPillDone: {
+    backgroundColor: theme.colors.successBg,
+    borderColor: theme.colors.successBg,
+  },
+  heroRestDoneRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    paddingVertical: 2,
+  },
+  heroRestDoneText: {
+    color: theme.colors.success,
+    fontSize: 14,
+    fontWeight: "800",
+  },
+  heroRestDismissText: {
+    color: theme.colors.success,
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  heroRestIdleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  heroRestActiveRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  heroRestTimeGroup: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  heroRestIdleLabel: {
+    color: theme.colors.white,
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  heroRestActiveText: {
+    color: theme.colors.textPrimary,
+    fontSize: 15,
+    fontWeight: "800",
+    fontVariant: ["tabular-nums"],
+  },
+  heroRestPresetBtn: {
+    backgroundColor: "rgba(255, 255, 255, 0.2)",
+    borderRadius: theme.radii.pill,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+  },
+  heroRestPresetText: {
+    color: theme.colors.white,
+    fontSize: 12,
+    fontWeight: "800",
+  },
+  heroRestAdjustBtn: {
+    backgroundColor: theme.colors.surfaceMuted,
+    borderRadius: theme.radii.pill,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  heroRestAdjustText: {
+    color: theme.colors.textPrimary,
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  heroRestSkipBtn: {
+    backgroundColor: theme.colors.accent,
+    borderRadius: theme.radii.pill,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+  },
+  heroRestSkipText: {
+    color: theme.colors.white,
+    fontSize: 12,
+    fontWeight: "800",
+  },
+  sheetPanel: {
+    flex: 1,
     backgroundColor: theme.colors.bg,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    overflow: "hidden",
+  },
+  sheetHandle: {
+    alignSelf: "center",
+    width: 40,
+    height: 4,
+    borderRadius: theme.radii.pill,
+    backgroundColor: "#cbd5e1",
+    marginTop: 10,
+    marginBottom: 8,
+  },
+  sheetHeader: {
+    paddingHorizontal: 18,
+    paddingBottom: 10,
+    gap: 10,
+  },
+  sheetTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+  },
+  sheetTitle: {
+    color: theme.colors.textPrimary,
+    fontSize: 18,
+    fontWeight: "800",
+    letterSpacing: -0.2,
+  },
+  filterPillsRow: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  filterPill: {
+    backgroundColor: theme.colors.surface,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.radii.pill,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+  },
+  filterPillActive: {
+    backgroundColor: theme.colors.textPrimary,
+    borderColor: theme.colors.textPrimary,
+  },
+  filterPillText: {
+    color: theme.colors.textSecondary,
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  filterPillTextActive: {
+    color: theme.colors.white,
+  },
+  sheetScroll: {
+    flex: 1,
+  },
+  sheetFooter: {
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 12,
+    backgroundColor: theme.colors.surface,
+    borderTopWidth: 1,
+    borderTopColor: theme.colors.divider,
   },
   centerContainer: {
     flex: 1,
@@ -1262,9 +1784,10 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.bg,
   },
   scrollContent: {
-    padding: 16,
+    paddingHorizontal: 16,
+    paddingTop: 4,
     gap: 14,
-    paddingBottom: 32,
+    paddingBottom: 24,
   },
   timerCard: {
     alignItems: "center",
