@@ -311,10 +311,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#ecfdf5",
     borderWidth: 2,
     borderColor: "#99f6e4",
-    shadowColor: "#0f766e",
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.16,
-    shadowRadius: 20,
+    boxShadow: "0px 10px 20px rgba(15, 118, 110, 0.16)",
     elevation: 5,
   },
   editBadge: {

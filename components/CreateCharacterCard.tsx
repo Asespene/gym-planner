@@ -47,10 +47,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#99f6e4",
     borderStyle: "dashed",
-    shadowColor: "#0f766e",
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.12,
-    shadowRadius: 18,
+    boxShadow: "0px 8px 18px rgba(15, 118, 110, 0.12)",
     elevation: 4,
   },
   characterCardPressed: {

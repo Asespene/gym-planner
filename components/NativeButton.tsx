@@ -25,10 +25,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "#0f766e",
-    shadowColor: "#0f766e",
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.18,
-    shadowRadius: 16,
+    boxShadow: "0px 8px 16px rgba(15, 118, 110, 0.18)",
     elevation: 4,
   },
   buttonPressed: {

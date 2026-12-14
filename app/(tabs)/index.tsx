@@ -6,7 +6,9 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  Modal,
   Platform,
+  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -31,6 +33,7 @@ import {
 } from "../../lib/supabase/workout_plans";
 import {
   ActiveSessionDetails,
+  createActiveWorkoutSession,
   fetchLatestCompletedSessionToday,
   fetchOpenWorkoutSession,
   LatestCompletedSessionSummary,
@@ -88,6 +91,8 @@ export default function Index() {
   const [lastCharacterId, setLastCharacterId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCharacter, setSelectedCharacter] = useState<Character | null>(null);
+  const [pendingStartItem, setPendingStartItem] = useState<CharacterLobbyItem | null>(null);
+  const [isStartingWorkout, setIsStartingWorkout] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -205,6 +210,49 @@ export default function Index() {
     }
   };
 
+  const handleConfirmStartToday = async () => {
+    const routine = pendingStartItem?.todayRoutine?.routine;
+    if (!pendingStartItem || !routine || isStartingWorkout) {
+      return;
+    }
+
+    const routineLabel = pendingStartItem.todayRoutine?.variantName
+      ? `${routine.name} · ${pendingStartItem.todayRoutine.variantName}`
+      : routine.name;
+
+    try {
+      setIsStartingWorkout(true);
+      const sessionId = await createActiveWorkoutSession({
+        characterId: pendingStartItem.character.id,
+        routineId: routine.id,
+        routineDayId: pendingStartItem.todayRoutine?.routine_day_id ?? null,
+        variantId: pendingStartItem.todayRoutine?.variantId ?? null,
+        routineNameSnapshot: routineLabel,
+      });
+
+      const targetItem = pendingStartItem;
+      setPendingStartItem(null);
+
+      router.push({
+        pathname: "/sessions/active",
+        params: {
+          characterId: targetItem.character.id,
+          sessionId,
+          routineId: routine.id,
+          routineDayId: targetItem.todayRoutine?.routine_day_id ?? "",
+          variantId: targetItem.todayRoutine?.variantId ?? "",
+          routineName: routineLabel,
+        },
+      });
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Could not start today's workout. Try again.";
+      showAlert("Error", message);
+    } finally {
+      setIsStartingWorkout(false);
+    }
+  };
+
   const todayName = DAY_NAMES[new Date().getDay()];
 
   const getFeaturedStatus = (item: CharacterLobbyItem) => {
@@ -270,19 +318,16 @@ export default function Index() {
       const routineLabel = item.todayRoutine.variantName
         ? `${item.todayRoutine.routine.name} · ${item.todayRoutine.variantName}`
         : item.todayRoutine.routine.name;
+      const exerciseCount = item.todayRoutine.routine.planned_exercises?.length ?? 0;
       return {
         label: "Today's workout",
         pillStyle: styles.pillTeal,
         textStyle: styles.pillTealText,
         subtitle: `${todayName} · ${routineLabel}`,
-        actionTitle: "Open today's workout",
-        actionSubtitle: `Start "${routineLabel}" from dashboard`,
-        actionIcon: "barbell-outline" as const,
-        onActionPress: () =>
-          router.push({
-            pathname: "/characters/[id]",
-            params: { id: item.character.id },
-          }),
+        actionTitle: "Start today's workout",
+        actionSubtitle: `Begin "${routineLabel}" · ${exerciseCount} exercise${exerciseCount === 1 ? "" : "s"}`,
+        actionIcon: "play-outline" as const,
+        onActionPress: () => setPendingStartItem(item),
       };
     }
 
@@ -585,6 +630,64 @@ export default function Index() {
             <Text style={styles.deleteSheetButtonText}>Delete Character</Text>
           </TouchableOpacity>
         </BottomSheetComponent>
+
+        <Modal
+          visible={pendingStartItem !== null}
+          transparent
+          animationType="fade"
+          onRequestClose={() => {
+            if (!isStartingWorkout) {
+              setPendingStartItem(null);
+            }
+          }}
+        >
+          <View style={styles.confirmOverlay}>
+            <Pressable
+              style={styles.confirmBackdrop}
+              onPress={() => {
+                if (!isStartingWorkout) {
+                  setPendingStartItem(null);
+                }
+              }}
+            />
+            <View style={styles.confirmCard}>
+              <Text style={styles.confirmTitle}>
+                Start{" "}
+                {pendingStartItem?.todayRoutine?.variantName
+                  ? `${pendingStartItem.todayRoutine.routine?.name} · ${pendingStartItem.todayRoutine.variantName}`
+                  : pendingStartItem?.todayRoutine?.routine?.name ?? "Workout"}
+                ?
+              </Text>
+              <Text style={styles.confirmMessage}>
+                {pendingStartItem?.todayRoutine?.routine?.planned_exercises?.length ?? 0} exercises
+                planned for {pendingStartItem?.character.name}.{"\n\n"}Your live workout timer will
+                start once you confirm.
+              </Text>
+              <View style={styles.confirmActions}>
+                <TouchableOpacity
+                  style={styles.confirmCancelBtn}
+                  onPress={() => setPendingStartItem(null)}
+                  disabled={isStartingWorkout}
+                  activeOpacity={0.75}
+                >
+                  <Text style={styles.confirmCancelText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.confirmStartBtn}
+                  onPress={() => void handleConfirmStartToday()}
+                  disabled={isStartingWorkout}
+                  activeOpacity={0.82}
+                >
+                  {isStartingWorkout ? (
+                    <ActivityIndicator size="small" color="#ffffff" />
+                  ) : (
+                    <Text style={styles.confirmStartText}>Start Workout</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </Modal>
       </ScrollView>
     </SafeAreaView>
   );
@@ -895,5 +998,72 @@ const styles = StyleSheet.create({
     color: theme.colors.white,
     fontSize: 15,
     fontWeight: "700",
+  },
+  confirmOverlay: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 24,
+  },
+  confirmBackdrop: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: "rgba(15, 23, 42, 0.55)",
+  },
+  confirmCard: {
+    width: "100%",
+    maxWidth: 360,
+    backgroundColor: theme.colors.surface,
+    borderRadius: 16,
+    padding: 22,
+    gap: 12,
+    boxShadow: "0px 8px 24px rgba(15, 23, 42, 0.16)",
+    elevation: 8,
+  },
+  confirmTitle: {
+    fontSize: 19,
+    fontWeight: "800",
+    color: theme.colors.textPrimary,
+    textAlign: "center",
+  },
+  confirmMessage: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: theme.colors.textSecondary,
+    textAlign: "center",
+  },
+  confirmActions: {
+    flexDirection: "row",
+    gap: 10,
+    marginTop: 6,
+  },
+  confirmCancelBtn: {
+    flex: 1,
+    height: 44,
+    borderRadius: theme.radii.button,
+    backgroundColor: theme.colors.surfaceMuted,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  confirmCancelText: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: theme.colors.textSecondary,
+  },
+  confirmStartBtn: {
+    flex: 1.2,
+    height: 44,
+    borderRadius: theme.radii.button,
+    backgroundColor: theme.colors.accentDark,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  confirmStartText: {
+    fontSize: 14,
+    fontWeight: "800",
+    color: "#ffffff",
   },
 });

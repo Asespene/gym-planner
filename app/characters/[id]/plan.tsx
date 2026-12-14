@@ -1945,10 +1945,7 @@ const styles = StyleSheet.create({
         borderRadius: 22,
         padding: 16,
         gap: 14,
-        shadowColor: "#0f172a",
-        shadowOffset: { width: 0, height: 6 },
-        shadowOpacity: 0.05,
-        shadowRadius: 16,
+        boxShadow: "0px 6px 16px rgba(15, 23, 42, 0.05)",
         elevation: 2,
     },
     collapsibleHeader: {
