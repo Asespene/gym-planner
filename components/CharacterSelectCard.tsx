@@ -73,10 +73,7 @@ const styles = StyleSheet.create({
     gap: 12,
     borderWidth: 1,
     borderColor: "#dbe4ee",
-    shadowColor: "#101828",
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.08,
-    shadowRadius: 18,
+    boxShadow: "0px 8px 18px rgba(16, 24, 40, 0.08)",
     elevation: 4,
   },
   characterCardPressed: {

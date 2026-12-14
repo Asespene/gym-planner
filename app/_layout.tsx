@@ -109,6 +109,15 @@ function RouteGuard() {
         />
 
         <Stack.Screen
+          name="characters/[id]/nutrition"
+          options={{
+            title: "Nutrition Tracker",
+            headerShown: true,
+            headerBackTitle: "Back",
+          }}
+        />
+
+        <Stack.Screen
           name="characters/create_workout_plan"
           options={{
             title: "Create Workout Plan",

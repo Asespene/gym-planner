@@ -31,17 +31,11 @@ export const theme = {
   },
   shadows: {
     card: {
-      shadowColor: "#0f172a",
-      shadowOffset: { width: 0, height: 6 },
-      shadowOpacity: 0.05,
-      shadowRadius: 16,
+      boxShadow: "0px 6px 16px rgba(15, 23, 42, 0.05)",
       elevation: 2,
     },
     floating: {
-      shadowColor: "#0f172a",
-      shadowOffset: { width: 0, height: 10 },
-      shadowOpacity: 0.1,
-      shadowRadius: 22,
+      boxShadow: "0px 10px 22px rgba(15, 23, 42, 0.1)",
       elevation: 8,
     },
   },

@@ -15,7 +15,12 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { MoreToolsModal } from "../../components/MoreToolsModal";
 import { Character, fetchCharacter } from "../../lib/supabase/characters";
+import {
+  DailyNutritionSummary,
+  fetchDailyNutritionSummary,
+} from "../../lib/supabase/nutrition";
 import {
   DayRoutineDetails,
   fetchCurrentActiveWorkoutPlan,
@@ -36,6 +41,14 @@ import {
   fetchOpenWorkoutSession,
   LatestCompletedSessionSummary,
 } from "../../lib/supabase/workout_sessions";
+import {
+  CHARACTER_TOOLS,
+  CharacterToolId,
+} from "../../src/modules/tools/registry";
+import {
+  getRecentToolOrder,
+  useToolOrderStore,
+} from "../../src/modules/tools/useToolOrderStore";
 import { theme } from "../../src/theme/theme";
 
 
@@ -95,12 +108,18 @@ export default function CharacterDetails() {
   const [latestCompletedToday, setLatestCompletedToday] =
     useState<LatestCompletedSessionSummary | null>(null);
   const [progressSummary, setProgressSummary] = useState<CharacterProgressData | null>(null);
+  const [nutritionSummary, setNutritionSummary] = useState<DailyNutritionSummary | null>(null);
 
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isStartConfirmOpen, setIsStartConfirmOpen] = useState(false);
   const [isStartingWorkout, setIsStartingWorkout] = useState(false);
   const [isChooserOpen, setIsChooserOpen] = useState(false);
+  const [isMoreToolsOpen, setIsMoreToolsOpen] = useState(false);
+  const recentByCharacter = useToolOrderStore((state) => state.recentByCharacter);
+  const recordToolUse = useToolOrderStore((state) => state.recordToolUse);
+  const orderedTools = getRecentToolOrder(recentByCharacter, characterId);
+  const recentDashboardTools = orderedTools.slice(0, 3);
   const [availableRoutines, setAvailableRoutines] = useState<RoutineWithDetails[]>([]);
   const [isLoadingRoutines, setIsLoadingRoutines] = useState(false);
   const [chooserError, setChooserError] = useState<string | null>(null);
@@ -110,6 +129,74 @@ export default function CharacterDetails() {
   const [pendingRoutineDayId, setPendingRoutineDayId] = useState<string | null>(null);
   const [pendingVariantId, setPendingVariantId] = useState<string | null>(null);
   const [pendingVariantName, setPendingVariantName] = useState<string | null>(null);
+
+  const getToolMeta = useCallback(
+    (toolId: CharacterToolId): string => {
+      switch (toolId) {
+        case "plan":
+          return workoutPlan ? workoutPlan.name : "Create plan";
+        case "history": {
+          const count = progressSummary?.totalWorkouts ?? 0;
+          return `${count} workout${count === 1 ? "" : "s"}`;
+        }
+        case "progress": {
+          const count = progressSummary?.exercises.length ?? 0;
+          return `${count} tracked lift${count === 1 ? "" : "s"}`;
+        }
+        case "nutrition": {
+          if (nutritionSummary?.target && nutritionSummary.remaining) {
+            const proteinLeft = Math.round(nutritionSummary.remaining.protein_g);
+            return proteinLeft > 0
+              ? `${proteinLeft}g protein left`
+              : "Protein target hit";
+          }
+          if (nutritionSummary && nutritionSummary.totals.protein_g > 0) {
+            return `${Math.round(nutritionSummary.totals.protein_g)}g protein`;
+          }
+          return "Set targets";
+        }
+      }
+    },
+    [nutritionSummary, progressSummary, workoutPlan]
+  );
+
+  const handleOpenTool = useCallback(
+    (toolId: CharacterToolId) => {
+      setIsMoreToolsOpen(false);
+      if (characterId) {
+        recordToolUse(characterId, toolId);
+      }
+
+      switch (toolId) {
+        case "plan":
+          if (workoutPlan) {
+            router.push(`/characters/${characterId ?? ""}/plan`);
+          } else {
+            router.push({
+              pathname: "/characters/create_workout_plan",
+              params: { characterId: characterId ?? "" },
+            });
+          }
+          return;
+        case "history":
+          router.push(`/characters/${characterId ?? ""}/history`);
+          return;
+        case "progress":
+          router.push({
+            pathname: "/characters/[id]/progress",
+            params: { id: characterId ?? "" },
+          });
+          return;
+        case "nutrition":
+          router.push({
+            pathname: "/characters/[id]/nutrition",
+            params: { id: characterId ?? "" },
+          });
+          return;
+      }
+    },
+    [characterId, recordToolUse, router, workoutPlan]
+  );
 
   useFocusEffect(
     useCallback(() => {
@@ -130,15 +217,17 @@ export default function CharacterDetails() {
 
           setCharacter(characterData);
 
-          const [openSession, completedSession, progressData] = await Promise.all([
+          const [openSession, completedSession, progressData, nutritionData] = await Promise.all([
             fetchOpenWorkoutSession(id),
             fetchLatestCompletedSessionToday(id),
             fetchCharacterProgressData(id),
+            fetchDailyNutritionSummary(id).catch(() => null),
           ]);
           if (!isMounted) { return; }
           setInProgressSession(openSession);
           setLatestCompletedToday(completedSession);
           setProgressSummary(progressData);
+          setNutritionSummary(nutritionData);
 
           const workoutPlanData = await fetchCurrentActiveWorkoutPlan(id as string);
 
@@ -451,96 +540,60 @@ export default function CharacterDetails() {
           )}
          
 
-          {/* The Action grid section for the buttons; edit/start the plan, workout-history, progress, and more */}
+          {/* The Action grid section: top 3 most recent tools + More Tools launcher */}
           <View style={styles.gridSection}>
             <View style={styles.actionGrid}>
-              <TouchableOpacity
-                style={styles.actionTile}
-                activeOpacity={0.82}
-                onPress={() => {
-                  if (workoutPlan) {
-                    router.push(`/characters/${id}/plan`);
-                  } else {
-                    router.push({
-                      pathname: "/characters/create_workout_plan",
-                      params: { characterId: id },
-                    });
-                  }
-                }}
-                accessibilityRole="button"
-              >
-                <View style={styles.tileTopRow}>
-                  <Text style={styles.actionTitle}>Workout{"\n"}Plan</Text>
-                  <View style={[styles.tileIconBubble, styles.tileIconTeal]}>
-                    <Ionicons name="calendar" size={22} color="#0f766e" />
-                  </View>
-                </View>
-                <View style={styles.tilePill}>
-                  <Text style={styles.actionMeta} numberOfLines={1}>
-                    {workoutPlan ? workoutPlan.name : "Create plan"}
-                  </Text>
-                </View>
-              </TouchableOpacity>
+              {recentDashboardTools.map((toolId) => {
+                const tool = CHARACTER_TOOLS[toolId];
+                return (
+                  <TouchableOpacity
+                    key={tool.id}
+                    style={styles.actionTile}
+                    activeOpacity={0.82}
+                    onPress={() => handleOpenTool(tool.id)}
+                    accessibilityRole="button"
+                    accessibilityLabel={tool.modalLabel}
+                  >
+                    <View style={styles.tileTopRow}>
+                      <Text style={styles.actionTitle}>{tool.tileTitle}</Text>
+                      <View
+                        style={[
+                          styles.tileIconBubble,
+                          { backgroundColor: tool.iconBg },
+                        ]}
+                      >
+                        <Ionicons
+                          name={tool.tileIcon}
+                          size={22}
+                          color={tool.iconColor}
+                        />
+                      </View>
+                    </View>
+                    <View style={styles.tilePill}>
+                      <Text style={styles.actionMeta} numberOfLines={1}>
+                        {getToolMeta(tool.id)}
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
 
               <TouchableOpacity
                 style={styles.actionTile}
                 activeOpacity={0.82}
-                onPress={() => router.push(`/characters/${id}/history`)}
+                onPress={() => setIsMoreToolsOpen(true)}
                 accessibilityRole="button"
+                accessibilityLabel="More Tools"
               >
                 <View style={styles.tileTopRow}>
-                  <Text style={styles.actionTitle}>Workout{"\n"}History</Text>
-                  <View style={[styles.tileIconBubble, styles.tileIconIndigo]}>
-                    <Ionicons name="time" size={22} color="#4f46e5" />
-                  </View>
-                </View>
-                <View style={styles.tilePill}>
-                  <Text style={styles.actionMeta} numberOfLines={1}>
-                    {progressSummary?.totalWorkouts ?? 0} workout
-                    {(progressSummary?.totalWorkouts ?? 0) === 1 ? "" : "s"}
-                  </Text>
-                </View>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.actionTile}
-                activeOpacity={0.82}
-                onPress={() =>
-                  router.push({
-                    pathname: "/characters/[id]/progress",
-                    params: { id: characterId ?? "" },
-                  })
-                }
-                accessibilityRole="button"
-              >
-                <View style={styles.tileTopRow}>
-                  <Text style={styles.actionTitle}>Progress{"\n"}& PRs</Text>
-                  <View style={[styles.tileIconBubble, styles.tileIconAmber]}>
-                    <Ionicons name="trophy" size={22} color="#d97706" />
-                  </View>
-                </View>
-                <View style={styles.tilePill}>
-                  <Text style={styles.actionMeta} numberOfLines={1}>
-                    {progressSummary?.exercises.length ?? 0} tracked lift
-                    {(progressSummary?.exercises.length ?? 0) === 1 ? "" : "s"}
-                  </Text>
-                </View>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[styles.actionTile, styles.actionTileMuted]}
-                activeOpacity={0.9}
-                disabled
-              >
-                <View style={styles.tileTopRow}>
-                  <Text style={styles.actionTitleMuted}>More{"\n"}Tools</Text>
+                  <Text style={styles.actionTitle}>More{"\n"}Tools</Text>
                   <View style={[styles.tileIconBubble, styles.tileIconNeutral]}>
-                    <Ionicons name="sparkles" size={20} color="#94a3b8" />
+                    <Ionicons name="grid" size={20} color="#475569" />
                   </View>
                 </View>
                 <View style={styles.tilePill}>
-                  <Text style={styles.actionMetaMuted} numberOfLines={1}>
-                    Coming soon
+                  <Text style={styles.actionMeta} numberOfLines={1}>
+                    {orderedTools.length} tools
                   </Text>
                 </View>
               </TouchableOpacity>
@@ -619,6 +672,13 @@ export default function CharacterDetails() {
           </View>
         </View>
       </Modal>
+
+      <MoreToolsModal
+        visible={isMoreToolsOpen}
+        toolOrder={orderedTools}
+        onClose={() => setIsMoreToolsOpen(false)}
+        onSelectTool={handleOpenTool}
+      />
 
       <Modal
         visible={isStartConfirmOpen}
@@ -963,10 +1023,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     padding: 22,
     gap: 12,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 10,
+    boxShadow: "0px 4px 10px rgba(0, 0, 0, 0.15)",
     elevation: 6,
   },
   chooserModalCard: {
