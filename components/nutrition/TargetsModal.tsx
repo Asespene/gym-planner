@@ -115,8 +115,8 @@ export function TargetsModal({
         <View style={styles.card}>
           <View style={styles.header}>
             <View>
-              <Text style={styles.title}>Daily Macro Targets</Text>
-              <Text style={styles.subtitle}>Set your exact grams and calories directly.</Text>
+              <Text style={styles.title}>Daily Targets</Text>
+              <Text style={styles.subtitle}>Adjust your daily calories and macros.</Text>
             </View>
             <TouchableOpacity onPress={onClose} style={styles.closeBtn} activeOpacity={0.75}>
               <Ionicons name="close" size={20} color={theme.colors.textSecondary} />
@@ -130,7 +130,7 @@ export function TargetsModal({
               activeOpacity={0.75}
             >
               <Ionicons name="sparkles-outline" size={14} color={theme.colors.accentDark} />
-              <Text style={styles.presetChipText}>Suggest from goal</Text>
+              <Text style={styles.presetChipText}>Use goal preset</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.presetChip}
@@ -138,7 +138,7 @@ export function TargetsModal({
               activeOpacity={0.75}
             >
               <Ionicons name="calculator-outline" size={14} color={theme.colors.accentDark} />
-              <Text style={styles.presetChipText}>Calc kcal from macros</Text>
+              <Text style={styles.presetChipText}>Auto-calc kcal</Text>
             </TouchableOpacity>
           </View>
 

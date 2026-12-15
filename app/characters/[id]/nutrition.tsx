@@ -328,9 +328,9 @@ export default function CharacterNutritionScreen() {
   };
 
   const dateTitle = isToday(selectedDate)
-    ? "Today's fuel"
+    ? "Today"
     : isYesterday(selectedDate)
-      ? "Yesterday's fuel"
+      ? "Yesterday"
       : format(selectedDate, "EEE, MMM d");
 
   const proteinRemaining = target ? Math.round(target.protein_g - totals.protein_g) : null;

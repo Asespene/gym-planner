@@ -611,8 +611,11 @@ export default function ActiveSessionScreen() {
           reps: String(exercise.min_reps),
         },
       }));
-      // Start rest timer automatically
-      startRestTimer(exercise.rest_seconds && exercise.rest_seconds > 0 ? exercise.rest_seconds : 90);
+      // Start rest timer automatically (default 90s; 0 means rest timer off)
+      const restDuration = exercise.rest_seconds ?? 90;
+      if (restDuration > 0) {
+        startRestTimer(restDuration);
+      }
     } catch (err) {
       console.error("Failed to save workout set:", err);
       const message = err instanceof Error ? err.message : "Could not save this set.";

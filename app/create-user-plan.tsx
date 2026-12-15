@@ -74,17 +74,17 @@ export default function CreateUserPlan() {
 
   const handleNext =  async () => {
     if (currentStep === 1 && !name.trim()) {
-      showAlert("Error", "Missing name field!");
+      showAlert("Name required", "Enter a name to continue.");
       return;
     }
 
     if (currentStep === 2 && !goal.trim()) {
-      showAlert("Error", "Missing goal field");
+      showAlert("Goal required", "Enter a training goal to continue.");
       return;
     }
 
     if (currentStep === 3 && (trainingDays === null || trainingDays < 1 || trainingDays > 7)) {
-      showAlert("Error", "Enter a valid training day field");
+      showAlert("Invalid schedule", "Choose between 1 and 7 training days per week.");
       return;
     }
 
@@ -112,12 +112,12 @@ export default function CreateUserPlan() {
         return (
             <View style={styles.content}>
               <QuestionContainerCard
-                badge="Plan identity"
+                badge="Step 1"
                 icon="person-outline"
                 title="Name your character"
-                subtitle="Give this plan a name you will recognize later."
+                subtitle="Choose a name for this training profile."
               >
-                <Text style={styles.inputLabel}>Character name</Text>
+                <Text style={styles.inputLabel}>Name</Text>
                 <TextInput
                   style={styles.input}
                   placeholder="e.g. Saitama"
@@ -137,15 +137,15 @@ export default function CreateUserPlan() {
         return (
           <View style={styles.content}>
             <QuestionContainerCard
-              badge="Main target"
+              badge="Step 2"
               icon="flag-outline"
-              title="Set the goal"
-              subtitle="Keep it short, specific, and motivating."
+              title="Set your goal"
+              subtitle="What are you training toward?"
             >
-              <Text style={styles.inputLabel}>Training goal</Text>
+              <Text style={styles.inputLabel}>Goal</Text>
               <TextInput 
                 style={styles.input}
-                placeholder="e.g. Achieve a lean look!"
+                placeholder="e.g. Lean strength, Hypertrophy"
                 placeholderTextColor={"#94a3b8"}
                 value={goal}
                 onChangeText={setGoal}
@@ -162,12 +162,12 @@ export default function CreateUserPlan() {
         return (
           <View style={styles.content}>
             <QuestionContainerCard
-              badge="Weekly rhythm"
+              badge="Step 3"
               icon="calendar-outline"
-              title="Choose training days"
-              subtitle="Pick a realistic weekly schedule from 1 to 7 days."
+              title="Training days"
+              subtitle="How many days per week will you lift?"
             >
-              <Text style={styles.inputLabel}>Days per week</Text>
+              <Text style={styles.inputLabel}>Days per week (1–7)</Text>
               <TextInput 
                 style={styles.input}
                 placeholder="e.g. 3"
@@ -248,11 +248,10 @@ export default function CreateUserPlan() {
             <View style={styles.brandMark}>
               <Text style={styles.brandMarkText}>GP</Text>
             </View>
-            <Text style={styles.kicker}>Plan builder</Text>
-            <Text style={styles.headerTitle}>Create your plan</Text>
+            <Text style={styles.kicker}>New character</Text>
+            <Text style={styles.headerTitle}>Create a character</Text>
             <Text style={styles.headerSubtitle}>
-              Shape the basics first. Your plan starts with a character, a goal,
-              and a rhythm that fits your week.
+              Set your name, goal, and weekly training days.
             </Text>
           </View>
 
