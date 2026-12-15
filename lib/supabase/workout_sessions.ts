@@ -609,7 +609,61 @@ export interface CharacterProgressData {
   workoutsLast7Days: number;
   totalSets: number;
   totalVolumeLb: number;
+  totalDurationMinutes: number;
+  currentStreak: number;
+  xpWorkoutDays: number;
+  xpEligibleSets: number;
+  avgVolumePerWorkoutLb: number;
   exercises: ExerciseProgressSummary[];
+}
+
+function toLocalStartOfDayMs(date: Date): number {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+}
+
+function computeRestAwareStreak(
+  sessionTimestamps: number[],
+  trainingDaysPerWeek = 4
+): number {
+  if (sessionTimestamps.length === 0) {
+    return 0;
+  }
+
+  // Allow planned rest days between workouts based on weekly schedule
+  const clampedDays = Math.max(1, Math.min(7, Math.round(trainingDaysPerWeek)));
+  const maxGapDays = Math.max(2, Math.min(4, 7 - clampedDays + 1));
+
+  const uniqueDayStarts = Array.from(
+    new Set(
+      sessionTimestamps
+        .filter((ts) => Number.isFinite(ts))
+        .map((ts) => toLocalStartOfDayMs(new Date(ts)))
+    )
+  ).sort((a, b) => b - a); // newest first
+
+  if (uniqueDayStarts.length === 0) {
+    return 0;
+  }
+
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const todayStart = toLocalStartOfDayMs(new Date());
+  const daysSinceLatest = Math.round((todayStart - uniqueDayStarts[0]) / DAY_MS);
+
+  if (daysSinceLatest > maxGapDays) {
+    return 0;
+  }
+
+  let streak = 1;
+  for (let i = 1; i < uniqueDayStarts.length; i += 1) {
+    const gapDays = Math.round((uniqueDayStarts[i - 1] - uniqueDayStarts[i]) / DAY_MS);
+    if (gapDays <= maxGapDays) {
+      streak += 1;
+    } else {
+      break;
+    }
+  }
+
+  return streak;
 }
 
 function estimateOneRepMax(weight: number, reps: number): number {
@@ -623,14 +677,18 @@ function estimateOneRepMax(weight: number, reps: number): number {
 }
 
 export async function fetchCharacterProgressData(
-  characterId: string
+  characterId: string,
+  trainingDaysPerWeek = 4
 ): Promise<CharacterProgressData> {
   const history = await fetchCharacterWorkoutHistory(characterId);
   const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
 
   let totalSets = 0;
   let totalVolumeLb = 0;
+  let totalDurationMinutes = 0;
   let workoutsLast7Days = 0;
+  const sessionTimestamps: number[] = [];
+  const setsByDay = new Map<number, number>();
 
   const exerciseMap = new Map<string, ExerciseSessionEntry[]>();
 
@@ -638,9 +696,22 @@ export async function fetchCharacterProgressData(
     totalSets += session.total_sets;
     totalVolumeLb += session.total_volume_lb;
 
+    const startedMs = Date.parse(session.started_at);
+    const completedMs = session.completed_at ? Date.parse(session.completed_at) : NaN;
+    if (Number.isFinite(startedMs) && Number.isFinite(completedMs) && completedMs > startedMs) {
+      totalDurationMinutes += Math.round((completedMs - startedMs) / 60000);
+    }
+
     const sessionTimestamp = Date.parse(session.completed_at ?? session.started_at);
-    if (Number.isFinite(sessionTimestamp) && sessionTimestamp >= sevenDaysAgo) {
-      workoutsLast7Days += 1;
+    if (Number.isFinite(sessionTimestamp)) {
+      sessionTimestamps.push(sessionTimestamp);
+      if (sessionTimestamp >= sevenDaysAgo) {
+        workoutsLast7Days += 1;
+      }
+      if (session.total_sets > 0) {
+        const dayKey = toLocalStartOfDayMs(new Date(sessionTimestamp));
+        setsByDay.set(dayKey, (setsByDay.get(dayKey) ?? 0) + session.total_sets);
+      }
     }
 
     for (const exercise of session.exercises) {
@@ -737,11 +808,34 @@ export async function fetchCharacterProgressData(
     })
     .sort((a, b) => Date.parse(b.latestDate) - Date.parse(a.latestDate));
 
+  const currentStreak = computeRestAwareStreak(sessionTimestamps, trainingDaysPerWeek);
+  const xpWorkoutDays = setsByDay.size;
+  let xpEligibleSets = 0;
+  for (const daySets of setsByDay.values()) {
+    xpEligibleSets += Math.min(daySets, 30);
+  }
+
+  const recentNonEmptySessions = history
+    .filter((session) => session.total_sets > 0)
+    .slice(0, 10);
+  const avgVolumePerWorkoutLb =
+    recentNonEmptySessions.length > 0
+      ? Math.round(
+          recentNonEmptySessions.reduce((sum, s) => sum + s.total_volume_lb, 0) /
+            recentNonEmptySessions.length
+        )
+      : 0;
+
   return {
     totalWorkouts: history.length,
     workoutsLast7Days,
     totalSets,
     totalVolumeLb,
+    totalDurationMinutes,
+    currentStreak,
+    xpWorkoutDays,
+    xpEligibleSets,
+    avgVolumePerWorkoutLb,
     exercises,
   };
 }

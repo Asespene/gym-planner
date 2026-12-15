@@ -1,10 +1,11 @@
 import { Ionicons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Image,
   Modal,
   Platform,
   ScrollView,
@@ -20,6 +21,7 @@ import { Character, fetchCharacter } from "../../lib/supabase/characters";
 import {
   DailyNutritionSummary,
   fetchDailyNutritionSummary,
+  getSuggestedTargetsForCharacter,
 } from "../../lib/supabase/nutrition";
 import {
   DayRoutineDetails,
@@ -41,6 +43,8 @@ import {
   fetchOpenWorkoutSession,
   LatestCompletedSessionSummary,
 } from "../../lib/supabase/workout_sessions";
+import { computeCharacterProgression } from "../../src/modules/rpg/progression";
+import { useWeightUnitStore } from "../../src/modules/settings/useWeightUnitStore";
 import {
   CHARACTER_TOOLS,
   CharacterToolId,
@@ -52,48 +56,16 @@ import {
 import { theme } from "../../src/theme/theme";
 
 
-const mockCharacterStatsData = {
-  overview: {
-    workoutsCompleted: 12,
-    currentStreakDays: 3,
-    workoutsThisWeek: 4,
-    totalCompletedSets: 126,
-    totalVolumeLb: 28450,
-  },
-
-  recentPersonalRecords: [
-    {
-      exerciseName: "Barbell Bench Press",
-      recordType: "estimated1RM",
-      estimated1RM: 135,
-      unit: "lb",
-      achievedAt: "2026-08-30",
-    },
-    {
-      exerciseName: "Goblet Squat",
-      recordType: "weightForReps",
-      weight: 55,
-      reps: 12,
-      unit: "lb",
-      achievedAt: "2026-08-28",
-    },
-    {
-      exerciseName: "Lat Pulldown",
-      recordType: "weightForReps",
-      weight: 100,
-      reps: 10,
-      unit: "lb",
-      achievedAt: "2026-08-27",
-    },
-  ],
-
-  weeklyActivity: {
-    completedSessions: 4,
-    targetSessions: 5,
-    completedSets: 42,
-  },
-};
-// Make this into a stack screen
+function getCharacterInitials(name?: string | null): string {
+  if (!name?.trim()) {
+    return "GP";
+  }
+  const parts = name.trim().split(/\s+/);
+  if (parts.length === 1) {
+    return parts[0].slice(0, 2).toUpperCase();
+  }
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
 
 export default function CharacterDetails() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -120,6 +92,16 @@ export default function CharacterDetails() {
   const recordToolUse = useToolOrderStore((state) => state.recordToolUse);
   const orderedTools = getRecentToolOrder(recentByCharacter, characterId);
   const recentDashboardTools = orderedTools.slice(0, 3);
+  const weightUnit = useWeightUnitStore((state) => state.unit);
+  const progression = useMemo(
+    () =>
+      computeCharacterProgression(
+        progressSummary,
+        character?.training_days ?? 4,
+        weightUnit
+      ),
+    [character?.training_days, progressSummary, weightUnit]
+  );
   const [availableRoutines, setAvailableRoutines] = useState<RoutineWithDetails[]>([]);
   const [isLoadingRoutines, setIsLoadingRoutines] = useState(false);
   const [chooserError, setChooserError] = useState<string | null>(null);
@@ -144,20 +126,19 @@ export default function CharacterDetails() {
           return `${count} tracked lift${count === 1 ? "" : "s"}`;
         }
         case "nutrition": {
-          if (nutritionSummary?.target && nutritionSummary.remaining) {
-            const proteinLeft = Math.round(nutritionSummary.remaining.protein_g);
-            return proteinLeft > 0
-              ? `${proteinLeft}g protein left`
-              : "Protein target hit";
-          }
-          if (nutritionSummary && nutritionSummary.totals.protein_g > 0) {
-            return `${Math.round(nutritionSummary.totals.protein_g)}g protein`;
-          }
-          return "Set targets";
+          const targetProtein =
+            nutritionSummary?.target?.protein_g ??
+            getSuggestedTargetsForCharacter(character?.goal, character?.training_days ?? 4)
+              .protein_g;
+          const loggedProtein = nutritionSummary?.totals.protein_g ?? 0;
+          const proteinLeft = Math.round(targetProtein - loggedProtein);
+          return proteinLeft > 0
+            ? `${proteinLeft}g protein left`
+            : "Protein target hit";
         }
       }
     },
-    [nutritionSummary, progressSummary, workoutPlan]
+    [character?.goal, character?.training_days, nutritionSummary, progressSummary, workoutPlan]
   );
 
   const handleOpenTool = useCallback(
@@ -220,7 +201,7 @@ export default function CharacterDetails() {
           const [openSession, completedSession, progressData, nutritionData] = await Promise.all([
             fetchOpenWorkoutSession(id),
             fetchLatestCompletedSessionToday(id),
-            fetchCharacterProgressData(id),
+            fetchCharacterProgressData(id, characterData.training_days),
             fetchDailyNutritionSummary(id).catch(() => null),
           ]);
           if (!isMounted) { return; }
@@ -397,67 +378,135 @@ export default function CharacterDetails() {
         >
           {/* Each section of the screen in here */}
 
-          {/* Top Section w/ the character model as well another section for the stats of your character */}
-          <View style={styles.stageSection}>
-            {/* This is gonna be 3 section containers from left to right. The leftest contains general biography like name and goal, the middle is the avatar of the character so just leave as image right now, and the rightest is the column for the stats of the character not supported yet so leave as mockdata for the backend */}
-            <View style={styles.sideColumn}>
-              <Text style={styles.columnTitle}>Character Biography</Text>
-              <View style={styles.bioGroup}>
-                <Text style={styles.bioLabel}>Name</Text>
-                <Text style={styles.bioValue}>
-                  {character.name}
-                </Text>
+          {/* Character Sheet: Biography, Avatar + Level, Stats, XP Bar, and 4 RPG Attributes */}
+          <View style={styles.characterSheetCard}>
+            <View style={styles.stageRow}>
+              <View style={styles.sideColumn}>
+                <Text style={styles.columnTitle}>Character Biography</Text>
+                <View style={styles.bioGroup}>
+                  <Text style={styles.bioLabel}>Name</Text>
+                  <Text style={styles.bioValue}>
+                    {character.name}
+                  </Text>
+                </View>
+                <View style={styles.bioGroup}>
+                  <Text style={styles.bioLabel}>Goal</Text>
+                  <Text style={styles.bioValue}>
+                    {character.goal ?? "No goal set"}
+                  </Text>
+                </View>
+                <View style={[styles.bioGroup, { borderBottomWidth: 0 }]}>
+                  <Text style={styles.bioLabel}>Training Days</Text>
+                  <Text style={styles.bioValue}>
+                    {character.training_days} days/week
+                  </Text>
+                </View>
               </View>
-              <View style={styles.bioGroup}>
-                <Text style={styles.bioLabel}>Goal</Text>
-                <Text style={styles.bioValue}>
-                  {character.goal ?? "No goal set!"}
-                </Text>
+
+              <View style={styles.avatarColumn}>
+                <View style={styles.avatarBox}>
+                  {character.image_url ? (
+                    <Image
+                      source={{ uri: character.image_url }}
+                      style={styles.avatarImage}
+                      resizeMode="cover"
+                    />
+                  ) : (
+                    <>
+                      <View style={styles.avatarGlow} />
+                      <View style={styles.levelBadge}>
+                        <Text style={styles.levelBadgeText}>LV. {progression.level}</Text>
+                      </View>
+                      <Text style={styles.avatarInitials}>
+                        {getCharacterInitials(character.name)}
+                      </Text>
+                      <Text style={styles.avatarRankText} numberOfLines={1}>
+                        {progression.title}
+                      </Text>
+                    </>
+                  )}
+                </View>
               </View>
-              <View style={[styles.bioGroup, { borderBottomWidth: 0 }]}>
-                <Text style={styles.bioLabel}>Training Days</Text>
-                <Text style={styles.bioValue}>
-                  {character.training_days} days/week
-                </Text>
+
+              <View style={styles.sideColumn}>
+                <Text style={styles.columnTitle}>Character Stats</Text>
+                <View style={styles.statGroup}>
+                  <Text style={styles.statValue}>
+                    {progressSummary?.currentStreak ?? 0}
+                  </Text>
+                  <Text style={styles.statLabel}>Active Streak</Text>
+                </View>
+                <View style={styles.statGroup}>
+                  <Text style={styles.statValue}>
+                    {progressSummary?.totalSets ?? 0}
+                  </Text>
+                  <Text style={styles.statLabel}>Sets Done</Text>
+                </View>
+                <View style={styles.statGroup}>
+                  <Text style={styles.statValue}>
+                    {(progressSummary?.totalVolumeLb ?? 0).toLocaleString()} {weightUnit}
+                  </Text>
+                  <Text style={styles.statLabel}>Volume</Text>
+                </View>
+                <View style={styles.statGroup}>
+                  <Text style={styles.statValue}>
+                    {progressSummary?.totalWorkouts ?? 0}
+                  </Text>
+                  <Text style={styles.statLabel}>Workouts</Text>
+                </View>
               </View>
             </View>
 
-            <View style={styles.avatarColumn}>
-              <View style={styles.avatarBox}>
-                <View style={styles.avatarGlow} />
-                <Text style={styles.avatarInitials}>IV</Text>
-                <Text style={styles.avatarPlaceholderText}>
-                  Character image
+            {/* XP Progress Bar */}
+            <View style={styles.xpSection}>
+              <View style={styles.xpHeaderRow}>
+                <Text style={styles.xpRankText}>
+                  Lv. {progression.level} · {progression.title}
                 </Text>
+                <Text style={styles.xpNumbersText}>
+                  {progression.xpIntoLevel} / {progression.xpForNextLevel} XP to Lv.{" "}
+                  {progression.level + 1}
+                </Text>
+              </View>
+              <View style={styles.xpTrack}>
+                <View
+                  style={[
+                    styles.xpFill,
+                    { width: `${Math.round(progression.levelProgress * 100)}%` },
+                  ]}
+                />
               </View>
             </View>
 
-            <View style={styles.sideColumn}>
-              <Text style={styles.columnTitle}>Character Stats</Text>
-              <View style={styles.statGroup}>
-                <Text style={styles.statValue}>
-                  {mockCharacterStatsData.overview.currentStreakDays}
-                </Text>
-                <Text style={styles.statLabel}>Day Streak</Text>
-              </View>
-              <View style={styles.statGroup}>
-                <Text style={styles.statValue}>
-                  {mockCharacterStatsData.overview.totalCompletedSets}
-                </Text>
-                <Text style={styles.statLabel}>Sets Done</Text>
-              </View>
-              <View style={styles.statGroup}>
-                <Text style={styles.statValue}>
-                  {mockCharacterStatsData.overview.totalVolumeLb.toLocaleString()} lb
-                </Text>
-                <Text style={styles.statLabel}>Volume</Text>
-              </View>
-              <View style={styles.statGroup}>
-                <Text style={styles.statValue}>
-                  {mockCharacterStatsData.overview.workoutsCompleted}
-                </Text>
-                <Text style={styles.statLabel}>Workouts</Text>
-              </View>
+            {/* 4 RPG Attributes */}
+            <View style={styles.attributesGrid}>
+              {progression.attributes.map((attr) => (
+                <View key={attr.key} style={styles.attributeItem}>
+                  <View style={styles.attributeTopRow}>
+                    <Text style={styles.attributeLabel}>
+                      <Text style={[styles.attributeCode, { color: attr.color }]}>
+                        {attr.shortLabel}
+                      </Text>{" "}
+                      {attr.label}
+                    </Text>
+                    <Text style={styles.attributeScore}>{attr.score}</Text>
+                  </View>
+                  <View style={styles.attributeTrack}>
+                    <View
+                      style={[
+                        styles.attributeFill,
+                        {
+                          width: `${Math.max(attr.score > 0 ? 4 : 0, attr.score)}%`,
+                          backgroundColor: attr.color,
+                        },
+                      ]}
+                    />
+                  </View>
+                  <Text style={styles.attributeDetail} numberOfLines={1}>
+                    {attr.detail}
+                  </Text>
+                </View>
+              ))}
             </View>
           </View>
 
@@ -745,22 +794,24 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    flex: 1,
+    flexGrow: 1,
     paddingHorizontal: 18,
     paddingTop: 14,
     paddingBottom: 32,
     gap: 14,
   },
-  stageSection: {
-    flex: 1,
+  characterSheetCard: {
     backgroundColor: theme.colors.surface,
     borderRadius: theme.radii.card,
     padding: 16,
+    gap: 14,
+    ...theme.shadows.card,
+  },
+  stageRow: {
     flexDirection: "row",
     alignItems: "stretch",
     justifyContent: "space-between",
     gap: 10,
-    ...theme.shadows.card,
   },
   sideColumn: {
     flex: 1,
@@ -812,6 +863,11 @@ const styles = StyleSheet.create({
     padding: 8,
     overflow: "hidden",
   },
+  avatarImage: {
+    width: "100%",
+    height: "100%",
+    borderRadius: 6,
+  },
   avatarGlow: {
     position: "absolute",
     width: "86%",
@@ -832,6 +888,109 @@ const styles = StyleSheet.create({
     color: "#0f766e",
     textAlign: "center",
     textTransform: "uppercase",
+  },
+  levelBadge: {
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 999,
+    backgroundColor: "#0f766e",
+    marginBottom: 6,
+  },
+  levelBadgeText: {
+    color: "#ffffff",
+    fontSize: 10,
+    fontWeight: "900",
+    letterSpacing: 0.6,
+  },
+  avatarRankText: {
+    marginTop: 4,
+    fontSize: 11,
+    fontWeight: "800",
+    color: "#0f766e",
+    textAlign: "center",
+    textTransform: "uppercase",
+    letterSpacing: 0.5,
+  },
+  xpSection: {
+    gap: 6,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: theme.colors.divider,
+  },
+  xpHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  xpRankText: {
+    fontSize: 13,
+    fontWeight: "800",
+    color: theme.colors.textPrimary,
+  },
+  xpNumbersText: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: theme.colors.textSecondary,
+  },
+  xpTrack: {
+    height: 8,
+    borderRadius: 999,
+    backgroundColor: theme.colors.surfaceMuted,
+    overflow: "hidden",
+  },
+  xpFill: {
+    height: "100%",
+    borderRadius: 999,
+    backgroundColor: theme.colors.accentDark,
+  },
+  attributesGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    rowGap: 10,
+  },
+  attributeItem: {
+    width: "48.2%",
+    backgroundColor: theme.colors.surfaceMuted,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    gap: 4,
+  },
+  attributeTopRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  attributeLabel: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: theme.colors.textPrimary,
+  },
+  attributeCode: {
+    fontSize: 11,
+    fontWeight: "900",
+  },
+  attributeScore: {
+    fontSize: 12,
+    fontWeight: "900",
+    color: theme.colors.textPrimary,
+  },
+  attributeTrack: {
+    height: 5,
+    borderRadius: 999,
+    backgroundColor: "#e2e8f0",
+    overflow: "hidden",
+  },
+  attributeFill: {
+    height: "100%",
+    borderRadius: 999,
+  },
+  attributeDetail: {
+    fontSize: 10,
+    fontWeight: "600",
+    color: theme.colors.textSecondary,
   },
   statGroup: {
     gap: 1,

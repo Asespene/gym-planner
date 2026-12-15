@@ -152,7 +152,22 @@ export default function CreateWorkoutPlan() {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.header}>
-            <Text style={styles.kicker}>Workout plan</Text>
+            <View style={styles.headerTopRow}>
+              <Text style={styles.kicker}>Workout plan</Text>
+              {targetCharacterId ? (
+                <TouchableOpacity
+                  onPress={() =>
+                    router.replace({
+                      pathname: "/characters/[id]",
+                      params: { id: targetCharacterId },
+                    })
+                  }
+                  activeOpacity={0.75}
+                >
+                  <Text style={styles.skipLinkText}>Skip for now</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
             <Text style={styles.headerTitle}>Choose a split</Text>
             <Text style={styles.headerSubtitle}>
               Pick a ready-made template or build your own from scratch.
@@ -333,6 +348,16 @@ const styles = StyleSheet.create({
     maxWidth: 440,
     alignSelf: "center",
     gap: 4,
+  },
+  headerTopRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  skipLinkText: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#475569",
   },
   kicker: {
     color: "#0f766e",

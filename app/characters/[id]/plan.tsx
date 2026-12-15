@@ -17,6 +17,7 @@ import {
     View,
 } from "react-native";
 
+import { DraggableExerciseRow } from "../../../components/DraggableExerciseRow";
 import {
     ExercisePickerModal,
     PickedExercisePayload,
@@ -32,9 +33,11 @@ import {
     deleteRoutineVariantOverride,
     fetchPlanDashboardData,
     PlanDashboardData,
+    reorderPlannedExercises,
     ResolvedPlannedExercise,
     resolveRoutineExercises,
     RoutineWithDetails,
+    updatePlannedExercise,
     updatePlannedExerciseRestSeconds,
     updateRoutine,
     updateRoutineDayAssignment,
@@ -126,6 +129,14 @@ export default function PlanDashBoard() {
     const [editingRestExerciseId, setEditingRestExerciseId] = useState<string | null>(null);
     const [editingRestDraft, setEditingRestDraft] = useState("90");
     const [isSavingRest, setIsSavingRest] = useState(false);
+    const [editingPrescriptionId, setEditingPrescriptionId] = useState<string | null>(null);
+    const [editPrescSets, setEditPrescSets] = useState("3");
+    const [editPrescMinReps, setEditPrescMinReps] = useState("8");
+    const [editPrescMaxReps, setEditPrescMaxReps] = useState("12");
+    const [isSavingPrescription, setIsSavingPrescription] = useState(false);
+    const [isReorderingExercises, setIsReorderingExercises] = useState(false);
+    const [dragFromIndex, setDragFromIndex] = useState<number | null>(null);
+    const [dragHoverIndex, setDragHoverIndex] = useState<number | null>(null);
     const [isSubmittingExercise, setIsSubmittingExercise] = useState(false);
     const [exerciseError, setExerciseError] = useState<string | null>(null);
     const [deletingExerciseId, setDeletingExerciseId] = useState<string | null>(null);
@@ -257,6 +268,7 @@ export default function PlanDashBoard() {
         setMaxReps("12");
         setRestSeconds("90");
         setEditingRestExerciseId(null);
+        setEditingPrescriptionId(null);
         setEditRoutineName(routine.name);
         setEditRoutineDescription(routine.description ?? "");
         setIsEditingRoutineDetails(false);
@@ -585,6 +597,106 @@ export default function PlanDashBoard() {
             setExerciseError(getErrorMessage(err, "Failed to add exercises."));
         } finally {
             setIsSubmittingExercise(false);
+        }
+    }
+
+    async function handleSavePrescription(exerciseId: string) {
+        if (!editingRoutine || isSavingPrescription) {
+            return;
+        }
+        const sets = Number.parseInt(editPrescSets, 10);
+        const min = Number.parseInt(editPrescMinReps, 10);
+        const max = Number.parseInt(editPrescMaxReps, 10);
+        if (
+            !Number.isInteger(sets) ||
+            sets < 1 ||
+            !Number.isInteger(min) ||
+            min < 1 ||
+            !Number.isInteger(max) ||
+            max < min
+        ) {
+            setExerciseError("Enter valid sets and reps. Max reps must be at least min reps.");
+            return;
+        }
+
+        try {
+            setIsSavingPrescription(true);
+            setExerciseError(null);
+            const updated = await updatePlannedExercise({
+                exercise_id: exerciseId,
+                target_sets: sets,
+                min_reps: min,
+                max_reps: max,
+            });
+            setEditingRoutine((previous) =>
+                previous && previous.id === editingRoutine.id
+                    ? {
+                        ...previous,
+                        planned_exercises: previous.planned_exercises.map((ex) =>
+                            ex.id === exerciseId
+                                ? {
+                                    ...ex,
+                                    target_sets: updated.target_sets,
+                                    min_reps: updated.min_reps,
+                                    max_reps: updated.max_reps,
+                                }
+                                : ex
+                        ),
+                    }
+                    : previous
+            );
+            setEditingPrescriptionId(null);
+            await loadPlan(false);
+        } catch (err) {
+            console.error("Error updating sets/reps:", err);
+            setExerciseError(getErrorMessage(err, "Failed to update sets and reps."));
+        } finally {
+            setIsSavingPrescription(false);
+        }
+    }
+
+    async function handleReorderExercise(fromIndex: number, toIndex: number) {
+        setDragFromIndex(null);
+        setDragHoverIndex(null);
+        if (!editingRoutine || isReorderingExercises || fromIndex === toIndex) {
+            return;
+        }
+        const list = [...editingRoutine.planned_exercises];
+        if (
+            fromIndex < 0 ||
+            fromIndex >= list.length ||
+            toIndex < 0 ||
+            toIndex >= list.length
+        ) {
+            return;
+        }
+
+        const [moved] = list.splice(fromIndex, 1);
+        list.splice(toIndex, 0, moved);
+        const reindexed = list.map((ex, idx) => ({ ...ex, order_index: idx }));
+
+        const previousList = editingRoutine.planned_exercises;
+        setEditingRoutine((prev) =>
+            prev && prev.id === editingRoutine.id
+                ? { ...prev, planned_exercises: reindexed }
+                : prev
+        );
+
+        try {
+            setIsReorderingExercises(true);
+            setExerciseError(null);
+            await reorderPlannedExercises(reindexed.map((ex) => ex.id));
+            await loadPlan(false);
+        } catch (err) {
+            console.error("Error reordering exercises:", err);
+            setEditingRoutine((prev) =>
+                prev && prev.id === editingRoutine.id
+                    ? { ...prev, planned_exercises: previousList }
+                    : prev
+            );
+            setExerciseError(getErrorMessage(err, "Failed to reorder exercises."));
+        } finally {
+            setIsReorderingExercises(false);
         }
     }
 
@@ -1257,6 +1369,7 @@ export default function PlanDashBoard() {
                             style={styles.routineEditorScroll}
                             contentContainerStyle={styles.routineEditorContent}
                             keyboardShouldPersistTaps="handled"
+                            scrollEnabled={dragFromIndex === null}
                         >
                             {isEditingRoutineDetails ? (
                                 <View style={styles.inlineFormCard}>
@@ -1467,7 +1580,7 @@ export default function PlanDashBoard() {
                                             >
                                                 <Ionicons name="search" size={16} color="#ffffff" />
                                                 <Text style={styles.libraryPickerBtnText}>
-                                                    Search Exercises
+                                                    Explore Exercises
                                                 </Text>
                                             </TouchableOpacity>
                                             <TouchableOpacity
@@ -1623,66 +1736,226 @@ export default function PlanDashBoard() {
                                             No exercises in this routine yet.
                                         </Text>
                                     ) : (
-                                        editingRoutine?.planned_exercises.map((exercise) => {
+                                        editingRoutine?.planned_exercises.map((exercise, exIndex) => {
                                             const isEditingRest = editingRestExerciseId === exercise.id;
+                                            const isEditingPresc = editingPrescriptionId === exercise.id;
+                                            const totalExercises = editingRoutine.planned_exercises.length;
+                                            const isDraggingThis = dragFromIndex === exIndex;
+                                            const isDropBefore =
+                                                dragFromIndex !== null &&
+                                                dragHoverIndex === exIndex &&
+                                                dragHoverIndex < dragFromIndex;
+                                            const isDropAfter =
+                                                dragFromIndex !== null &&
+                                                dragHoverIndex === exIndex &&
+                                                dragHoverIndex > dragFromIndex;
                                             return (
-                                                <View key={exercise.id} style={styles.manageExerciseBlock}>
-                                                    <View style={styles.manageExerciseRow}>
-                                                        <View style={styles.manageExerciseCopy}>
-                                                            <Text style={styles.manageExerciseName}>
-                                                                {exercise.exercise_name}
-                                                            </Text>
-                                                            <View style={styles.manageExerciseMetaRow}>
-                                                                <Text style={styles.manageExerciseMeta}>
-                                                                    {exercise.target_sets} sets × {exercise.min_reps}–
-                                                                    {exercise.max_reps} reps
+                                                <DraggableExerciseRow
+                                                    key={exercise.id}
+                                                    index={exIndex}
+                                                    totalCount={totalExercises}
+                                                    isDragging={isDraggingThis}
+                                                    isDropTargetBefore={isDropBefore}
+                                                    isDropTargetAfter={isDropAfter}
+                                                    disabled={
+                                                        isReorderingExercises ||
+                                                        totalExercises <= 1 ||
+                                                        isEditingRest ||
+                                                        isEditingPresc
+                                                    }
+                                                    onDragStart={(idx) => {
+                                                        setEditingRestExerciseId(null);
+                                                        setEditingPrescriptionId(null);
+                                                        setDragFromIndex(idx);
+                                                        setDragHoverIndex(idx);
+                                                    }}
+                                                    onDragHover={(targetIdx) => setDragHoverIndex(targetIdx)}
+                                                    onDragEnd={(from, to) =>
+                                                        void handleReorderExercise(from, to)
+                                                    }
+                                                    onDragCancel={() => {
+                                                        setDragFromIndex(null);
+                                                        setDragHoverIndex(null);
+                                                    }}
+                                                >
+                                                    <View style={styles.manageExerciseBlock}>
+                                                        <View style={styles.manageExerciseRow}>
+                                                            <View style={styles.manageExerciseCopy}>
+                                                                <Text style={styles.manageExerciseName}>
+                                                                    {exercise.exercise_name}
                                                                 </Text>
+                                                                <View style={styles.manageExerciseMetaRow}>
+                                                                    <TouchableOpacity
+                                                                        style={[
+                                                                            styles.prescBadgePill,
+                                                                            isEditingPresc && styles.restBadgePillActive,
+                                                                        ]}
+                                                                        onPress={() => {
+                                                                            if (isEditingPresc) {
+                                                                                setEditingPrescriptionId(null);
+                                                                            } else {
+                                                                                setEditingRestExerciseId(null);
+                                                                                setEditingPrescriptionId(exercise.id);
+                                                                                setEditPrescSets(String(exercise.target_sets));
+                                                                                setEditPrescMinReps(String(exercise.min_reps));
+                                                                                setEditPrescMaxReps(String(exercise.max_reps));
+                                                                            }
+                                                                        }}
+                                                                        activeOpacity={0.75}
+                                                                        accessibilityRole="button"
+                                                                        accessibilityLabel={`Edit sets and reps for ${exercise.exercise_name}`}
+                                                                    >
+                                                                        <Text style={styles.prescBadgeText}>
+                                                                            {exercise.target_sets} × {exercise.min_reps}–
+                                                                            {exercise.max_reps}
+                                                                        </Text>
+                                                                        <Ionicons
+                                                                            name="pencil-outline"
+                                                                            size={11}
+                                                                            color="#475569"
+                                                                        />
+                                                                    </TouchableOpacity>
+                                                                    <TouchableOpacity
+                                                                        style={[
+                                                                            styles.restBadgePill,
+                                                                            isEditingRest && styles.restBadgePillActive,
+                                                                        ]}
+                                                                        onPress={() => {
+                                                                            if (isEditingRest) {
+                                                                                setEditingRestExerciseId(null);
+                                                                            } else {
+                                                                                setEditingPrescriptionId(null);
+                                                                                setEditingRestExerciseId(exercise.id);
+                                                                                setEditingRestDraft(
+                                                                                    String(exercise.rest_seconds ?? 90)
+                                                                                );
+                                                                            }
+                                                                        }}
+                                                                        activeOpacity={0.75}
+                                                                        accessibilityRole="button"
+                                                                        accessibilityLabel={`Edit rest time for ${exercise.exercise_name}`}
+                                                                    >
+                                                                        <Ionicons
+                                                                            name="timer-outline"
+                                                                            size={12}
+                                                                            color="#0f766e"
+                                                                        />
+                                                                        <Text style={styles.restBadgeText}>
+                                                                            {formatRestDuration(exercise.rest_seconds)}
+                                                                        </Text>
+                                                                    </TouchableOpacity>
+                                                                </View>
+                                                            </View>
+                                                            <TouchableOpacity
+                                                                style={[
+                                                                    styles.deleteExerciseButton,
+                                                                    deletingExerciseId === exercise.id &&
+                                                                        styles.disabledButton,
+                                                                ]}
+                                                                onPress={() => void handleDeleteExercise(exercise.id)}
+                                                                disabled={deletingExerciseId !== null}
+                                                                accessibilityRole="button"
+                                                                accessibilityLabel={`Remove ${exercise.exercise_name}`}
+                                                            >
+                                                                <Text style={styles.deleteExerciseButtonText}>
+                                                                    {deletingExerciseId === exercise.id ? "…" : "−"}
+                                                                </Text>
+                                                            </TouchableOpacity>
+                                                        </View>
+
+                                                    {isEditingPresc ? (
+                                                        <View style={styles.inlineRestEditor}>
+                                                            <Text style={styles.restEditorTitle}>
+                                                                Sets &amp; Reps
+                                                            </Text>
+                                                            <View style={styles.presetChipsRow}>
+                                                                {SET_REP_PRESETS.map((preset) => {
+                                                                    const active =
+                                                                        editPrescSets === String(preset.sets) &&
+                                                                        editPrescMinReps === String(preset.minReps) &&
+                                                                        editPrescMaxReps === String(preset.maxReps);
+                                                                    return (
+                                                                        <TouchableOpacity
+                                                                            key={preset.label}
+                                                                            style={[
+                                                                                styles.setRepPresetChip,
+                                                                                active && styles.setRepPresetChipActive,
+                                                                            ]}
+                                                                            onPress={() => {
+                                                                                setEditPrescSets(String(preset.sets));
+                                                                                setEditPrescMinReps(String(preset.minReps));
+                                                                                setEditPrescMaxReps(String(preset.maxReps));
+                                                                            }}
+                                                                        >
+                                                                            <Text
+                                                                                style={[
+                                                                                    styles.setRepPresetText,
+                                                                                    active &&
+                                                                                        styles.setRepPresetTextActive,
+                                                                                ]}
+                                                                            >
+                                                                                {preset.label}
+                                                                            </Text>
+                                                                        </TouchableOpacity>
+                                                                    );
+                                                                })}
+                                                            </View>
+                                                            <View style={styles.numInputsRow}>
+                                                                <View style={styles.numInputGroup}>
+                                                                    <Text style={styles.inputLabel}>Sets</Text>
+                                                                    <TextInput
+                                                                        style={styles.customRestInput}
+                                                                        keyboardType="number-pad"
+                                                                        value={editPrescSets}
+                                                                        onChangeText={setEditPrescSets}
+                                                                    />
+                                                                </View>
+                                                                <View style={styles.numInputGroup}>
+                                                                    <Text style={styles.inputLabel}>Min</Text>
+                                                                    <TextInput
+                                                                        style={styles.customRestInput}
+                                                                        keyboardType="number-pad"
+                                                                        value={editPrescMinReps}
+                                                                        onChangeText={setEditPrescMinReps}
+                                                                    />
+                                                                </View>
+                                                                <View style={styles.numInputGroup}>
+                                                                    <Text style={styles.inputLabel}>Max</Text>
+                                                                    <TextInput
+                                                                        style={styles.customRestInput}
+                                                                        keyboardType="number-pad"
+                                                                        value={editPrescMaxReps}
+                                                                        onChangeText={setEditPrescMaxReps}
+                                                                    />
+                                                                </View>
+                                                            </View>
+                                                            <View style={styles.customRestRow}>
+                                                                <TouchableOpacity
+                                                                    style={styles.confirmDeleteCancelBtn}
+                                                                    onPress={() => setEditingPrescriptionId(null)}
+                                                                    disabled={isSavingPrescription}
+                                                                >
+                                                                    <Text style={styles.confirmDeleteCancelText}>
+                                                                        Cancel
+                                                                    </Text>
+                                                                </TouchableOpacity>
                                                                 <TouchableOpacity
                                                                     style={[
-                                                                        styles.restBadgePill,
-                                                                        isEditingRest && styles.restBadgePillActive,
+                                                                        styles.customRestSaveBtn,
+                                                                        isSavingPrescription && styles.disabledButton,
                                                                     ]}
-                                                                    onPress={() => {
-                                                                        if (isEditingRest) {
-                                                                            setEditingRestExerciseId(null);
-                                                                        } else {
-                                                                            setEditingRestExerciseId(exercise.id);
-                                                                            setEditingRestDraft(
-                                                                                String(exercise.rest_seconds ?? 90)
-                                                                            );
-                                                                        }
-                                                                    }}
-                                                                    activeOpacity={0.75}
-                                                                    accessibilityRole="button"
-                                                                    accessibilityLabel={`Edit rest time for ${exercise.exercise_name}`}
+                                                                    onPress={() =>
+                                                                        void handleSavePrescription(exercise.id)
+                                                                    }
+                                                                    disabled={isSavingPrescription}
                                                                 >
-                                                                    <Ionicons
-                                                                        name="timer-outline"
-                                                                        size={12}
-                                                                        color="#0f766e"
-                                                                    />
-                                                                    <Text style={styles.restBadgeText}>
-                                                                        {formatRestDuration(exercise.rest_seconds)}
+                                                                    <Text style={styles.customRestSaveText}>
+                                                                        {isSavingPrescription ? "Saving..." : "Save"}
                                                                     </Text>
                                                                 </TouchableOpacity>
                                                             </View>
                                                         </View>
-                                                        <TouchableOpacity
-                                                            style={[
-                                                                styles.deleteExerciseButton,
-                                                                deletingExerciseId === exercise.id &&
-                                                                    styles.disabledButton,
-                                                            ]}
-                                                            onPress={() => void handleDeleteExercise(exercise.id)}
-                                                            disabled={deletingExerciseId !== null}
-                                                            accessibilityRole="button"
-                                                            accessibilityLabel={`Remove ${exercise.exercise_name}`}
-                                                        >
-                                                            <Text style={styles.deleteExerciseButtonText}>
-                                                                {deletingExerciseId === exercise.id ? "…" : "−"}
-                                                            </Text>
-                                                        </TouchableOpacity>
-                                                    </View>
+                                                    ) : null}
 
                                                     {isEditingRest ? (
                                                         <View style={styles.inlineRestEditor}>
@@ -1753,7 +2026,8 @@ export default function PlanDashBoard() {
                                                             </View>
                                                         </View>
                                                     ) : null}
-                                                </View>
+                                                    </View>
+                                                </DraggableExerciseRow>
                                             );
                                         })
                                     )}
@@ -3239,5 +3513,37 @@ const styles = StyleSheet.create({
         fontSize: 13,
         fontWeight: "800",
         color: "#ffffff",
+    },
+    reorderColumn: {
+        gap: 2,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    reorderBtn: {
+        width: 24,
+        height: 22,
+        borderRadius: 6,
+        backgroundColor: "#f1f5f9",
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    reorderBtnDisabled: {
+        opacity: 0.3,
+    },
+    prescBadgePill: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 4,
+        paddingHorizontal: 8,
+        paddingVertical: 3,
+        borderRadius: 999,
+        backgroundColor: "#f1f5f9",
+        borderWidth: 1,
+        borderColor: "#dbe4ee",
+    },
+    prescBadgeText: {
+        fontSize: 11,
+        fontWeight: "700",
+        color: "#334155",
     },
 });
