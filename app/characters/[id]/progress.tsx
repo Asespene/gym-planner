@@ -16,6 +16,7 @@ import {
   ExerciseProgressSummary,
   fetchCharacterProgressData,
 } from "../../../lib/supabase/workout_sessions";
+import { useWeightUnitStore } from "../../../src/modules/settings/useWeightUnitStore";
 import { theme } from "../../../src/theme/theme";
 
 function formatShortDate(iso: string): string {
@@ -39,6 +40,7 @@ function formatFullDate(iso: string): string {
 export default function ProgressScreen() {
   const { id } = useLocalSearchParams<{ id?: string | string[] }>();
   const characterId = Array.isArray(id) ? id[0] : id;
+  const weightUnit = useWeightUnitStore((state) => state.unit);
 
   const [progress, setProgress] = useState<CharacterProgressData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -143,7 +145,7 @@ export default function ProgressScreen() {
             </View>
             <View style={styles.metricCard}>
               <Text style={styles.metricValue}>
-                {progress.totalVolumeLb.toLocaleString()} lb
+                {progress.totalVolumeLb.toLocaleString()} {weightUnit}
               </Text>
               <Text style={styles.metricLabel}>Total Volume</Text>
             </View>
@@ -174,9 +176,9 @@ export default function ProgressScreen() {
                 delta === null
                   ? "First log"
                   : delta > 0
-                    ? `+${delta} lb`
+                    ? `+${delta} ${weightUnit}`
                     : delta < 0
-                      ? `${delta} lb`
+                      ? `${delta} ${weightUnit}`
                       : "Same weight";
 
               return (
@@ -218,21 +220,21 @@ export default function ProgressScreen() {
                     <View style={styles.prStatBox}>
                       <Text style={styles.prStatLabel}>HEAVIEST</Text>
                       <Text style={styles.prStatValue}>
-                        {exercise.maxWeightLb} lb × {exercise.maxWeightReps}
+                        {exercise.maxWeightLb} {weightUnit} × {exercise.maxWeightReps}
                       </Text>
                     </View>
                     <View style={styles.prStatBox}>
                       <Text style={styles.prStatLabel}>EST. 1RM</Text>
                       <Text style={styles.prStatValue}>
                         {exercise.bestEstimated1RM > 0
-                          ? `${exercise.bestEstimated1RM} lb`
+                          ? `${exercise.bestEstimated1RM} ${weightUnit}`
                           : "—"}
                       </Text>
                     </View>
                     <View style={styles.prStatBox}>
                       <Text style={styles.prStatLabel}>LATEST</Text>
                       <Text style={styles.prStatValue}>
-                        {exercise.latestWeightLb} lb × {exercise.latestReps}
+                        {exercise.latestWeightLb} {weightUnit} × {exercise.latestReps}
                       </Text>
                     </View>
                   </View>
@@ -256,8 +258,8 @@ export default function ProgressScreen() {
               <View style={styles.modalTitleBlock}>
                 <Text style={styles.modalTitle}>{selectedExercise?.exerciseName}</Text>
                 <Text style={styles.modalSubtitle}>
-                  PR: {selectedExercise?.maxWeightLb} lb × {selectedExercise?.maxWeightReps} · Est.
-                  1RM {selectedExercise?.bestEstimated1RM ?? 0} lb
+                  PR: {selectedExercise?.maxWeightLb} {weightUnit} × {selectedExercise?.maxWeightReps} · Est.
+                  1RM {selectedExercise?.bestEstimated1RM ?? 0} {weightUnit}
                 </Text>
               </View>
               <TouchableOpacity
@@ -291,10 +293,10 @@ export default function ProgressScreen() {
                       </View>
                       <View style={styles.timelineBadges}>
                         <Text style={styles.timelineTopSet}>
-                          {entry.topWeight} lb × {entry.topReps}
+                          {entry.topWeight} {weightUnit} × {entry.topReps}
                         </Text>
                         {entry.estimated1RM > 0 ? (
-                          <Text style={styles.timeline1RM}>Est. 1RM {entry.estimated1RM} lb</Text>
+                          <Text style={styles.timeline1RM}>Est. 1RM {entry.estimated1RM} {weightUnit}</Text>
                         ) : null}
                       </View>
                     </View>

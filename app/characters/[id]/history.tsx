@@ -16,6 +16,7 @@ import {
   fetchCharacterWorkoutHistory,
   reopenCompletedWorkoutSession,
 } from "../../../lib/supabase/workout_sessions";
+import { useWeightUnitStore } from "../../../src/modules/settings/useWeightUnitStore";
 import { theme } from "../../../src/theme/theme";
 
 function formatStartedAt(startedAtValue: string): string {
@@ -65,6 +66,7 @@ export default function WorkoutHistoryScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id?: string | string[] }>();
   const characterId = Array.isArray(id) ? id[0] : id;
+  const weightUnit = useWeightUnitStore((state) => state.unit);
   const [history, setHistory] = useState<CompletedSessionSummary[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -206,7 +208,7 @@ export default function WorkoutHistoryScreen() {
                   </Text>
                   <Text style={styles.statPill}>{item.total_sets} sets</Text>
                   <Text style={styles.statPill}>
-                    {item.total_volume_lb.toLocaleString()} lb
+                    {item.total_volume_lb.toLocaleString()} {weightUnit}
                   </Text>
                 </View>
               </View>

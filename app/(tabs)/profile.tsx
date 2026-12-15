@@ -18,10 +18,13 @@ import { uploadProfileImage } from "@/lib/supabase/storage";
 import { useImagePicker } from "../../src/hooks/useImagePicker";
 
 import BottomSheetComponent from "../../components/BottomSheet";
+import { useWeightUnitStore, WeightUnit } from "../../src/modules/settings/useWeightUnitStore";
 import { theme } from "../../src/theme/theme";
 
 export default function Profile() {
   const { user, updateUser, signOut } = useAuth();
+  const weightUnit = useWeightUnitStore((state) => state.unit);
+  const setWeightUnit = useWeightUnitStore((state) => state.setUnit);
 
   const { takePhoto, pickImage } = useImagePicker();
 
@@ -170,6 +173,42 @@ export default function Profile() {
               <View style={styles.detailCopy}>
                 <Text style={styles.detailLabel}>Email</Text>
                 <Text style={styles.detailValue}>{user?.email || "Not available"}</Text>
+              </View>
+            </View>
+
+            <View style={styles.detailRow}>
+              <View style={styles.detailIcon}>
+                <Ionicons name="barbell-outline" color="#0f766e" size={18} />
+              </View>
+              <View style={styles.detailCopy}>
+                <Text style={styles.detailLabel}>Weight Unit</Text>
+                <Text style={styles.detailValue}>
+                  {weightUnit === "lb" ? "Pounds (lb)" : "Kilograms (kg)"}
+                </Text>
+              </View>
+              <View style={styles.unitToggle}>
+                {(["lb", "kg"] as WeightUnit[]).map((option) => (
+                  <TouchableOpacity
+                    key={option}
+                    style={[
+                      styles.unitOption,
+                      weightUnit === option && styles.unitOptionActive,
+                    ]}
+                    onPress={() => setWeightUnit(option)}
+                    activeOpacity={0.8}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Use ${option}`}
+                  >
+                    <Text
+                      style={[
+                        styles.unitOptionText,
+                        weightUnit === option && styles.unitOptionTextActive,
+                      ]}
+                    >
+                      {option}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
               </View>
             </View>
 
@@ -490,5 +529,29 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "600",
     lineHeight: 18,
+  },
+  unitToggle: {
+    flexDirection: "row",
+    backgroundColor: "#e2e8f0",
+    borderRadius: 10,
+    padding: 3,
+    gap: 2,
+  },
+  unitOption: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 7,
+  },
+  unitOptionActive: {
+    backgroundColor: "#0f766e",
+  },
+  unitOptionText: {
+    fontSize: 12,
+    fontWeight: "800",
+    color: "#475569",
+    textTransform: "uppercase",
+  },
+  unitOptionTextActive: {
+    color: "#ffffff",
   },
 });

@@ -32,6 +32,7 @@ import {
   FoodItem,
   FoodLogEntry,
   formatLocalDateKey,
+  getSuggestedTargetsForCharacter,
   logFoodEntry,
   MacroTotals,
   MEAL_TYPES,
@@ -333,28 +334,31 @@ export default function CharacterNutritionScreen() {
       ? "Yesterday"
       : format(selectedDate, "EEE, MMM d");
 
-  const proteinRemaining = target ? Math.round(target.protein_g - totals.protein_g) : null;
-  const caloriesRemaining = target ? Math.round(target.calories - totals.calories) : null;
-  const proteinProgress = target && target.protein_g > 0 ? totals.protein_g / target.protein_g : 0;
-  const isProteinHit = Boolean(target && proteinRemaining !== null && proteinRemaining <= 0);
+  const effectiveTarget = useMemo<MacroTotals>(
+    () =>
+      target ??
+      getSuggestedTargetsForCharacter(character?.goal, character?.training_days ?? 4),
+    [character?.goal, character?.training_days, target]
+  );
 
-  const ringHeadlineValue = target
-    ? isProteinHit
-      ? `${Math.round(totals.protein_g)}g`
-      : `${proteinRemaining}g`
-    : `${Math.round(totals.protein_g)}g`;
+  const proteinRemaining = Math.round(effectiveTarget.protein_g - totals.protein_g);
+  const caloriesRemaining = Math.round(effectiveTarget.calories - totals.calories);
+  const proteinProgress =
+    effectiveTarget.protein_g > 0 ? totals.protein_g / effectiveTarget.protein_g : 0;
+  const isProteinHit = proteinRemaining <= 0;
 
-  const ringHeadlineLabel = target
-    ? isProteinHit
-      ? "protein target hit"
-      : "protein left"
-    : "protein logged";
+  const ringHeadlineValue = isProteinHit
+    ? `${Math.round(totals.protein_g)}g`
+    : `${proteinRemaining}g`;
 
-  const ringSublabel = target
-    ? caloriesRemaining !== null && caloriesRemaining >= 0
+  const ringHeadlineLabel = isProteinHit
+    ? "protein target hit"
+    : "protein left";
+
+  const ringSublabel =
+    caloriesRemaining >= 0
       ? `${caloriesRemaining} kcal left · Tap to log`
-      : `${Math.abs(caloriesRemaining ?? 0)} kcal over · Tap to log`
-    : "Tap to log meal";
+      : `${Math.abs(caloriesRemaining)} kcal over · Tap to log`;
 
   return (
     <SafeAreaView style={styles.container} edges={["bottom"]}>
@@ -403,8 +407,7 @@ export default function CharacterNutritionScreen() {
             accessibilityLabel="Edit daily targets"
           >
             <Text style={styles.caloriePillText}>
-              {totals.calories}
-              {target ? ` / ${target.calories}` : " kcal"}
+              {totals.calories} / {effectiveTarget.calories} kcal
             </Text>
             <Ionicons name="flame" size={15} color="#f59e0b" />
           </TouchableOpacity>
@@ -452,24 +455,24 @@ export default function CharacterNutritionScreen() {
                     key: "protein",
                     label: "Protein",
                     value: `${Math.round(totals.protein_g)}g`,
-                    goal: target ? `/${target.protein_g}g` : "Set goal",
-                    pct: clampPercent(totals.protein_g, target?.protein_g ?? 0),
+                    goal: `/${effectiveTarget.protein_g}g`,
+                    pct: clampPercent(totals.protein_g, effectiveTarget.protein_g),
                     color: theme.colors.accentDark,
                   },
                   {
                     key: "carbs",
                     label: "Carbs",
                     value: `${Math.round(totals.carbs_g)}g`,
-                    goal: target ? `/${target.carbs_g}g` : "Set goal",
-                    pct: clampPercent(totals.carbs_g, target?.carbs_g ?? 0),
+                    goal: `/${effectiveTarget.carbs_g}g`,
+                    pct: clampPercent(totals.carbs_g, effectiveTarget.carbs_g),
                     color: "#d97706",
                   },
                   {
                     key: "fat",
                     label: "Fat",
                     value: `${Math.round(totals.fat_g)}g`,
-                    goal: target ? `/${target.fat_g}g` : "Set goal",
-                    pct: clampPercent(totals.fat_g, target?.fat_g ?? 0),
+                    goal: `/${effectiveTarget.fat_g}g`,
+                    pct: clampPercent(totals.fat_g, effectiveTarget.fat_g),
                     color: "#7c3aed",
                   },
                 ] as const

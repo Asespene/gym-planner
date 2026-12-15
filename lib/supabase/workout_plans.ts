@@ -759,6 +759,56 @@ export async function createPlannedExercise(input: {
     return data as PlannedExercise;
 }
 
+export async function updatePlannedExercise(input: {
+    exercise_id: string;
+    target_sets: number;
+    min_reps: number;
+    max_reps: number;
+}): Promise<PlannedExercise> {
+    if (!input.exercise_id) {
+        throw new Error("Exercise ID is required.");
+    }
+
+    const { data, error } = await supabase
+        .from("planned_exercises")
+        .update({
+            target_sets: input.target_sets,
+            min_reps: input.min_reps,
+            max_reps: input.max_reps,
+        })
+        .eq("id", input.exercise_id)
+        .select()
+        .single();
+
+    if (error) {
+        console.error("Error updating planned exercise:", error);
+        throw error;
+    }
+
+    return data as PlannedExercise;
+}
+
+export async function reorderPlannedExercises(orderedIds: string[]): Promise<void> {
+    if (orderedIds.length === 0) {
+        return;
+    }
+
+    const results = await Promise.all(
+        orderedIds.map((exerciseId, idx) =>
+            supabase
+                .from("planned_exercises")
+                .update({ order_index: idx })
+                .eq("id", exerciseId)
+        )
+    );
+
+    const failed = results.find((r) => r.error);
+    if (failed?.error) {
+        console.error("Error reordering planned exercises:", failed.error);
+        throw failed.error;
+    }
+}
+
 export async function updatePlannedExerciseRestSeconds(
     exerciseId: string,
     restSeconds: number

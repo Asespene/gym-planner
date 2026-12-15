@@ -36,6 +36,7 @@ import {
   recordWorkoutSet,
   updateWorkoutSet,
 } from "../../lib/supabase/workout_sessions";
+import { useWeightUnitStore } from "../../src/modules/settings/useWeightUnitStore";
 import { theme } from "../../src/theme/theme";
 
 interface LoggedSetData {
@@ -237,6 +238,7 @@ export default function ActiveSessionScreen() {
   // Rest timer state (timestamp-based so it stays accurate even if phone locks)
   const [restEndsAt, setRestEndsAt] = useState<number | null>(null);
   const [restSecondsLeft, setRestSecondsLeft] = useState(0);
+  const weightUnit = useWeightUnitStore((state) => state.unit);
   const [restJustFinished, setRestJustFinished] = useState(false);
   const [exerciseFilter, setExerciseFilter] = useState<"all" | "remaining" | "done">("all");
 
@@ -1133,7 +1135,7 @@ export default function ActiveSessionScreen() {
                             accessibilityLabel={`Edit set ${index + 1} of ${exercise.exercise_name}`}
                           >
                             <Text style={styles.historyChipText}>
-                              Set {index + 1}: {set.weight} lb × {set.reps} ✎
+                              Set {index + 1}: {set.weight} {weightUnit} × {set.reps} ✎
                             </Text>
                           </TouchableOpacity>
                         ))}
@@ -1154,7 +1156,7 @@ export default function ActiveSessionScreen() {
                           <Text style={styles.baselineValueMuted}>No previous workout</Text>
                         ) : previousSet ? (
                           <Text style={styles.baselineValueHighlight}>
-                            {previousSet.weight_used} lb × {previousSet.reps_completed} reps
+                            {previousSet.weight_used} {weightUnit} × {previousSet.reps_completed} reps
                             {baselineDate ? ` (${baselineDate})` : ""}
                           </Text>
                         ) : (
@@ -1167,7 +1169,7 @@ export default function ActiveSessionScreen() {
                       <View style={styles.stepperContainer}>
                         <View style={styles.stepperInputsRow}>
                           <View style={styles.inputGroup}>
-                            <Text style={styles.inputMiniLabel}>Weight (lb)</Text>
+                            <Text style={styles.inputMiniLabel}>Weight ({weightUnit})</Text>
                             <TextInput
                               style={styles.stepperInput}
                               placeholder="0"
@@ -1294,7 +1296,7 @@ export default function ActiveSessionScreen() {
 
             <View style={styles.stepperInputsRow}>
               <View style={styles.inputGroup}>
-                <Text style={styles.inputMiniLabel}>Weight (lb)</Text>
+                <Text style={styles.inputMiniLabel}>Weight ({weightUnit})</Text>
                 <TextInput
                   style={styles.stepperInput}
                   keyboardType="numeric"

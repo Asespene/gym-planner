@@ -217,7 +217,7 @@ export default function CreateUserPlan() {
 
     setIsSubmitting(true);
     try {
-      await createCharacter({
+      const created = await createCharacter({
         user_id: user.id,
         name: name.trim(),
         goal: goal.trim() || null,
@@ -225,7 +225,10 @@ export default function CreateUserPlan() {
         image_url: null,
       });
 
-      router.replace("/(tabs)");
+      router.replace({
+        pathname: "/characters/create_workout_plan",
+        params: { characterId: created.id },
+      });
 
     } catch (error) {
       console.error("Error, could not create the character", error);
