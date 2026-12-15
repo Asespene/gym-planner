@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -14,9 +14,17 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { MoreToolsModal } from "../../components/MoreToolsModal";
+import { TactilePressable } from "../../components/TactilePressable";
 import { Character, fetchCharacter } from "../../lib/supabase/characters";
 import {
   DailyNutritionSummary,
@@ -43,7 +51,10 @@ import {
   fetchOpenWorkoutSession,
   LatestCompletedSessionSummary,
 } from "../../lib/supabase/workout_sessions";
-import { computeCharacterProgression } from "../../src/modules/rpg/progression";
+import {
+  AttributeKey,
+  computeCharacterProgression,
+} from "../../src/modules/rpg/progression";
 import { useWeightUnitStore } from "../../src/modules/settings/useWeightUnitStore";
 import {
   CHARACTER_TOOLS,
@@ -55,6 +66,13 @@ import {
 } from "../../src/modules/tools/useToolOrderStore";
 import { theme } from "../../src/theme/theme";
 
+
+const DARK_ATTR_COLORS: Record<AttributeKey, string> = {
+  strength: "#2dd4bf",
+  endurance: "#60a5fa",
+  consistency: "#fbbf24",
+  power: "#c084fc",
+};
 
 function getCharacterInitials(name?: string | null): string {
   if (!name?.trim()) {
@@ -102,6 +120,23 @@ export default function CharacterDetails() {
       ),
     [character?.training_days, progressSummary, weightUnit]
   );
+
+  const reduceMotion = useReducedMotion();
+  const xpProgressVal = useSharedValue(0);
+
+  useEffect(() => {
+    const targetPct = Math.max(0, Math.min(100, Math.round(progression.levelProgress * 100)));
+    xpProgressVal.value = reduceMotion
+      ? targetPct
+      : withTiming(targetPct, {
+          duration: 320,
+          easing: Easing.bezier(0.23, 1, 0.32, 1),
+        });
+  }, [progression.levelProgress, reduceMotion, xpProgressVal]);
+
+  const xpFillAnimatedStyle = useAnimatedStyle(() => ({
+    width: `${xpProgressVal.value}%`,
+  }));
   const [availableRoutines, setAvailableRoutines] = useState<RoutineWithDetails[]>([]);
   const [isLoadingRoutines, setIsLoadingRoutines] = useState(false);
   const [chooserError, setChooserError] = useState<string | null>(null);
@@ -461,59 +496,56 @@ export default function CharacterDetails() {
             <View style={styles.xpSection}>
               <View style={styles.xpHeaderRow}>
                 <Text style={styles.xpRankText}>
-                  Lv. {progression.level} · {progression.title}
+                  XP to Lv. {progression.level + 1}
                 </Text>
                 <Text style={styles.xpNumbersText}>
-                  {progression.xpIntoLevel} / {progression.xpForNextLevel} XP to Lv.{" "}
-                  {progression.level + 1}
+                  {progression.xpIntoLevel} / {progression.xpForNextLevel} XP
                 </Text>
               </View>
               <View style={styles.xpTrack}>
-                <View
-                  style={[
-                    styles.xpFill,
-                    { width: `${Math.round(progression.levelProgress * 100)}%` },
-                  ]}
-                />
+                <Animated.View style={[styles.xpFill, xpFillAnimatedStyle]} />
               </View>
             </View>
 
             {/* 4 RPG Attributes */}
             <View style={styles.attributesGrid}>
-              {progression.attributes.map((attr) => (
-                <View key={attr.key} style={styles.attributeItem}>
-                  <View style={styles.attributeTopRow}>
-                    <Text style={styles.attributeLabel}>
-                      <Text style={[styles.attributeCode, { color: attr.color }]}>
-                        {attr.shortLabel}
-                      </Text>{" "}
-                      {attr.label}
+              {progression.attributes.map((attr) => {
+                const darkColor = DARK_ATTR_COLORS[attr.key];
+                return (
+                  <View key={attr.key} style={styles.attributeItem}>
+                    <View style={styles.attributeTopRow}>
+                      <Text style={styles.attributeLabel}>
+                        <Text style={[styles.attributeCode, { color: darkColor }]}>
+                          {attr.shortLabel}
+                        </Text>{" "}
+                        {attr.label}
+                      </Text>
+                      <Text style={styles.attributeScore}>{attr.score}</Text>
+                    </View>
+                    <View style={styles.attributeTrack}>
+                      <View
+                        style={[
+                          styles.attributeFill,
+                          {
+                            width: `${Math.max(attr.score > 0 ? 4 : 0, attr.score)}%`,
+                            backgroundColor: darkColor,
+                          },
+                        ]}
+                      />
+                    </View>
+                    <Text style={styles.attributeDetail} numberOfLines={1}>
+                      {attr.detail}
                     </Text>
-                    <Text style={styles.attributeScore}>{attr.score}</Text>
                   </View>
-                  <View style={styles.attributeTrack}>
-                    <View
-                      style={[
-                        styles.attributeFill,
-                        {
-                          width: `${Math.max(attr.score > 0 ? 4 : 0, attr.score)}%`,
-                          backgroundColor: attr.color,
-                        },
-                      ]}
-                    />
-                  </View>
-                  <Text style={styles.attributeDetail} numberOfLines={1}>
-                    {attr.detail}
-                  </Text>
-                </View>
-              ))}
+                );
+              })}
             </View>
           </View>
 
           {inProgressSession ? (
-            <TouchableOpacity
+            <TactilePressable
               style={[styles.ctaSection, styles.resumeCard]}
-              activeOpacity={0.8}
+              pressedScale={0.975}
               onPress={() =>
                 router.push({
                   pathname: "/sessions/active",
@@ -528,31 +560,35 @@ export default function CharacterDetails() {
                 })
               }
             >
+              <View style={styles.ctaIconBadge}>
+                <Ionicons name="play" size={18} color="#ffffff" />
+              </View>
               <View style={styles.ctaCopy}>
                 <Text style={styles.ctaLabel}>WORKOUT IN PROGRESS</Text>
-                <Text style={styles.ctaTitle}>
+                <Text style={styles.ctaTitle} numberOfLines={1}>
                   Resume &quot;{inProgressSession.routine_name_snapshot}&quot;
                 </Text>
               </View>
-            </TouchableOpacity>
+              <Ionicons name="arrow-forward" size={19} color="#ffffff" />
+            </TactilePressable>
           ) : latestCompletedToday ? (
             <View style={styles.completedWrapper}>
-              <TouchableOpacity
+              <TactilePressable
                 style={[styles.ctaSection, styles.completedCard]}
-                activeOpacity={0.8}
+                pressedScale={0.98}
                 onPress={() => router.push(`/characters/${id}/history`)}
               >
                 <View style={styles.ctaCopy}>
                   <Text style={styles.completedOverline}>TODAY&apos;S WORKOUT COMPLETE ✓</Text>
-                  <Text style={styles.completedTitle}>
+                  <Text style={styles.completedTitle} numberOfLines={1}>
                     {latestCompletedToday.routine_name_snapshot}
                   </Text>
                   <Text style={styles.completedMeta}>
                     {latestCompletedToday.total_sets} sets · {latestCompletedToday.duration_minutes} min
                   </Text>
-                  <Text style={styles.viewWorkoutText}>View Workout</Text>
                 </View>
-              </TouchableOpacity>
+                <Ionicons name="chevron-forward" size={18} color={theme.colors.accentDark} />
+              </TactilePressable>
               <TouchableOpacity
                 style={styles.secondaryActionButton}
                 onPress={() => void openRoutineChooser()}
@@ -562,11 +598,18 @@ export default function CharacterDetails() {
               </TouchableOpacity>
             </View>
           ) : (
-            <TouchableOpacity
+            <TactilePressable
               style={styles.ctaSection}
-              activeOpacity={0.8}
+              pressedScale={0.975}
               onPress={handlePrimaryAction}
             >
+              <View style={styles.ctaIconBadge}>
+                <Ionicons
+                  name={!workoutPlan ? "add" : "play"}
+                  size={18}
+                  color="#ffffff"
+                />
+              </View>
               <View style={styles.ctaCopy}>
                 <Text style={styles.ctaLabel}>
                   {todayRoutine?.isRestDay
@@ -575,7 +618,7 @@ export default function CharacterDetails() {
                       ? "Today's Routine"
                       : "Workout"}
                 </Text>
-                <Text style={styles.ctaTitle}>
+                <Text style={styles.ctaTitle} numberOfLines={1}>
                   {!workoutPlan
                     ? "Create a Workout Plan"
                     : todayRoutine?.routine && !todayRoutine.isRestDay
@@ -585,7 +628,8 @@ export default function CharacterDetails() {
                       : "Start a Workout"}
                 </Text>
               </View>
-            </TouchableOpacity>
+              <Ionicons name="arrow-forward" size={19} color="#ffffff" />
+            </TactilePressable>
           )}
          
 
@@ -595,10 +639,10 @@ export default function CharacterDetails() {
               {recentDashboardTools.map((toolId) => {
                 const tool = CHARACTER_TOOLS[toolId];
                 return (
-                  <TouchableOpacity
+                  <TactilePressable
                     key={tool.id}
                     style={styles.actionTile}
-                    activeOpacity={0.82}
+                    pressedScale={0.97}
                     onPress={() => handleOpenTool(tool.id)}
                     accessibilityRole="button"
                     accessibilityLabel={tool.modalLabel}
@@ -623,13 +667,13 @@ export default function CharacterDetails() {
                         {getToolMeta(tool.id)}
                       </Text>
                     </View>
-                  </TouchableOpacity>
+                  </TactilePressable>
                 );
               })}
 
-              <TouchableOpacity
+              <TactilePressable
                 style={styles.actionTile}
-                activeOpacity={0.82}
+                pressedScale={0.97}
                 onPress={() => setIsMoreToolsOpen(true)}
                 accessibilityRole="button"
                 accessibilityLabel="More Tools"
@@ -645,7 +689,7 @@ export default function CharacterDetails() {
                     {orderedTools.length} tools
                   </Text>
                 </View>
-              </TouchableOpacity>
+              </TactilePressable>
             </View>
           </View>
         </ScrollView>
@@ -801,11 +845,14 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   characterSheetCard: {
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.radii.card,
+    backgroundColor: "#0f2926",
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: "#1d4540",
     padding: 16,
     gap: 14,
-    ...theme.shadows.card,
+    boxShadow: "0px 10px 26px rgba(15, 41, 38, 0.22)",
+    elevation: 5,
   },
   stageRow: {
     flexDirection: "row",
@@ -818,74 +865,75 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   columnTitle: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: theme.colors.accentDark,
-    letterSpacing: 0.4,
+    fontSize: 10,
+    fontWeight: "800",
+    color: "#5eead4",
+    letterSpacing: 0.5,
     marginBottom: 8,
     textTransform: "uppercase",
-    minHeight: 28,
+    minHeight: 26,
   },
   bioGroup: {
-    gap: 3,
-    paddingBottom: 10,
+    gap: 2,
+    paddingBottom: 9,
     borderBottomWidth: 1,
-    borderBottomColor: theme.colors.divider,
+    borderBottomColor: "rgba(255, 255, 255, 0.08)",
   },
   bioLabel: {
-    fontSize: 10,
+    fontSize: 9,
     fontWeight: "700",
-    color: theme.colors.textSecondary,
+    color: "rgba(204, 251, 241, 0.6)",
     textTransform: "uppercase",
-    letterSpacing: 0.3,
+    letterSpacing: 0.4,
   },
   bioValue: {
     fontSize: 13,
     fontWeight: "700",
     lineHeight: 18,
-    color: theme.colors.textPrimary,
+    color: "#ffffff",
   },
   avatarColumn: {
-    flex: 1.3,
+    flex: 1.25,
     alignItems: "center",
     justifyContent: "center",
   },
   avatarBox: {
     width: "100%",
     flex: 1,
-    maxHeight: 220,
-    backgroundColor: "#eefcf8",
-    borderRadius: 8,
+    maxHeight: 210,
+    backgroundColor: "rgba(20, 184, 166, 0.12)",
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: "#99f6e4",
+    borderColor: "rgba(94, 234, 212, 0.28)",
     alignItems: "center",
     justifyContent: "center",
-    padding: 8,
+    padding: 10,
     overflow: "hidden",
   },
   avatarImage: {
     width: "100%",
     height: "100%",
-    borderRadius: 6,
+    borderRadius: 10,
   },
   avatarGlow: {
     position: "absolute",
-    width: "86%",
-    height: "86%",
+    width: "84%",
+    height: "84%",
     borderRadius: 999,
-    backgroundColor: "#ccfbf1",
+    backgroundColor: "rgba(45, 212, 191, 0.14)",
   },
   avatarInitials: {
-    color: "#134e4a",
+    color: "#ffffff",
     fontSize: 34,
     fontWeight: "900",
     lineHeight: 40,
+    letterSpacing: -0.6,
   },
   avatarPlaceholderText: {
     marginTop: 4,
     fontSize: 10,
     fontWeight: "800",
-    color: "#0f766e",
+    color: "#5eead4",
     textAlign: "center",
     textTransform: "uppercase",
   },
@@ -893,29 +941,29 @@ const styles = StyleSheet.create({
     paddingHorizontal: 9,
     paddingVertical: 3,
     borderRadius: 999,
-    backgroundColor: "#0f766e",
+    backgroundColor: "#2dd4bf",
     marginBottom: 6,
   },
   levelBadgeText: {
-    color: "#ffffff",
+    color: "#0b2421",
     fontSize: 10,
     fontWeight: "900",
     letterSpacing: 0.6,
   },
   avatarRankText: {
     marginTop: 4,
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: "800",
-    color: "#0f766e",
+    color: "#5eead4",
     textAlign: "center",
     textTransform: "uppercase",
-    letterSpacing: 0.5,
+    letterSpacing: 0.6,
   },
   xpSection: {
     gap: 6,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: theme.colors.divider,
+    borderTopColor: "rgba(255, 255, 255, 0.1)",
   },
   xpHeaderRow: {
     flexDirection: "row",
@@ -924,35 +972,37 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   xpRankText: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: "800",
-    color: theme.colors.textPrimary,
+    color: "#ffffff",
   },
   xpNumbersText: {
     fontSize: 11,
     fontWeight: "700",
-    color: theme.colors.textSecondary,
+    color: "#99f6e4",
   },
   xpTrack: {
-    height: 8,
+    height: 7,
     borderRadius: 999,
-    backgroundColor: theme.colors.surfaceMuted,
+    backgroundColor: "rgba(255, 255, 255, 0.12)",
     overflow: "hidden",
   },
   xpFill: {
     height: "100%",
     borderRadius: 999,
-    backgroundColor: theme.colors.accentDark,
+    backgroundColor: "#2dd4bf",
   },
   attributesGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
     justifyContent: "space-between",
-    rowGap: 10,
+    rowGap: 8,
   },
   attributeItem: {
-    width: "48.2%",
-    backgroundColor: theme.colors.surfaceMuted,
+    width: "48.4%",
+    backgroundColor: "rgba(255, 255, 255, 0.06)",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.08)",
     borderRadius: 12,
     paddingHorizontal: 10,
     paddingVertical: 8,
@@ -966,7 +1016,7 @@ const styles = StyleSheet.create({
   attributeLabel: {
     fontSize: 11,
     fontWeight: "700",
-    color: theme.colors.textPrimary,
+    color: "#e2e8f0",
   },
   attributeCode: {
     fontSize: 11,
@@ -975,12 +1025,12 @@ const styles = StyleSheet.create({
   attributeScore: {
     fontSize: 12,
     fontWeight: "900",
-    color: theme.colors.textPrimary,
+    color: "#ffffff",
   },
   attributeTrack: {
     height: 5,
     borderRadius: 999,
-    backgroundColor: "#e2e8f0",
+    backgroundColor: "rgba(255, 255, 255, 0.12)",
     overflow: "hidden",
   },
   attributeFill: {
@@ -990,57 +1040,68 @@ const styles = StyleSheet.create({
   attributeDetail: {
     fontSize: 10,
     fontWeight: "600",
-    color: theme.colors.textSecondary,
+    color: "rgba(204, 251, 241, 0.72)",
   },
   statGroup: {
     gap: 1,
-    paddingBottom: 8,
+    paddingBottom: 7,
     borderBottomWidth: 1,
-    borderBottomColor: "#edf2f7",
+    borderBottomColor: "rgba(255, 255, 255, 0.08)",
   },
   statValue: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: "900",
-    lineHeight: 20,
-    color: "#172033",
+    lineHeight: 19,
+    color: "#ffffff",
   },
   statLabel: {
-    fontSize: 10,
-    fontWeight: "800",
-    color: "#64748b",
+    fontSize: 9,
+    fontWeight: "700",
+    color: "rgba(204, 251, 241, 0.6)",
     textTransform: "uppercase",
+    letterSpacing: 0.3,
   },
   ctaSection: {
-    minHeight: 74,
-    backgroundColor: theme.colors.accent,
-    borderRadius: theme.radii.card,
-    paddingHorizontal: 18,
+    minHeight: 70,
+    backgroundColor: theme.colors.accentDark,
+    borderRadius: 20,
+    paddingHorizontal: 16,
     paddingVertical: 14,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: 14,
-    ...theme.shadows.card,
+    gap: 12,
+    boxShadow: "0px 8px 20px rgba(15, 118, 110, 0.24)",
+    elevation: 4,
+  },
+  ctaIconBadge: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: "rgba(255, 255, 255, 0.18)",
+    alignItems: "center",
+    justifyContent: "center",
   },
   ctaCopy: {
     flex: 1,
     gap: 2,
-    alignItems: "center",
+    alignItems: "flex-start",
     justifyContent: "center",
   },
   ctaLabel: {
-    color: theme.colors.accentSoft,
+    color: "#99f6e4",
     fontSize: 11,
-    fontWeight: "700",
-    lineHeight: 15,
+    fontWeight: "800",
+    lineHeight: 14,
     letterSpacing: 0.5,
     textTransform: "uppercase",
   },
   ctaTitle: {
     color: theme.colors.white,
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: "800",
-    lineHeight: 26,
+    lineHeight: 23,
+    letterSpacing: -0.2,
   },
   resumeCard: {
     backgroundColor: theme.colors.accentDark,
@@ -1095,13 +1156,16 @@ const styles = StyleSheet.create({
   },
   actionTile: {
     width: "48.2%",
-    minHeight: 132,
-    borderRadius: theme.radii.card,
+    minHeight: 130,
+    borderRadius: 20,
     backgroundColor: theme.colors.surface,
+    borderWidth: 1,
+    borderColor: "rgba(15, 23, 42, 0.06)",
     padding: 14,
     justifyContent: "space-between",
     gap: 14,
-    ...theme.shadows.card,
+    boxShadow: "0px 4px 12px rgba(15, 23, 42, 0.04)",
+    elevation: 2,
   },
   actionTileMuted: {
     opacity: 0.72,
@@ -1133,9 +1197,11 @@ const styles = StyleSheet.create({
   },
   tilePill: {
     width: "100%",
-    backgroundColor: theme.colors.surfaceMuted,
+    backgroundColor: "#f8fafc",
+    borderWidth: 1,
+    borderColor: "rgba(15, 23, 42, 0.05)",
     borderRadius: theme.radii.pill,
-    paddingVertical: 9,
+    paddingVertical: 8,
     paddingHorizontal: 12,
     alignItems: "center",
     justifyContent: "center",
