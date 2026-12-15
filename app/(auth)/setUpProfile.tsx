@@ -149,11 +149,10 @@ export default function SetUpProfile() {
             <View style={styles.brandMark}>
               <Text style={styles.brandMarkText}>GP</Text>
             </View>
-            <Text style={styles.kicker}>Profile setup</Text>
-            <Text style={styles.title}>Make it yours</Text>
+            <Text style={styles.kicker}>Profile</Text>
+            <Text style={styles.title}>Set up your profile</Text>
             <Text style={styles.subtitle}>
-              Add a name, username, and optional photo before building your
-              training plan.
+              Add your name, username, and a photo if you&apos;d like.
             </Text>
           </View>
 

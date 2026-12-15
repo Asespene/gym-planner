@@ -276,7 +276,7 @@ export function AddFoodModal({
           <View style={styles.header}>
             <View>
               <Text style={styles.title}>Add to {mealLabel}</Text>
-              <Text style={styles.subtitle}>Log quickly in grams</Text>
+              <Text style={styles.subtitle}>Enter weight in grams</Text>
             </View>
             <TouchableOpacity onPress={onClose} style={styles.closeBtn} activeOpacity={0.75}>
               <Ionicons name="close" size={20} color={theme.colors.textSecondary} />
@@ -416,9 +416,9 @@ export function AddFoodModal({
                 >
                   {recentSuggestions.length === 0 ? (
                     <View style={styles.emptyBox}>
-                      <Text style={styles.emptyTitle}>No recent foods yet</Text>
+                      <Text style={styles.emptyTitle}>No recent foods</Text>
                       <Text style={styles.emptySub}>
-                        Create a custom food or log your first item to unlock 2-tap repeat logging.
+                        Logged foods will appear here for quick re-logging.
                       </Text>
                       <TouchableOpacity
                         style={styles.secondaryBtn}
@@ -484,9 +484,9 @@ export function AddFoodModal({
                   >
                     {filteredFoods.length === 0 ? (
                       <View style={styles.emptyBox}>
-                        <Text style={styles.emptyTitle}>No saved foods found</Text>
+                        <Text style={styles.emptyTitle}>No saved foods</Text>
                         <Text style={styles.emptySub}>
-                          Add custom foods with per-100g macros so you can log any gram portion.
+                          Save foods you eat often to log them by grams.
                         </Text>
                         <TouchableOpacity
                           style={styles.secondaryBtn}
@@ -553,9 +553,9 @@ export function AddFoodModal({
 
                       {recipes.length === 0 ? (
                         <View style={styles.emptyBox}>
-                          <Text style={styles.emptyTitle}>No saved recipes yet</Text>
+                          <Text style={styles.emptyTitle}>No saved recipes</Text>
                           <Text style={styles.emptySub}>
-                            Combine ingredients once, set total cooked weight, and log any portion in grams.
+                            Save a meal once and log any portion by weight.
                           </Text>
                         </View>
                       ) : (

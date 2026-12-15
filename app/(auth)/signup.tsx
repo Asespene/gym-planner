@@ -72,12 +72,12 @@ export default function SignUp() {
           <Text style={styles.kicker}>Gym Planner</Text>
           <Text style={styles.title}>Create Account</Text>
           <Text style={styles.subtitle}>
-            Start your fitness journey and track your progression today!
+            Track workouts, PRs, and nutrition in one place.
           </Text>
 
           <TextInput
             style={styles.input}
-            placeholder="enter email..."
+            placeholder="Email address"
             placeholderTextColor="#94a3b8"
             keyboardType="email-address"
             autoComplete="email"
@@ -88,7 +88,7 @@ export default function SignUp() {
 
           <TextInput
             style={styles.input}
-            placeholder="create password..."
+            placeholder="Password"
             placeholderTextColor="#94a3b8"
             autoComplete="new-password"
             autoCapitalize="none"
@@ -99,7 +99,7 @@ export default function SignUp() {
 
           <TextInput
             style={styles.input}
-            placeholder="confirm password..."
+            placeholder="Confirm password"
             placeholderTextColor="#94a3b8"
             autoComplete="new-password"
             autoCapitalize="none"

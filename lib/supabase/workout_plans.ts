@@ -1,3 +1,4 @@
+import { WorkoutSplitTemplate } from "../../src/data/splitTemplates";
 import { supabase } from "./client";
 
 
@@ -354,6 +355,46 @@ export async function updateRoutine(input: {
     return data as Routine;
 }
 
+export async function deleteRoutine(routineId: string): Promise<void> {
+    if (!routineId) {
+        throw new Error("Routine ID is required.");
+    }
+
+    const { error: daysError } = await supabase
+        .from("routine_days")
+        .update({
+            routine_id: null,
+            variant_id: null,
+            is_rest_day: true,
+        })
+        .eq("routine_id", routineId);
+
+    if (daysError) {
+        console.error("Error clearing routine days before deleting routine:", daysError);
+        throw daysError;
+    }
+
+    const { error: exError } = await supabase
+        .from("planned_exercises")
+        .delete()
+        .eq("routine_id", routineId);
+
+    if (exError) {
+        console.error("Error deleting planned exercises for routine:", exError);
+        throw exError;
+    }
+
+    const { error } = await supabase
+        .from("routines")
+        .delete()
+        .eq("id", routineId);
+
+    if (error) {
+        console.error("Error deleting routine:", error);
+        throw error;
+    }
+}
+
 export async function updateRoutineDayAssignment(input: {
     routine_day_id: string;
     routine_id: string | null;
@@ -497,6 +538,185 @@ export async function fetchVariantOverrides(
     return (data ?? []) as RoutineVariantOverride[];
 }
 
+export async function createWorkoutPlanFromTemplate(input: {
+    character_id: string;
+    template: WorkoutSplitTemplate;
+}): Promise<WorkoutPlan> {
+    if (!input.character_id) {
+        throw new Error("Character ID is missing");
+    }
+
+    const { template } = input;
+
+    const { data: newPlan, error: planError } = await supabase
+        .from("workout_plans")
+        .insert({
+            character_id: input.character_id,
+            name: template.name,
+            description: template.description,
+            is_active: true,
+        })
+        .select()
+        .single();
+
+    if (planError || !newPlan) {
+        console.error("Error creating plan from template:", planError);
+        throw planError ?? new Error("Failed to create workout plan.");
+    }
+
+    const routineRows = template.routines.map((routine, idx) => ({
+        workout_plan_id: newPlan.id,
+        name: routine.name,
+        description: routine.description,
+        order_index: idx,
+    }));
+
+    const { data: insertedRoutines, error: routinesError } = await supabase
+        .from("routines")
+        .insert(routineRows)
+        .select();
+
+    if (routinesError || !insertedRoutines) {
+        console.error("Error creating template routines:", routinesError);
+        throw routinesError ?? new Error("Failed to create template routines.");
+    }
+
+    const routineIdByKey = new Map<string, string>();
+    template.routines.forEach((routine, idx) => {
+        const created = (insertedRoutines as Routine[])[idx];
+        if (created) {
+            routineIdByKey.set(routine.key, created.id);
+        }
+    });
+
+    const dayNames = [
+        "Sunday",
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+    ];
+
+    const dayRows = dayNames.map((name, dayIndex) => {
+        const routineKey = template.schedule[dayIndex] ?? null;
+        const routineId = routineKey ? routineIdByKey.get(routineKey) ?? null : null;
+        return {
+            workout_plan_id: newPlan.id,
+            day_of_week: dayIndex,
+            name,
+            is_rest_day: routineId === null,
+            order_index: dayIndex,
+            routine_id: routineId,
+        };
+    });
+
+    const { data: insertedDays, error: daysError } = await supabase
+        .from("routine_days")
+        .insert(dayRows)
+        .select("id, routine_id");
+
+    if (daysError) {
+        console.error("Error creating template routine days:", daysError);
+        throw daysError;
+    }
+
+    const firstDayIdByRoutineId = new Map<string, string>();
+    for (const day of (insertedDays ?? []) as { id: string; routine_id: string | null }[]) {
+        if (day.routine_id && !firstDayIdByRoutineId.has(day.routine_id)) {
+            firstDayIdByRoutineId.set(day.routine_id, day.id);
+        }
+    }
+
+    const exerciseRows: {
+        routine_day_id: string | null;
+        routine_id: string;
+        exercise_name: string;
+        target_sets: number;
+        min_reps: number;
+        max_reps: number;
+        rest_seconds: number;
+        order_index: number;
+    }[] = [];
+
+    for (const routine of template.routines) {
+        const routineId = routineIdByKey.get(routine.key);
+        if (!routineId) {
+            continue;
+        }
+        const matchedDayId = firstDayIdByRoutineId.get(routineId) ?? null;
+        routine.exercises.forEach((ex, exIdx) => {
+            exerciseRows.push({
+                routine_day_id: matchedDayId,
+                routine_id: routineId,
+                exercise_name: ex.exercise_name,
+                target_sets: ex.target_sets,
+                min_reps: ex.min_reps,
+                max_reps: ex.max_reps,
+                rest_seconds: 90,
+                order_index: exIdx,
+            });
+        });
+    }
+
+    if (exerciseRows.length > 0) {
+        const { error: exError } = await supabase
+            .from("planned_exercises")
+            .insert(exerciseRows);
+
+        if (exError) {
+            console.error("Error creating template exercises:", exError);
+            throw exError;
+        }
+    }
+
+    return newPlan as WorkoutPlan;
+}
+
+export async function createPlannedExercisesBatch(input: {
+    routine_id: string;
+    routine_day_id?: string | null;
+    exercises: {
+        exercise_name: string;
+        target_sets: number;
+        min_reps: number;
+        max_reps: number;
+    }[];
+    startOrderIndex?: number;
+}): Promise<PlannedExercise[]> {
+    if (!input.routine_id) {
+        throw new Error("routine_id is required.");
+    }
+    if (input.exercises.length === 0) {
+        return [];
+    }
+
+    const startIndex = input.startOrderIndex ?? 0;
+    const rows = input.exercises.map((ex, idx) => ({
+        routine_day_id: input.routine_day_id ?? null,
+        routine_id: input.routine_id,
+        exercise_name: ex.exercise_name.trim(),
+        target_sets: ex.target_sets,
+        min_reps: ex.min_reps,
+        max_reps: ex.max_reps,
+        rest_seconds: 90,
+        order_index: startIndex + idx,
+    }));
+
+    const { data, error } = await supabase
+        .from("planned_exercises")
+        .insert(rows)
+        .select();
+
+    if (error) {
+        console.error("Error batch-creating planned exercises:", error);
+        throw error;
+    }
+
+    return (data ?? []) as PlannedExercise[];
+}
+
 export async function createPlannedExercise(input: {
     routine_day_id?: string | null;
     routine_id?: string | null;
@@ -524,7 +744,7 @@ export async function createPlannedExercise(input: {
             target_sets: input.target_sets ?? 3,
             min_reps: input.min_reps ?? 8,
             max_reps: input.max_reps ?? 12,
-            rest_seconds: input.rest_seconds ?? null,
+            rest_seconds: input.rest_seconds ?? 90,
             notes: input.notes?.trim() ?? null,
             order_index: input.order_index ?? 0,
         })
@@ -533,6 +753,30 @@ export async function createPlannedExercise(input: {
 
     if (error) {
         console.error("Error creating planned exercise:", error);
+        throw error;
+    }
+
+    return data as PlannedExercise;
+}
+
+export async function updatePlannedExerciseRestSeconds(
+    exerciseId: string,
+    restSeconds: number
+): Promise<PlannedExercise> {
+    if (!exerciseId) {
+        throw new Error("Exercise ID is required.");
+    }
+
+    const safeSeconds = Math.max(0, Math.round(restSeconds));
+    const { data, error } = await supabase
+        .from("planned_exercises")
+        .update({ rest_seconds: safeSeconds })
+        .eq("id", exerciseId)
+        .select()
+        .single();
+
+    if (error) {
+        console.error("Error updating planned exercise rest_seconds:", error);
         throw error;
     }
 

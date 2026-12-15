@@ -61,12 +61,12 @@ export default function LogIn() {
                 <Text style={styles.kicker}>Gym Planner</Text>
                 <Text style={styles.title}>Welcome back</Text>
                 <Text style={styles.subtitle}>
-                    Let&apos;s get back on maintaining your workout plan!
+                    Sign in to continue training.
                 </Text>
 
                 <TextInput 
                     style={styles.input}
-                    placeholder="enter email..." 
+                    placeholder="Email address" 
                     placeholderTextColor="#999"
                     keyboardType="email-address"
                     autoComplete="email"
@@ -79,7 +79,7 @@ export default function LogIn() {
 
                 <TextInput 
                     style={styles.input}
-                    placeholder="****"
+                    placeholder="Password"
                     placeholderTextColor="#999"
                     autoComplete="password"
                     autoCapitalize="none"

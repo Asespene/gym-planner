@@ -18,10 +18,16 @@ import {
 } from "react-native";
 
 import {
+    ExercisePickerModal,
+    PickedExercisePayload,
+} from "../../../components/ExercisePickerModal";
+import {
     createPlannedExercise,
+    createPlannedExercisesBatch,
     createRoutine,
     createRoutineVariant,
     deletePlannedExercise,
+    deleteRoutine,
     deleteRoutineVariant,
     deleteRoutineVariantOverride,
     fetchPlanDashboardData,
@@ -29,12 +35,29 @@ import {
     ResolvedPlannedExercise,
     resolveRoutineExercises,
     RoutineWithDetails,
+    updatePlannedExerciseRestSeconds,
     updateRoutine,
     updateRoutineDayAssignment,
     upsertRoutineVariantOverride,
 } from "../../../lib/supabase/workout_plans";
+import { SET_REP_PRESETS } from "../../../src/data/exercises";
 import { theme } from "../../../src/theme/theme";
 
+
+const REST_PRESETS = [0, 60, 90, 120, 150, 180] as const;
+
+function formatRestDuration(seconds?: number | null): string {
+    const value = seconds ?? 90;
+    if (value <= 0) {
+        return "Off";
+    }
+    const mins = Math.floor(value / 60);
+    const secs = value % 60;
+    if (mins === 0) {
+        return `${secs}s`;
+    }
+    return `${mins}:${String(secs).padStart(2, "0")}`;
+}
 
 const DAYS_OF_WEEK = [
     'Sunday',
@@ -80,6 +103,9 @@ export default function PlanDashBoard() {
     const [editRoutineName, setEditRoutineName] = useState("");
     const [editRoutineDescription, setEditRoutineDescription] = useState("");
     const [isSavingRoutineDetails, setIsSavingRoutineDetails] = useState(false);
+    const [isEditingRoutineDetails, setIsEditingRoutineDetails] = useState(false);
+    const [isConfirmingDeleteRoutine, setIsConfirmingDeleteRoutine] = useState(false);
+    const [isDeletingRoutine, setIsDeletingRoutine] = useState(false);
     const [selectedVariantId, setSelectedVariantId] = useState<string | null>(null);
     const [isAddingVariant, setIsAddingVariant] = useState(false);
     const [newVariantName, setNewVariantName] = useState("");
@@ -91,10 +117,15 @@ export default function PlanDashBoard() {
     const [swapMaxReps, setSwapMaxReps] = useState("12");
     const [isSavingSwap, setIsSavingSwap] = useState(false);
     const [isAddingExerciseInline, setIsAddingExerciseInline] = useState(false);
+    const [exercisePickerMode, setExercisePickerMode] = useState<"multi" | "single" | null>(null);
     const [exerciseName, setExerciseName] = useState("");
     const [targetSets, setTargetSets] = useState("3");
     const [minReps, setMinReps] = useState("8");
     const [maxReps, setMaxReps] = useState("12");
+    const [restSeconds, setRestSeconds] = useState("90");
+    const [editingRestExerciseId, setEditingRestExerciseId] = useState<string | null>(null);
+    const [editingRestDraft, setEditingRestDraft] = useState("90");
+    const [isSavingRest, setIsSavingRest] = useState(false);
     const [isSubmittingExercise, setIsSubmittingExercise] = useState(false);
     const [exerciseError, setExerciseError] = useState<string | null>(null);
     const [deletingExerciseId, setDeletingExerciseId] = useState<string | null>(null);
@@ -163,7 +194,7 @@ export default function PlanDashBoard() {
         try {
             setIsSubmitting(true);
             setRoutineError(null);
-            await createRoutine({
+            const created = await createRoutine({
                 workout_plan_id: dashboardData.plan.id,
                 name: routineName.trim(),
                 description: routineDescription.trim() || null,
@@ -174,6 +205,11 @@ export default function PlanDashBoard() {
             setRoutineDescription("");
             setIsRoutineModalOpen(false);
             await loadPlan(false);
+            handleOpenEditRoutine({
+                ...created,
+                planned_exercises: [],
+                routine_variants: [],
+            });
         } catch (err) {
             console.error("Error creating routine:", err);
             setRoutineError(err instanceof Error ? err.message : "Failed to create routine.");
@@ -203,6 +239,7 @@ export default function PlanDashBoard() {
 
             setSelectedDayForAssignment(null);
             await loadPlan(false);
+            setIsEditingRoutineDetails(false);
         } catch (err) {
             console.error("Error updating schedule assignment:", err);
             setAssignmentError(err instanceof Error ? err.message : "Failed to update schedule.");
@@ -218,8 +255,12 @@ export default function PlanDashBoard() {
         setTargetSets("3");
         setMinReps("8");
         setMaxReps("12");
+        setRestSeconds("90");
+        setEditingRestExerciseId(null);
         setEditRoutineName(routine.name);
         setEditRoutineDescription(routine.description ?? "");
+        setIsEditingRoutineDetails(false);
+        setIsConfirmingDeleteRoutine(false);
         setSelectedVariantId(null);
         setIsAddingVariant(false);
         setNewVariantName("");
@@ -251,6 +292,7 @@ export default function PlanDashBoard() {
             setNewVariantName("");
             setIsAddingVariant(false);
             await loadPlan(false);
+            setIsEditingRoutineDetails(false);
         } catch (err) {
             console.error("Error creating variant:", err);
             setExerciseError(err instanceof Error ? err.message : "Failed to create variant.");
@@ -279,6 +321,7 @@ export default function PlanDashBoard() {
             setSelectedVariantId(null);
             setSwappingExerciseId(null);
             await loadPlan(false);
+            setIsEditingRoutineDetails(false);
         } catch (err) {
             console.error("Error deleting variant:", err);
             setExerciseError(err instanceof Error ? err.message : "Failed to delete variant.");
@@ -355,6 +398,7 @@ export default function PlanDashBoard() {
             );
             setSwappingExerciseId(null);
             await loadPlan(false);
+            setIsEditingRoutineDetails(false);
         } catch (err) {
             console.error("Error saving swap override:", err);
             setExerciseError(err instanceof Error ? err.message : "Failed to save exercise swap.");
@@ -393,6 +437,7 @@ export default function PlanDashBoard() {
                 setSwappingExerciseId(null);
             }
             await loadPlan(false);
+            setIsEditingRoutineDetails(false);
         } catch (err) {
             console.error("Error resetting swap override:", err);
             setExerciseError(err instanceof Error ? err.message : "Failed to reset exercise swap.");
@@ -430,11 +475,33 @@ export default function PlanDashBoard() {
                     : previous
             );
             await loadPlan(false);
+            setIsEditingRoutineDetails(false);
         } catch (err) {
             console.error("Error updating routine:", err);
             setExerciseError(err instanceof Error ? err.message : "Failed to update routine.");
         } finally {
             setIsSavingRoutineDetails(false);
+        }
+    }
+
+    async function handleDeleteRoutine() {
+        if (!editingRoutine || isDeletingRoutine) {
+            return;
+        }
+
+        try {
+            setIsDeletingRoutine(true);
+            setExerciseError(null);
+            await deleteRoutine(editingRoutine.id);
+            setEditingRoutine(null);
+            setIsEditingRoutineDetails(false);
+            setIsConfirmingDeleteRoutine(false);
+            await loadPlan(false);
+        } catch (err) {
+            console.error("Error deleting routine:", err);
+            setExerciseError(getErrorMessage(err, "Failed to delete routine."));
+        } finally {
+            setIsDeletingRoutine(false);
         }
     }
 
@@ -458,11 +525,97 @@ export default function PlanDashBoard() {
                     : previous
             );
             await loadPlan(false);
+            setIsEditingRoutineDetails(false);
         } catch (err) {
             console.error("Error deleting planned exercise:", err);
             setExerciseError(err instanceof Error ? err.message : "Failed to delete exercise.");
         } finally {
             setDeletingExerciseId(null);
+        }
+    }
+
+    function getErrorMessage(err: unknown, fallback: string): string {
+        if (err instanceof Error && err.message) {
+            return err.message;
+        }
+        if (typeof err === "object" && err !== null && "message" in err) {
+            const msg = (err as { message?: unknown }).message;
+            if (typeof msg === "string" && msg.trim()) {
+                return msg;
+            }
+        }
+        return fallback;
+    }
+
+    async function handleBatchAddExercises(picked: PickedExercisePayload[]) {
+        if (!editingRoutine || picked.length === 0 || isSubmittingExercise) {
+            return;
+        }
+
+        const assignedDay = scheduleDays.find((day) => day.routineId === editingRoutine.id);
+
+        try {
+            setIsSubmittingExercise(true);
+            setExerciseError(null);
+            const nextOrderIndex =
+                editingRoutine.planned_exercises.reduce(
+                    (highest, exercise) => Math.max(highest, exercise.order_index),
+                    -1
+                ) + 1;
+
+            const inserted = await createPlannedExercisesBatch({
+                routine_id: editingRoutine.id,
+                routine_day_id: assignedDay?.id ?? null,
+                exercises: picked,
+                startOrderIndex: nextOrderIndex,
+            });
+
+            setEditingRoutine((previous) =>
+                previous && previous.id === editingRoutine.id
+                    ? {
+                        ...previous,
+                        planned_exercises: [...previous.planned_exercises, ...inserted],
+                    }
+                    : previous
+            );
+            setExercisePickerMode(null);
+            await loadPlan(false);
+        } catch (err) {
+            console.error("Error batch-adding exercises:", err);
+            setExerciseError(getErrorMessage(err, "Failed to add exercises."));
+        } finally {
+            setIsSubmittingExercise(false);
+        }
+    }
+
+    async function handleSaveExerciseRest(exerciseId: string, secondsValue: number) {
+        if (!editingRoutine || isSavingRest) {
+            return;
+        }
+        const safeSeconds = Math.max(0, Math.round(secondsValue));
+        try {
+            setIsSavingRest(true);
+            setExerciseError(null);
+            const updated = await updatePlannedExerciseRestSeconds(exerciseId, safeSeconds);
+            setEditingRoutine((previous) =>
+                previous && previous.id === editingRoutine.id
+                    ? {
+                        ...previous,
+                        planned_exercises: previous.planned_exercises.map((ex) =>
+                            ex.id === exerciseId
+                                ? { ...ex, rest_seconds: updated.rest_seconds }
+                                : ex
+                        ),
+                    }
+                    : previous
+            );
+            setEditingRestExerciseId(null);
+            await loadPlan(false);
+        } catch (err) {
+            console.error("Error updating rest time:", err);
+            setExerciseError(getErrorMessage(err, "Failed to update rest time."));
+        } finally {
+            setIsSavingRest(false);
         }
     }
 
@@ -490,6 +643,8 @@ export default function PlanDashBoard() {
                 (highest, exercise) => Math.max(highest, exercise.order_index),
                 -1
             ) + 1;
+            const parsedRest = Number.parseInt(restSeconds, 10);
+            const safeRest = Number.isFinite(parsedRest) && parsedRest >= 0 ? parsedRest : 90;
             const newExercise = await createPlannedExercise({
                 routine_day_id: assignedDay?.id ?? null,
                 routine_id: editingRoutine.id,
@@ -497,6 +652,7 @@ export default function PlanDashBoard() {
                 target_sets: sets,
                 min_reps: min,
                 max_reps: max,
+                rest_seconds: safeRest,
                 order_index: nextOrderIndex,
             });
 
@@ -512,11 +668,13 @@ export default function PlanDashBoard() {
             setTargetSets("3");
             setMinReps("8");
             setMaxReps("12");
+            setRestSeconds("90");
             setIsAddingExerciseInline(false);
             await loadPlan(false);
+            setIsEditingRoutineDetails(false);
         } catch (err) {
             console.error("Error creating planned exercise:", err);
-            setExerciseError(err instanceof Error ? err.message : "Failed to add exercise.");
+            setExerciseError(getErrorMessage(err, "Failed to add exercise."));
         } finally {
             setIsSubmittingExercise(false);
         }
@@ -1052,14 +1210,40 @@ export default function PlanDashBoard() {
                     <View style={styles.modalSheetContent}>
                         <View style={styles.sheetHeader}>
                             <View style={styles.sheetHeadingCopy}>
-                                <Text style={styles.sheetTitle}>{editingRoutine?.name}</Text>
-                                <Text style={styles.sheetSubtitle}>Manage routine details & movements</Text>
+                                <View style={styles.sheetTitleRow}>
+                                    <Text style={styles.sheetTitle} numberOfLines={1}>
+                                        {editingRoutine?.name}
+                                    </Text>
+                                    <TouchableOpacity
+                                        style={[
+                                            styles.editTitleButton,
+                                            isEditingRoutineDetails && styles.editTitleButtonActive,
+                                        ]}
+                                        onPress={() => {
+                                            setIsEditingRoutineDetails((prev) => !prev);
+                                            setIsConfirmingDeleteRoutine(false);
+                                        }}
+                                        activeOpacity={0.75}
+                                        accessibilityRole="button"
+                                        accessibilityLabel="Edit routine name and notes"
+                                    >
+                                        <Ionicons
+                                            name={isEditingRoutineDetails ? "close" : "pencil-outline"}
+                                            size={15}
+                                            color={isEditingRoutineDetails ? "#0f766e" : "#475569"}
+                                        />
+                                    </TouchableOpacity>
+                                </View>
+                                <Text style={styles.sheetSubtitle} numberOfLines={1}>
+                                    {editingRoutine?.description?.trim() || "Exercises & variants"}
+                                </Text>
                             </View>
                             <TouchableOpacity
                                 style={styles.closeSheetButton}
                                 onPress={() => {
                                     setEditingRoutine(null);
                                     setIsAddingExerciseInline(false);
+                                    setIsEditingRoutineDetails(false);
                                 }}
                                 disabled={isSubmittingExercise || deletingExerciseId !== null || isSavingRoutineDetails}
                                 accessibilityRole="button"
@@ -1074,47 +1258,88 @@ export default function PlanDashBoard() {
                             contentContainerStyle={styles.routineEditorContent}
                             keyboardShouldPersistTaps="handled"
                         >
-                            <View style={styles.inlineFormCard}>
-                                <Text style={styles.formHeading}>Routine Details</Text>
-                                <TextInput
-                                    style={styles.input}
-                                    placeholder="Routine name"
-                                    placeholderTextColor="#94a3b8"
-                                    value={editRoutineName}
-                                    onChangeText={setEditRoutineName}
-                                />
-                                <TextInput
-                                    style={styles.input}
-                                    placeholder="Description or notes (optional)"
-                                    placeholderTextColor="#94a3b8"
-                                    value={editRoutineDescription}
-                                    onChangeText={setEditRoutineDescription}
-                                />
-                                <TouchableOpacity
-                                    style={[
-                                        styles.modalButton,
-                                        styles.submitButton,
-                                        (!editRoutineName.trim() ||
+                            {isEditingRoutineDetails ? (
+                                <View style={styles.inlineFormCard}>
+                                    <Text style={styles.formHeading}>Routine Details</Text>
+                                    <TextInput
+                                        style={styles.input}
+                                        placeholder="Routine name"
+                                        placeholderTextColor="#94a3b8"
+                                        value={editRoutineName}
+                                        onChangeText={setEditRoutineName}
+                                        autoFocus
+                                    />
+                                    <TextInput
+                                        style={styles.input}
+                                        placeholder="Description or notes (optional)"
+                                        placeholderTextColor="#94a3b8"
+                                        value={editRoutineDescription}
+                                        onChangeText={setEditRoutineDescription}
+                                    />
+                                    <TouchableOpacity
+                                        style={[
+                                            styles.modalButton,
+                                            styles.submitButton,
+                                            (!editRoutineName.trim() ||
+                                                isSavingRoutineDetails ||
+                                                (editRoutineName.trim() === editingRoutine?.name &&
+                                                    (editRoutineDescription.trim() || null) ===
+                                                        (editingRoutine?.description ?? null))) &&
+                                                styles.disabledButton,
+                                        ]}
+                                        onPress={() => void handleSaveRoutineDetails()}
+                                        disabled={
+                                            !editRoutineName.trim() ||
                                             isSavingRoutineDetails ||
                                             (editRoutineName.trim() === editingRoutine?.name &&
                                                 (editRoutineDescription.trim() || null) ===
-                                                    (editingRoutine?.description ?? null))) &&
-                                            styles.disabledButton,
-                                    ]}
-                                    onPress={() => void handleSaveRoutineDetails()}
-                                    disabled={
-                                        !editRoutineName.trim() ||
-                                        isSavingRoutineDetails ||
-                                        (editRoutineName.trim() === editingRoutine?.name &&
-                                            (editRoutineDescription.trim() || null) ===
-                                                (editingRoutine?.description ?? null))
-                                    }
-                                >
-                                    <Text style={styles.submitButtonText}>
-                                        {isSavingRoutineDetails ? "Saving..." : "Save Routine Details"}
-                                    </Text>
-                                </TouchableOpacity>
-                            </View>
+                                                    (editingRoutine?.description ?? null))
+                                        }
+                                    >
+                                        <Text style={styles.submitButtonText}>
+                                            {isSavingRoutineDetails ? "Saving..." : "Save Routine Details"}
+                                        </Text>
+                                    </TouchableOpacity>
+
+                                    <View style={styles.deleteRoutineDivider} />
+
+                                    {!isConfirmingDeleteRoutine ? (
+                                        <TouchableOpacity
+                                            style={styles.deleteRoutineButton}
+                                            onPress={() => setIsConfirmingDeleteRoutine(true)}
+                                            disabled={isSavingRoutineDetails || isDeletingRoutine}
+                                            activeOpacity={0.78}
+                                        >
+                                            <Ionicons name="trash-outline" size={15} color="#dc2626" />
+                                            <Text style={styles.deleteRoutineButtonText}>
+                                                Delete Routine
+                                            </Text>
+                                        </TouchableOpacity>
+                                    ) : (
+                                        <View style={styles.confirmDeleteRoutineRow}>
+                                            <TouchableOpacity
+                                                style={styles.confirmDeleteCancelBtn}
+                                                onPress={() => setIsConfirmingDeleteRoutine(false)}
+                                                disabled={isDeletingRoutine}
+                                            >
+                                                <Text style={styles.confirmDeleteCancelText}>Cancel</Text>
+                                            </TouchableOpacity>
+                                            <TouchableOpacity
+                                                style={[
+                                                    styles.confirmDeleteBtn,
+                                                    isDeletingRoutine && styles.disabledButton,
+                                                ]}
+                                                onPress={() => void handleDeleteRoutine()}
+                                                disabled={isDeletingRoutine}
+                                            >
+                                                <Text style={styles.confirmDeleteBtnText}>
+                                                    {isDeletingRoutine ? "Deleting..." : "Confirm Delete"}
+                                                </Text>
+                                            </TouchableOpacity>
+                                        </View>
+                                    )}
+                                </View>
+                            ) : null}
                             {/* Variant Switcher */}
                             <View style={styles.variantSection}>
                                 <View style={styles.variantSectionHeader}>
@@ -1231,16 +1456,31 @@ export default function PlanDashBoard() {
                             {selectedVariantId === null ? (
                                 <>
                                     {!isAddingExerciseInline ? (
-                                        <TouchableOpacity
-                                            style={styles.openAddExerciseBar}
-                                            onPress={() => {
-                                                setExerciseError(null);
-                                                setIsAddingExerciseInline(true);
-                                            }}
-                                            accessibilityRole="button"
-                                        >
-                                            <Text style={styles.openAddExerciseBarText}>+ Add Base Exercise</Text>
-                                        </TouchableOpacity>
+                                        <View style={styles.addExerciseActionRow}>
+                                            <TouchableOpacity
+                                                style={styles.libraryPickerBtn}
+                                                onPress={() => {
+                                                    setExerciseError(null);
+                                                    setExercisePickerMode("multi");
+                                                }}
+                                                accessibilityRole="button"
+                                            >
+                                                <Ionicons name="search" size={16} color="#ffffff" />
+                                                <Text style={styles.libraryPickerBtnText}>
+                                                    Search Exercises
+                                                </Text>
+                                            </TouchableOpacity>
+                                            <TouchableOpacity
+                                                style={styles.customExerciseBtn}
+                                                onPress={() => {
+                                                    setExerciseError(null);
+                                                    setIsAddingExerciseInline(true);
+                                                }}
+                                                accessibilityRole="button"
+                                            >
+                                                <Text style={styles.openAddExerciseBarText}>+ Custom</Text>
+                                            </TouchableOpacity>
+                                        </View>
                                     ) : (
                                         <View style={styles.inlineFormCard}>
                                             <Text style={styles.formHeading}>New Exercise</Text>
@@ -1252,6 +1492,38 @@ export default function PlanDashBoard() {
                                                 onChangeText={setExerciseName}
                                                 autoFocus
                                             />
+
+                                            <View style={styles.presetChipsRow}>
+                                                {SET_REP_PRESETS.map((preset) => {
+                                                    const active =
+                                                        targetSets === String(preset.sets) &&
+                                                        minReps === String(preset.minReps) &&
+                                                        maxReps === String(preset.maxReps);
+                                                    return (
+                                                        <TouchableOpacity
+                                                            key={preset.label}
+                                                            style={[
+                                                                styles.setRepPresetChip,
+                                                                active && styles.setRepPresetChipActive,
+                                                            ]}
+                                                            onPress={() => {
+                                                                setTargetSets(String(preset.sets));
+                                                                setMinReps(String(preset.minReps));
+                                                                setMaxReps(String(preset.maxReps));
+                                                            }}
+                                                        >
+                                                            <Text
+                                                                style={[
+                                                                    styles.setRepPresetText,
+                                                                    active && styles.setRepPresetTextActive,
+                                                                ]}
+                                                            >
+                                                                {preset.label}
+                                                            </Text>
+                                                        </TouchableOpacity>
+                                                    );
+                                                })}
+                                            </View>
 
                                             <View style={styles.numInputsRow}>
                                                 <View style={styles.numInputGroup}>
@@ -1280,6 +1552,36 @@ export default function PlanDashBoard() {
                                                         value={maxReps}
                                                         onChangeText={setMaxReps}
                                                     />
+                                                </View>
+                                            </View>
+
+                                            <View style={styles.restInlineGroup}>
+                                                <Text style={styles.inputLabel}>
+                                                    Rest after set ({formatRestDuration(Number.parseInt(restSeconds, 10) || 0)})
+                                                </Text>
+                                                <View style={styles.presetChipsRow}>
+                                                    {REST_PRESETS.map((sec) => {
+                                                        const active = Number.parseInt(restSeconds, 10) === sec;
+                                                        return (
+                                                            <TouchableOpacity
+                                                                key={sec}
+                                                                style={[
+                                                                    styles.setRepPresetChip,
+                                                                    active && styles.setRepPresetChipActive,
+                                                                ]}
+                                                                onPress={() => setRestSeconds(String(sec))}
+                                                            >
+                                                                <Text
+                                                                    style={[
+                                                                        styles.setRepPresetText,
+                                                                        active && styles.setRepPresetTextActive,
+                                                                    ]}
+                                                                >
+                                                                    {formatRestDuration(sec)}
+                                                                </Text>
+                                                            </TouchableOpacity>
+                                                        );
+                                                    })}
                                                 </View>
                                             </View>
 
@@ -1321,34 +1623,139 @@ export default function PlanDashBoard() {
                                             No exercises in this routine yet.
                                         </Text>
                                     ) : (
-                                        editingRoutine?.planned_exercises.map((exercise) => (
-                                            <View key={exercise.id} style={styles.manageExerciseRow}>
-                                                <View style={styles.manageExerciseCopy}>
-                                                    <Text style={styles.manageExerciseName}>
-                                                        {exercise.exercise_name}
-                                                    </Text>
-                                                    <Text style={styles.manageExerciseMeta}>
-                                                        {exercise.target_sets} sets × {exercise.min_reps}–
-                                                        {exercise.max_reps} reps
-                                                    </Text>
+                                        editingRoutine?.planned_exercises.map((exercise) => {
+                                            const isEditingRest = editingRestExerciseId === exercise.id;
+                                            return (
+                                                <View key={exercise.id} style={styles.manageExerciseBlock}>
+                                                    <View style={styles.manageExerciseRow}>
+                                                        <View style={styles.manageExerciseCopy}>
+                                                            <Text style={styles.manageExerciseName}>
+                                                                {exercise.exercise_name}
+                                                            </Text>
+                                                            <View style={styles.manageExerciseMetaRow}>
+                                                                <Text style={styles.manageExerciseMeta}>
+                                                                    {exercise.target_sets} sets × {exercise.min_reps}–
+                                                                    {exercise.max_reps} reps
+                                                                </Text>
+                                                                <TouchableOpacity
+                                                                    style={[
+                                                                        styles.restBadgePill,
+                                                                        isEditingRest && styles.restBadgePillActive,
+                                                                    ]}
+                                                                    onPress={() => {
+                                                                        if (isEditingRest) {
+                                                                            setEditingRestExerciseId(null);
+                                                                        } else {
+                                                                            setEditingRestExerciseId(exercise.id);
+                                                                            setEditingRestDraft(
+                                                                                String(exercise.rest_seconds ?? 90)
+                                                                            );
+                                                                        }
+                                                                    }}
+                                                                    activeOpacity={0.75}
+                                                                    accessibilityRole="button"
+                                                                    accessibilityLabel={`Edit rest time for ${exercise.exercise_name}`}
+                                                                >
+                                                                    <Ionicons
+                                                                        name="timer-outline"
+                                                                        size={12}
+                                                                        color="#0f766e"
+                                                                    />
+                                                                    <Text style={styles.restBadgeText}>
+                                                                        {formatRestDuration(exercise.rest_seconds)}
+                                                                    </Text>
+                                                                </TouchableOpacity>
+                                                            </View>
+                                                        </View>
+                                                        <TouchableOpacity
+                                                            style={[
+                                                                styles.deleteExerciseButton,
+                                                                deletingExerciseId === exercise.id &&
+                                                                    styles.disabledButton,
+                                                            ]}
+                                                            onPress={() => void handleDeleteExercise(exercise.id)}
+                                                            disabled={deletingExerciseId !== null}
+                                                            accessibilityRole="button"
+                                                            accessibilityLabel={`Remove ${exercise.exercise_name}`}
+                                                        >
+                                                            <Text style={styles.deleteExerciseButtonText}>
+                                                                {deletingExerciseId === exercise.id ? "…" : "−"}
+                                                            </Text>
+                                                        </TouchableOpacity>
+                                                    </View>
+
+                                                    {isEditingRest ? (
+                                                        <View style={styles.inlineRestEditor}>
+                                                            <Text style={styles.restEditorTitle}>
+                                                                Rest after set
+                                                            </Text>
+                                                            <View style={styles.presetChipsRow}>
+                                                                {REST_PRESETS.map((sec) => {
+                                                                    const active =
+                                                                        Number.parseInt(editingRestDraft, 10) === sec;
+                                                                    return (
+                                                                        <TouchableOpacity
+                                                                            key={sec}
+                                                                            style={[
+                                                                                styles.setRepPresetChip,
+                                                                                active && styles.setRepPresetChipActive,
+                                                                            ]}
+                                                                            onPress={() =>
+                                                                                void handleSaveExerciseRest(exercise.id, sec)
+                                                                            }
+                                                                            disabled={isSavingRest}
+                                                                        >
+                                                                            <Text
+                                                                                style={[
+                                                                                    styles.setRepPresetText,
+                                                                                    active &&
+                                                                                        styles.setRepPresetTextActive,
+                                                                                ]}
+                                                                            >
+                                                                                {formatRestDuration(sec)}
+                                                                            </Text>
+                                                                        </TouchableOpacity>
+                                                                    );
+                                                                })}
+                                                            </View>
+                                                            <View style={styles.customRestRow}>
+                                                                <TextInput
+                                                                    style={styles.customRestInput}
+                                                                    keyboardType="number-pad"
+                                                                    value={editingRestDraft}
+                                                                    onChangeText={setEditingRestDraft}
+                                                                    placeholder="Seconds (e.g. 90)"
+                                                                    placeholderTextColor="#94a3b8"
+                                                                />
+                                                                <TouchableOpacity
+                                                                    style={[
+                                                                        styles.customRestSaveBtn,
+                                                                        isSavingRest && styles.disabledButton,
+                                                                    ]}
+                                                                    onPress={() => {
+                                                                        const parsed = Number.parseInt(
+                                                                            editingRestDraft,
+                                                                            10
+                                                                        );
+                                                                        void handleSaveExerciseRest(
+                                                                            exercise.id,
+                                                                            Number.isFinite(parsed) && parsed >= 0
+                                                                                ? parsed
+                                                                                : 90
+                                                                        );
+                                                                    }}
+                                                                    disabled={isSavingRest}
+                                                                >
+                                                                    <Text style={styles.customRestSaveText}>
+                                                                        {isSavingRest ? "Saving..." : "Save"}
+                                                                    </Text>
+                                                                </TouchableOpacity>
+                                                            </View>
+                                                        </View>
+                                                    ) : null}
                                                 </View>
-                                                <TouchableOpacity
-                                                    style={[
-                                                        styles.deleteExerciseButton,
-                                                        deletingExerciseId === exercise.id &&
-                                                            styles.disabledButton,
-                                                    ]}
-                                                    onPress={() => void handleDeleteExercise(exercise.id)}
-                                                    disabled={deletingExerciseId !== null}
-                                                    accessibilityRole="button"
-                                                    accessibilityLabel={`Remove ${exercise.exercise_name}`}
-                                                >
-                                                    <Text style={styles.deleteExerciseButtonText}>
-                                                        {deletingExerciseId === exercise.id ? "…" : "−"}
-                                                    </Text>
-                                                </TouchableOpacity>
-                                            </View>
-                                        ))
+                                            );
+                                        })
                                     )}
                                 </>
                             ) : (() => {
@@ -1447,9 +1854,18 @@ export default function PlanDashBoard() {
 
                                                         {isEditingThisSwap ? (
                                                             <View style={styles.inlineFormCard}>
-                                                                <Text style={styles.formHeading}>
-                                                                    Swap for {activeVariant.name}
-                                                                </Text>
+                                                                <View style={styles.swapHeadingRow}>
+                                                                    <Text style={styles.formHeading}>
+                                                                        Swap for {activeVariant.name}
+                                                                    </Text>
+                                                                    <TouchableOpacity
+                                                                        style={styles.swapPickBtn}
+                                                                        onPress={() => setExercisePickerMode("single")}
+                                                                    >
+                                                                        <Ionicons name="search" size={13} color="#0f766e" />
+                                                                        <Text style={styles.swapPickBtnText}>Library</Text>
+                                                                    </TouchableOpacity>
+                                                                </View>
                                                                 <TextInput
                                                                     style={styles.input}
                                                                     placeholder="Replacement exercise (e.g. JM Press)"
@@ -1458,6 +1874,37 @@ export default function PlanDashBoard() {
                                                                     onChangeText={setSwapExerciseName}
                                                                     autoFocus
                                                                 />
+                                                                <View style={styles.presetChipsRow}>
+                                                                    {SET_REP_PRESETS.map((preset) => {
+                                                                        const active =
+                                                                            swapTargetSets === String(preset.sets) &&
+                                                                            swapMinReps === String(preset.minReps) &&
+                                                                            swapMaxReps === String(preset.maxReps);
+                                                                        return (
+                                                                            <TouchableOpacity
+                                                                                key={preset.label}
+                                                                                style={[
+                                                                                    styles.setRepPresetChip,
+                                                                                    active && styles.setRepPresetChipActive,
+                                                                                ]}
+                                                                                onPress={() => {
+                                                                                    setSwapTargetSets(String(preset.sets));
+                                                                                    setSwapMinReps(String(preset.minReps));
+                                                                                    setSwapMaxReps(String(preset.maxReps));
+                                                                                }}
+                                                                            >
+                                                                                <Text
+                                                                                    style={[
+                                                                                        styles.setRepPresetText,
+                                                                                        active && styles.setRepPresetTextActive,
+                                                                                    ]}
+                                                                                >
+                                                                                    {preset.label}
+                                                                                </Text>
+                                                                            </TouchableOpacity>
+                                                                        );
+                                                                    })}
+                                                                </View>
                                                                 <View style={styles.numInputsRow}>
                                                                     <View style={styles.numInputGroup}>
                                                                         <Text style={styles.inputLabel}>Sets</Text>
@@ -1527,6 +1974,33 @@ export default function PlanDashBoard() {
                             })()}
                         </ScrollView>
                     </View>
+
+                    <ExercisePickerModal
+                        visible={exercisePickerMode !== null}
+                        inline
+                        mode={exercisePickerMode ?? "multi"}
+                        title={
+                            exercisePickerMode === "single"
+                                ? "Pick Replacement Exercise"
+                                : "Add Exercises"
+                        }
+                        existingNames={
+                            editingRoutine?.planned_exercises.map((e) => e.exercise_name) ?? []
+                        }
+                        isSubmitting={isSubmittingExercise}
+                        onClose={() => setExercisePickerMode(null)}
+                        onConfirm={async (picked) => {
+                            if (exercisePickerMode === "single" && picked[0]) {
+                                setSwapExerciseName(picked[0].exercise_name);
+                                setSwapTargetSets(String(picked[0].target_sets));
+                                setSwapMinReps(String(picked[0].min_reps));
+                                setSwapMaxReps(String(picked[0].max_reps));
+                                setExercisePickerMode(null);
+                                return;
+                            }
+                            await handleBatchAddExercises(picked);
+                        }}
+                    />
                 </KeyboardAvoidingView>
             </Modal>
 
@@ -2545,5 +3019,225 @@ const styles = StyleSheet.create({
         color: "#ffffff",
         fontSize: 15,
         fontWeight: "700",
+    },
+    addExerciseActionRow: {
+        flexDirection: "row",
+        gap: 8,
+    },
+    libraryPickerBtn: {
+        flex: 1.5,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 6,
+        paddingVertical: 11,
+        paddingHorizontal: 14,
+        borderRadius: 10,
+        backgroundColor: "#0f766e",
+    },
+    libraryPickerBtnText: {
+        color: "#ffffff",
+        fontSize: 14,
+        fontWeight: "800",
+    },
+    customExerciseBtn: {
+        flex: 1,
+        alignItems: "center",
+        justifyContent: "center",
+        paddingVertical: 11,
+        paddingHorizontal: 12,
+        borderRadius: 10,
+        borderWidth: 1.5,
+        borderColor: "#99f6e4",
+        backgroundColor: "#f0fdfa",
+    },
+    presetChipsRow: {
+        flexDirection: "row",
+        flexWrap: "wrap",
+        gap: 6,
+    },
+    setRepPresetChip: {
+        paddingHorizontal: 10,
+        paddingVertical: 6,
+        borderRadius: 8,
+        backgroundColor: "#f1f5f9",
+        borderWidth: 1,
+        borderColor: "#e2e8f0",
+    },
+    setRepPresetChipActive: {
+        backgroundColor: "#ccfbf1",
+        borderColor: "#0f766e",
+    },
+    setRepPresetText: {
+        fontSize: 12,
+        fontWeight: "700",
+        color: "#475569",
+    },
+    setRepPresetTextActive: {
+        color: "#0f766e",
+    },
+    swapHeadingRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 8,
+    },
+    swapPickBtn: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 4,
+        paddingHorizontal: 10,
+        paddingVertical: 5,
+        borderRadius: 8,
+        backgroundColor: "#f0fdfa",
+        borderWidth: 1,
+        borderColor: "#99f6e4",
+    },
+    swapPickBtnText: {
+        fontSize: 12,
+        fontWeight: "800",
+        color: "#0f766e",
+    },
+    sheetTitleRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+    },
+    editTitleButton: {
+        width: 28,
+        height: 28,
+        borderRadius: 14,
+        backgroundColor: "#f1f5f9",
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    editTitleButtonActive: {
+        backgroundColor: "#ccfbf1",
+    },
+    deleteRoutineDivider: {
+        height: 1,
+        backgroundColor: "#e2e8f0",
+        marginVertical: 2,
+    },
+    deleteRoutineButton: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 6,
+        paddingVertical: 10,
+        borderRadius: 10,
+        backgroundColor: "#fef2f2",
+        borderWidth: 1,
+        borderColor: "#fecaca",
+    },
+    deleteRoutineButtonText: {
+        fontSize: 13,
+        fontWeight: "700",
+        color: "#dc2626",
+    },
+    confirmDeleteRoutineRow: {
+        flexDirection: "row",
+        gap: 8,
+    },
+    confirmDeleteCancelBtn: {
+        flex: 1,
+        paddingVertical: 10,
+        borderRadius: 10,
+        backgroundColor: "#f1f5f9",
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    confirmDeleteCancelText: {
+        fontSize: 13,
+        fontWeight: "700",
+        color: "#475569",
+    },
+    confirmDeleteBtn: {
+        flex: 1,
+        paddingVertical: 10,
+        borderRadius: 10,
+        backgroundColor: "#dc2626",
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    confirmDeleteBtnText: {
+        fontSize: 13,
+        fontWeight: "800",
+        color: "#ffffff",
+    },
+    restInlineGroup: {
+        gap: 6,
+    },
+    manageExerciseBlock: {
+        gap: 6,
+    },
+    manageExerciseMetaRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        flexWrap: "wrap",
+        gap: 8,
+    },
+    restBadgePill: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 4,
+        paddingHorizontal: 8,
+        paddingVertical: 3,
+        borderRadius: 999,
+        backgroundColor: "#f0fdfa",
+        borderWidth: 1,
+        borderColor: "#99f6e4",
+    },
+    restBadgePillActive: {
+        backgroundColor: "#ccfbf1",
+        borderColor: "#0f766e",
+    },
+    restBadgeText: {
+        fontSize: 11,
+        fontWeight: "700",
+        color: "#0f766e",
+    },
+    inlineRestEditor: {
+        backgroundColor: "#f8fafc",
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: "#dbe4ee",
+        padding: 12,
+        gap: 8,
+    },
+    restEditorTitle: {
+        fontSize: 12,
+        fontWeight: "800",
+        color: "#334155",
+    },
+    customRestRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+    },
+    customRestInput: {
+        flex: 1,
+        height: 38,
+        borderRadius: 8,
+        borderWidth: 1,
+        borderColor: "#cbd5e1",
+        backgroundColor: "#ffffff",
+        paddingHorizontal: 10,
+        fontSize: 13,
+        fontWeight: "700",
+        color: "#172033",
+    },
+    customRestSaveBtn: {
+        height: 38,
+        paddingHorizontal: 14,
+        borderRadius: 8,
+        backgroundColor: "#0f766e",
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    customRestSaveText: {
+        fontSize: 13,
+        fontWeight: "800",
+        color: "#ffffff",
     },
 });
