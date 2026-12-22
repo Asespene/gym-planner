@@ -28,6 +28,7 @@ export const tokens = {
       hudBase: "#241D17",
       hudRaised: "#332920",
       hudGlassGreen: "rgba(31, 110, 36, 0.75)",
+      modalScrim: "rgba(22, 18, 14, 0.80)",
     },
     overlays: {
       water: "rgba(59, 125, 216, 0.45)",
@@ -62,11 +63,16 @@ export const tokens = {
       redShade: "#991B1B",
       redDeep: "#5C1111",
       gold: "#F7C948",
+      goldShade: "#C9961A",
+      goldDeep: "#8C640B",
       blackLight: "#8C8984",
       black: "#4E4A46",
       blackShade: "#332F2B",
       blackDeep: "#211D1A",
+      purpleLight: "#C78CF0",
       purple: "#9B4DCA",
+      purpleShade: "#6E2F99",
+      purpleDeep: "#431B61",
     },
     text: {
       onLight: "#21170E",
@@ -80,6 +86,18 @@ export const tokens = {
   typography: {
     crispPixelText,
     fonts: {
+      crestTitle: Platform.select({
+        web: "'Cinzel Decorative', 'Cinzel', Georgia, serif",
+        ios: "Georgia",
+        android: "serif",
+        default: "serif",
+      }),
+      crestSubtitle: Platform.select({
+        web: "'Cinzel', Georgia, serif",
+        ios: "Georgia",
+        android: "serif",
+        default: "serif",
+      }),
       display: Platform.select({
         web: "'Silkscreen', monospace",
         ios: "Courier New",
@@ -115,6 +133,16 @@ export const tokens = {
         textShadowOffset: { width: 0, height: 1 },
         textShadowRadius: 0,
       } as TextStyle,
+      crestTitle: (Platform.OS === "web"
+        ? {
+            textShadow:
+              "-1.5px -1.5px 0 #1A120B, 1.5px -1.5px 0 #1A120B, -1.5px 1.5px 0 #1A120B, 1.5px 1.5px 0 #1A120B, 0px 3px 0 #1A120B",
+          }
+        : {
+            textShadowColor: "#1A120B",
+            textShadowOffset: { width: 0, height: 2 },
+            textShadowRadius: 0,
+          }) as TextStyle,
     },
   },
 
@@ -127,8 +155,9 @@ export const tokens = {
 
   radii: {
     pixel: 0,
-    sm: 2,
   },
+
+  disabledOpacity: 0.55,
 
   elevation: {
     inset1: {

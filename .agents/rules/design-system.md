@@ -6,10 +6,10 @@ description: Universal UI rules and the pointer to the active design theme.
 # Design system
 
 Active theme: graal-classic
-Theme files: `.agents/themes/<active theme>/TOKENS.md`, `VISUAL_ELEMENTS.md`, `GUARDRAILS.md`
+Theme files: `.agents/themes/<active theme>/TOKENS.md`, `VISUAL_ELEMENTS.md`, `GUARDRAILS.md`, `SPRITES.md` (if present), and `references/`
 
 ## Always
-- Before any UI work, read the three files of the active theme. Use only its tokens and primitives. Never invent colors, fonts, radii or shadows.
+- Before any UI or sprite work, read the active theme's `TOKENS.md`, `VISUAL_ELEMENTS.md`, `GUARDRAILS.md`, and `SPRITES.md` (if present), plus any `references/` images. Use only its tokens and primitives. Never invent colors, fonts, radii, shadows, spacing values, or animation timings.
 - Ignore every other folder in `.agents/themes/`.
 - Do not change the layout or content of a screen unless asked. The theme provides materials, not layouts.
 - Work on one screen at a time. Plan first (tokens used, primitives, one signature moment), check the plan against the theme's guardrails, then build.

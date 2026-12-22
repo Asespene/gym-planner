@@ -22,7 +22,7 @@ interface OakButtonProps extends Omit<PressableProps, "style" | "children"> {
 
 /**
  * 16-bit Stepped Pixel Button (0px radius, 3px flat highlight/shade bevel bands,
- * hard 0 4 0 #1A120B drop shadow that slams down 3px on press).
+ * hard pixel drop shadow that slams down 3px on press).
  */
 export function OakButton({
   label,
@@ -49,7 +49,15 @@ export function OakButton({
             : styles.buttonPrimary,
         !pressed && !selected && !disabled && tokens.elevation.raised1,
         selected && styles.buttonSelected,
-        pressed && !disabled && styles.buttonPressed,
+        pressed &&
+          !disabled && [
+            styles.buttonPressed,
+            variant === "destructive"
+              ? styles.buttonPressedDestructive
+              : variant === "secondary"
+                ? styles.buttonPressedSecondary
+                : styles.buttonPressedPrimary,
+          ],
         disabled && styles.buttonDisabled,
         isFocused && styles.buttonFocused,
         Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null,
@@ -203,7 +211,7 @@ const styles = StyleSheet.create({
   bevelTopDark: { backgroundColor: tokens.colors.hardware.trimOak },
   bevelBottomDark: { backgroundColor: tokens.colors.surfaces.hudDeep },
   bevelTopRed: { backgroundColor: tokens.colors.semantic.heartRedLight },
-  bevelBottomRed: { backgroundColor: tokens.colors.hardware.trimShadow },
+  bevelBottomRed: { backgroundColor: tokens.colors.rarity.redShade },
 
   buttonPrimary: {
     backgroundColor: tokens.colors.surfaces.oakBase,
@@ -221,11 +229,20 @@ const styles = StyleSheet.create({
   },
   buttonPressed: {
     transform: [{ translateY: 3 }],
-    backgroundColor: tokens.colors.surfaces.oakDark,
     ...tokens.elevation.inset1,
   },
+  buttonPressedPrimary: {
+    backgroundColor: tokens.colors.surfaces.oakDark,
+  },
+  buttonPressedSecondary: {
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+  },
+  buttonPressedDestructive: {
+    backgroundColor: tokens.colors.rarity.redShade,
+  },
   buttonDisabled: {
-    opacity: 0.55,
+    opacity: tokens.disabledOpacity,
+    borderColor: tokens.colors.hardware.trimOak,
   },
   buttonFocused: {
     boxShadow: `0px 0px 0px 2px ${tokens.colors.semantic.gralatGold}`,

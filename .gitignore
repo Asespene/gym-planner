@@ -44,3 +44,6 @@ example
 
 
 supabase/migrations/
+
+# Generated sprite previews
+.agents/previews/
