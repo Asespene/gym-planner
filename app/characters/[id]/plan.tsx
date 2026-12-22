@@ -147,9 +147,19 @@ export default function PlanDashBoard() {
     const characterId = Array.isArray(id) ? id[0] : id;
     const targetPlanId = Array.isArray(planId) ? planId[0] : planId;
 
+    const programmaticTargetRef = useRef<number | null>(null);
+    const programmaticTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
     const scrollToDay = useCallback(
         (dayIndex: number) => {
             const clamped = ((dayIndex % 7) + 7) % 7;
+            programmaticTargetRef.current = clamped;
+            if (programmaticTimerRef.current) {
+                clearTimeout(programmaticTimerRef.current);
+            }
+            programmaticTimerRef.current = setTimeout(() => {
+                programmaticTargetRef.current = null;
+            }, 420);
             setActiveDayIndex(clamped);
             dayScrollRef.current?.scrollTo({
                 x: clamped * (dayCardWidth + dayCardGap),
@@ -159,12 +169,28 @@ export default function PlanDashBoard() {
         [dayCardWidth]
     );
 
-    const handleDayCarouselScrollEnd = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-        const offsetX = event.nativeEvent.contentOffset.x;
-        const nextIndex = Math.round(offsetX / (dayCardWidth + dayCardGap));
-        if (nextIndex >= 0 && nextIndex <= 6 && nextIndex !== activeDayIndex) {
-            setActiveDayIndex(nextIndex);
+    const syncDayIndexFromOffset = (offsetX: number) => {
+        const stride = dayCardWidth + dayCardGap;
+        if (stride <= 0) {
+            return;
         }
+        const nextIndex = Math.max(0, Math.min(6, Math.round(offsetX / stride)));
+        if (programmaticTargetRef.current !== null) {
+            if (nextIndex === programmaticTargetRef.current) {
+                programmaticTargetRef.current = null;
+            }
+            return;
+        }
+        setActiveDayIndex((prev) => (prev === nextIndex ? prev : nextIndex));
+    };
+
+    const handleDayCarouselScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+        syncDayIndexFromOffset(event.nativeEvent.contentOffset.x);
+    };
+
+    const handleDayCarouselScrollEnd = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+        programmaticTargetRef.current = null;
+        syncDayIndexFromOffset(event.nativeEvent.contentOffset.x);
     };
 
     const loadPlan = useCallback(async (showLoading = true) => {
@@ -946,6 +972,12 @@ export default function PlanDashBoard() {
                             });
                         }
                     }}
+                    onScrollBeginDrag={() => {
+                        programmaticTargetRef.current = null;
+                    }}
+                    onScroll={handleDayCarouselScroll}
+                    scrollEventThrottle={16}
+                    onScrollEndDrag={handleDayCarouselScrollEnd}
                     onMomentumScrollEnd={handleDayCarouselScrollEnd}
                     contentContainerStyle={styles.dayCarouselContent}
                 >

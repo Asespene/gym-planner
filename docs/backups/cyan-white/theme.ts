@@ -1,0 +1,42 @@
+export const theme = {
+  colors: {
+    bg: "#f5f6f8",
+    surface: "#ffffff",
+    surfaceMuted: "#f1f5f9",
+    surfaceTint: "#ecfdf5",
+    textPrimary: "#18202c",
+    textSecondary: "#64748b",
+    textMuted: "#94a3b8",
+    accent: "#0d9488",
+    accentDark: "#0f766e",
+    accentSoft: "#ccfbf1",
+    accentBorder: "#99f6e4",
+    border: "#e6ebf1",
+    divider: "#f1f5f9",
+    success: "#15803d",
+    successBg: "#dcfce7",
+    warning: "#b45309",
+    warningBg: "#fef3c7",
+    danger: "#dc2626",
+    dangerBg: "#fef2f2",
+    dangerBorder: "#fecaca",
+    white: "#ffffff",
+  },
+  radii: {
+    card: 22,
+    cardInner: 14,
+    button: 14,
+    input: 12,
+    pill: 999,
+  },
+  shadows: {
+    card: {
+      boxShadow: "0px 6px 16px rgba(15, 23, 42, 0.05)",
+      elevation: 2,
+    },
+    floating: {
+      boxShadow: "0px 10px 22px rgba(15, 23, 42, 0.1)",
+      elevation: 8,
+    },
+  },
+} as const;

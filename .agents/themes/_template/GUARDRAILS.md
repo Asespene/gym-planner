@@ -1,0 +1,5 @@
+# GUARDRAILS (theme template)
+## 1. Preserving the vibe without clutter (ornament budget, one surface plane per region, spacing, high-DPI, performance)
+## 2. Do's and Don'ts (include a ban list and contrast checks)
+## 3. Icon and asset direction (style, lighting, color, badges, production notes)
+## 4. Review checklist (run before finishing any screen)

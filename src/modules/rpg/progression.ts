@@ -27,8 +27,10 @@ function getXpNeededForLevel(level: number): number {
 }
 
 function getRankTitle(level: number): string {
+  if (level >= 60) return "Mythic";
+  if (level >= 40) return "Warlord";
   if (level >= 30) return "Legend";
-  if (level >= 21) return "Champion";
+  if (level >= 20) return "Champion";
   if (level >= 15) return "Vanguard";
   if (level >= 10) return "Warrior";
   if (level >= 6) return "Fighter";
