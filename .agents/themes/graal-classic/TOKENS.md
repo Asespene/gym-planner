@@ -1,113 +1,136 @@
 # TOKENS: Graal Classic
 
-Single source of truth for color, type, and depth. Use only these tokens. Do not invent colors, fonts, radii, or shadows. Values are in dp (mobile). Mood: crisp 16-bit SNES / Graal Online Classic overworld RPG — stepped pixel corners, flat 3-band oak signboards, town cobblestone bricks, lush emerald meadows, dark pixel-outlined HUD troughs, pixel-art yin-yang heart orbs, and faceted pixel gralat gems. Zero smooth gradients or anti-aliased SaaS curves. Layout-agnostic.
+Single source of truth for `.agents/themes/graal-classic/`. Implemented in code at `src/theme/tokens.ts` (design tokens only — sprite grids live in `components/graal/PixelArt.tsx`). Values are in React Native logical `dp`. Visual anchors live in `./references/`.
 
 ## 1. Color
 
-### Surfaces (overworld = vibrant backdrop, cobble/oak = readable content plane, hud = dark recessed focus)
-| Token | Hex | Role |
-|---|---|---|
-| meadow-deep | #14471A | Deep hedge/forest overworld screen backdrop |
-| meadow-base | #1F6E24 | Classic vibrant overworld grass fill, header band |
-| meadow-light | #3BA838 | Sunlit grass pixel highlight, translucent HUD button tint |
-| cobble-light | #E4DEC9 | Top 3px stepped bevel of town-cobble panels |
-| cobble-base | #D4CCB2 | Default warm cobblestone panel fill for high-contrast reading |
-| cobble-dark | #B5AC90 | Bottom 3px stepped bevel, brick mortar ticks, pressed cobble |
-| oak-light | #D9B682 | Top 3px stepped highlight of carved oak signboards & buttons |
-| oak-base | #BA915A | Default Guild Farm carved oak plank fill |
-| oak-dark | #8A6536 | Bottom 3px wood shade, horizontal plank seam, pressed oak |
-| hud-deep | #16120E | Deepest recessed HUD trough (bar troughs, portrait wells, inputs) |
-| hud-base | #241D17 | Default dark timber/slate HUD panel, bottom dock, active well |
-| hud-raised | #332920 | Raised dark modals, sheets, and secondary dark buttons |
-| hud-glass-green | #1F6E24 @ 75% | Translucent mobile HUD action button fill |
-| overlay-water | #3B7DD8 @ 45% | Info / pond-blue state tint |
-| overlay-torch | #F7C948 @ 22% | Warm torchlight / reward region highlight |
-
-Overlays tint a region or state. Never use as a full-screen background.
-
-### Outlines, Wood Trim & Hardware (crisp 16-bit pixel outline + stepped top-left bevel)
-| Token | Hex | Role |
-|---|---|---|
-| pixel-ink | #1A120B | Crisp 2-3dp outer pixel outline on every panel, button, sprite, and bar |
-| trim-highlight | #EFE2C2 | Top-left inner stepped pixel highlight on oak, cobble, and buttons |
-| trim-oak | #8A6536 | Mid timber frame line, wooden peg pixels, inactive borders |
-| trim-shadow | #4A331C | Lower-right dark wood bevel shadow |
-| hud-rim | #FFF8EB @ 80% | Crisp ivory inner pixel rim on mobile HUD action buttons |
-
-### Semantic / status (Pixel Gralat Gems & Heart Orbs)
-| Token | Hex | Light variant | Role |
+### Surfaces
+| Semantic Role | Token | Value | Use |
 |---|---|---|---|
-| gralat-green | #28A745 | #5CE076 | Positive, completed workout, streak, health bar fill |
-| pond-blue | #3B7DD8 | #79B4FF | Energy, stamina, water/mana secondary resource, info |
-| heart-red | #D92B2B | #FF6B6B | Danger, alert, destructive actions, yin-yang heart orb fill |
-| gralat-gold | #F7C948 | #FFE68A | Currency, XP, active focus, selected trim, level crests |
+| surface-backdrop | `meadowDeep` | `#14471A` | Screen scroll backdrop |
+| surface-header | `meadowBase` | `#1F6E24` | Top header band |
+| surface-header-accent | `meadowLight` | `#3BA838` | Header/grass pixel highlight |
+| surface-card-top | `cobbleLight` | `#E4DEC9` | Top/left `3dp` bevel on cobble panels |
+| surface-card | `cobbleBase` | `#D4CCB2` | Primary readable card/list fill |
+| surface-card-bottom | `cobbleDark` | `#B5AC90` | Bottom/right `3dp` bevel, pressed cobble |
+| surface-sign-top | `oakLight` | `#D9B682` | Top/left `3dp` bevel on oak signboards & primary buttons |
+| surface-sign | `oakBase` | `#BA915A` | Oak signboard, primary button, cliff trim mid |
+| surface-sign-bottom | `oakDark` | `#8A6536` | Bottom/right `3dp` bevel, plank seam, pressed oak |
+| surface-hud-deep | `hudDeep` | `#16120E` | Deepest recessed troughs, active tab/button, inputs, portrait well |
+| surface-hud | `hudBase` | `#241D17` | Default dark HUD panel, bottom dock, stat chips |
+| surface-hud-raised | `hudRaised` | `#332920` | Modals, sheets, secondary dark buttons, inactive tabs |
+| surface-hud-action | `hudGlassGreen` | `rgba(31, 110, 36, 0.75)` | Translucent single-color green mobile HUD button fill |
+| surface-modal-scrim | `modalScrim` | `rgba(22, 18, 14, 0.80)` | Modal backdrop scrim |
+| overlay-info | `overlayWater` | `rgba(59, 125, 216, 0.45)` | Regional info tint (never full-screen) |
+| overlay-reward | `overlayTorch` | `rgba(247, 201, 72, 0.22)` | Regional reward tint (never full-screen) |
 
-Never use semantic colors decoratively. Gralat crystal tiers (5-tone faceted sprites): green (`#5CE076`/`#28A745`/`#1F6E24`/`#14471A`), blue (`#79B4FF`/`#3B7DD8`/`#26569E`/`#1A3A6E`), red (`#FF6B6B`/`#D92B2B`/`#991B1B`/`#5C1111`), gold (`#FFE68A`/`#F7C948`/`#BA915A`/`#8A6536`), black obsidian (`#8C8984`/`#4E4A46`/`#332F2B`/`#211D1A`), purple (`#9B4DCA`).
+Translucency rule: flat single-color `rgba()` fills (`hudGlassGreen`, `modalScrim`, `overlayWater`, `overlayTorch`, and alpha trim highlights) are explicitly allowed; multi-stop smooth CSS gradients (`linear-gradient`, `radial-gradient`) are banned.
 
-### Text
-| Token | Hex | Use |
-|---|---|---|
-| text-on-light | #21170E | Primary ink on cobble-light, cobble-base, oak-light, and oak-base |
-| text-muted-on-light | #4D3B26 | Secondary ink on cobble-light, cobble-base, and oak-light |
-| text-on-dark | #FFF8EB | Primary text on hud-*, meadow-deep, meadow-base, and heart-red badges |
-| text-muted-on-dark | #CFC2A8 | Secondary text on hud-* and meadow-deep (never below 14sp) |
-| text-gralat-gold | #F7C948 | XP counts, levels, active labels on hud-deep / hud-base only |
+### Borders & Hardware
+| Semantic Role | Token | Value | Use |
+|---|---|---|---|
+| border-strong | `pixelInk` | `#1A120B` | `2dp`/`3dp` outer pixel outline on all panels, buttons, sprites, bars |
+| border-highlight | `trimHighlight` | `#EFE2C2` | Top-left specular highlight (`55%` / `30%` alpha variants allowed) |
+| border-muted | `trimOak` | `#8A6536` | Inactive HUD inner borders, trough bottom lip, disabled border |
+| border-shadow | `trimShadow` | `#4A331C` | Wood peg pixels, dark wood shadows |
+| border-hud-rim | `hudRim` | `rgba(255, 248, 235, 0.80)` | `2dp` inner pixel rim on `HudActionButton` |
 
-Contrast target: body >= 4.5:1, large text/icons >= 3:1. Never place `text-gralat-gold` on cobble or oak; never place `text-muted-on-light` on `oak-dark`.
+### Semantic / Status Colors (4 Core Status Hues)
+| Semantic Role | Token | Base | Light | Shade | Deep | Use |
+|---|---|---|---|---|---|---|
+| status-positive | `gralatGreen` | `#28A745` | `#5CE076` | `#1F6E24` | `#14471A` | Active chip, positive delta, completed orb, Lv. 1–9 crystal |
+| status-secondary | `pondBlue` | `#3B7DD8` | `#79B4FF` | `#26569E` | `#1A3A6E` | Info/rest state, workouts crystal, Lv. 10–19 crystal |
+| status-focus | `gralatGold` | `#F7C948` | `#FFE68A` | `#C9961A` | `#8C640B` | Focus ring, active/selected trim, title crest, default XP bar, Lv. 20–29 crystal |
+| status-danger | `heartRed` | `#D92B2B` | `#FF6B6B` | `#991B1B` | `#5C1111` | Destructive CTA, alert, `+` action button, heart orb, completed badge, Lv. 30–39 crystal |
+
+### Extended Gralat Progression Crystal Tiers (Used Strictly by `PixelGralat` & Leveled `GraalXpBar`)
+| Tier | Token | Base | Light | Shade | Deep | Level Range |
+|---|---|---|---|---|---|---|
+| tier-obsidian | `gralatBlack` | `#4E4A46` | `#8C8984` | `#332F2B` | `#211D1A` | Lv. 40–59 (also obsidian Sets crystal) |
+| tier-mythic | `gralatPurple` | `#9B4DCA` | `#C78CF0` | `#6E2F99` | `#431B61` | Lv. 60+ Rainbow base band (with red/gold/green/blue) |
+
+Level-to-Gralat progression scale (applies only to leveled `GraalXpBar`; unlabeled XP bars default to `gralatGold`):
+`1–9` Green -> `10–19` Blue -> `20–29` Gold -> `30–39` Red -> `40–59` Black Obsidian -> `60+` Rainbow.
+
+### Disabled State
+- Disabled controls apply `disabledOpacity: 0.55`, drop raised shadows (`elevation: none`), and use `trimOak` border where applicable.
+- Contrast exemption: disabled controls are exempt from the `4.5:1` body contrast threshold per WCAG 2.1, while keeping labels `>= 3:1` where feasible.
+
+### Text & Verified Contrast Pairings
+| Token | Hex | Allowed Surfaces | Verified Contrast |
+|---|---|---|---|
+| `text.onLight` | `#21170E` | `cobbleLight`, `cobbleBase`, `cobbleDark`, `oakLight`, `oakBase` | 5.9:1 – 12.6:1 |
+| `text.mutedOnLight` | `#4D3B26` | `cobbleLight`, `cobbleBase`, `oakLight` (never `oakDark`) | 5.3:1 – 7.5:1 |
+| `text.onDark` | `#FFF8EB` | `hudDeep`, `hudBase`, `hudRaised`, `meadowDeep`, `meadowBase`, `heartRed` | 4.8:1 – 17.0:1 |
+| `text.mutedOnDark` | `#CFC2A8` | `hudDeep`, `hudBase`, `hudRaised`, `meadowDeep` | 5.9:1 – 11.2:1 |
+| `text.gralatGold` | `#F7C948` | `hudDeep`, `hudBase`, `hudRaised` only (never light cobble/oak) | 9.0:1 – 11.2:1 |
+| `gralatGreenLight` | `#5CE076` | `hudDeep`, `hudBase` | 10.1:1 – 10.7:1 |
+| `pondBlueLight` | `#79B4FF` | `hudDeep`, `hudBase` | 8.1:1 – 8.6:1 |
+| `heartRedLight` | `#FF6B6B` | `hudDeep`, `hudBase` | 5.8:1 – 6.1:1 |
+| `gralatGoldLight` | `#FFE68A` | `hudDeep`, `hudBase` | 13.8:1 – 14.6:1 |
+
+Contrast target: enabled body text `>= 4.5:1`, large text/icons `>= 3:1`.
 
 ## 2. Typography
 
-| Role | Family | Fallback | Size/Line | Weight |
+| Role | Family | Fallback | Size/Line (`dp`) | Weight |
 |---|---|---|---|---|
-| Display / screen title | Silkscreen | monospace | 20/26 | 700 |
-| Section title | Silkscreen | monospace | 16/22 | 700 |
-| Item / card title | Silkscreen | monospace | 14/20 | 700 |
-| Body | IBM Plex Sans | system-ui, sans-serif | 15/22 | 500 |
-| Body small | IBM Plex Sans | system-ui, sans-serif | 14/20 | 500 |
-| Numeric / stats | Silkscreen (lining, tabular) | monospace | 14-22 | 700 |
-| Caption | Silkscreen / IBM Plex Sans | monospace / sans-serif | 12-14/18 | 600 |
+| Header crest title (scoped exception) | `Cinzel Decorative` | `Cinzel`, `Georgia`, `serif` | 24/28 | 700 |
+| Header crest subtitle (scoped exception) | `Cinzel` | `Georgia`, `serif` | 13/16 | 700 |
+| Display / screen title | `Silkscreen` | `Courier New`, `monospace` | 20/26 | 700 |
+| Section title | `Silkscreen` | `Courier New`, `monospace` | 16/22 | 700 |
+| Item / card / button title | `Silkscreen` | `Courier New`, `monospace` | 14/20 | 700 |
+| Body | `IBM Plex Sans` | `System`, `sans-serif` | 15/22 | 500 |
+| Body small | `IBM Plex Sans` | `System`, `sans-serif` | 14/20 | 500 |
+| Numeric / stats | `Silkscreen` | `Courier New`, `monospace` | 13–18 / 18–24 | 700 |
+| Badge / tab caption | `Silkscreen` | `Courier New`, `monospace` | 12/16 | 700 |
 
-Rules:
-- `Silkscreen` for all headings, signboard titles, button labels, badges, tabs, and numbers (min 12sp, disable font-smoothing on web for crisp pixel edges). Body copy is `IBM Plex Sans` (`>= 14sp`, weight `>= 500`). Max 2 families.
-- Numbers use lining + tabular figures (`fontVariant: ['lining-nums', 'tabular-nums']`).
-- Sentence case for body copy. No tracked-out ALL-CAPS sans eyebrow labels above content.
+Font-family budget:
+- **Core UI:** strictly **2 families** (`Silkscreen` for display/controls/stats, `IBM Plex Sans` for body copy).
+- **Scoped crest exception:** `Cinzel Decorative` / `Cinzel` is permitted **strictly once per screen** inside `TitleCrestLockup` (matching `./references/title-logo.jpg`) and forbidden in all other components.
+- All numeric roles use `fontVariant: ['lining-nums', 'tabular-nums']`.
+- Web `Silkscreen` text applies `WebkitFontSmoothing: 'none'`.
+- Minimum body size `14dp`, minimum body weight `500`.
 
-### Text shadow
+### Text Shadow (Zero Blur)
 | Surface | Rule |
 |---|---|
-| On dark / meadow / red badge | Crisp hard 16-bit drop pixel shadow: `0 2 0 #1A120B` (blur 0) |
-| On oak / cobble | Subtle carved pixel highlight: `0 1 0 rgba(239, 226, 194, 0.55)` (blur 0) |
-| Gold HUD numerals | `0 2 0 #1A120B` (blur 0) |
-Zero blurred text shadows.
+| Dark / meadow / red badge | `textShadowColor: #1A120B`, offset `{0, 2}`, radius `0` |
+| Header crest title (web) | 4-way `1.5px` `#1A120B` outline + `0 3px 0 #1A120B` (native falls back to `{0, 2}` radius `0`) |
+| Oak / cobble | `textShadowColor: rgba(239, 226, 194, 0.55)`, offset `{0, 1}`, radius `0` |
 
-## 3. Depth, borders, elevation
+## 3. Depth, Borders, Elevation, Spacing & Motion
 
-### Borders and bevels
-| Token | Value |
-|---|---|
-| frame-thin | 2dp `pixel-ink` outer + 2dp flat top-left inner highlight |
-| frame-standard | 2dp `pixel-ink` outer + 3dp stepped inner bevel (`trim-highlight` top/left, `trim-shadow`/`cobble-dark` bottom/right) + corner notch pixels |
-| frame-heavy | 3dp `pixel-ink` outer + 2dp `gralat-gold` inner bezel; reserved for one signature segmented XP bar per screen |
-| divider | 2dp `pixel-ink` line above 2dp `trim-highlight` at 30% |
+### Borders
+| Token | Width (`dp`) | Use |
+|---|---|---|
+| `frameThinWidth` | `2` | Badges, compact chips |
+| `frameStandardWidth` | `2` | Panels, signboards, buttons, tabs, modals, inputs |
+| `frameHeavyWidth` | `3` | Reserved for the ONE signature `GraalXpBar` per screen |
+| `bevelWidth` | `3` | Flat top/left highlight and bottom/right shade strips |
 
 ### Radii
-| Token | dp | Use |
+| Token | Value (`dp`) | Use |
 |---|---|---|
-| radius-pixel | 0 | All panels, signboards, buttons, tabs, portrait frames, inputs, and bars (use stepped corner pixel notches, NEVER smooth rounded corners) |
-| radius-sm | 2 | Compact internal pixel highlights only |
-No smooth rounded cards, no pill buttons, no anti-aliased CSS circles for sprites (use integer pixel-grid sprites instead).
+| `radii.pixel` | `0` | Every container, button, tab, input, badge, modal, portrait frame, and bar |
 
-### Elevation
-| Level | Use | Shadow |
+Zero smooth `borderRadius` anywhere in this theme (`0dp` everywhere; circular game objects like Yin-Yang Orbs are drawn via integer pixel-grid sprites).
+
+### Elevation (`boxShadow`, Zero Blur — New Architecture / Android 9+ outset, Android 10+ inset)
+| Level | Value | Use |
 |---|---|---|
-| inset-1 | HUD troughs, input wells, recessed slots | `inset 0 3 0 rgba(26, 18, 11, 0.75), inset 3 0 0 rgba(26, 18, 11, 0.45)` |
-| inset-2 | Pressed/active recessed state | `inset 0 4 0 rgba(26, 18, 11, 0.90)` |
-| flat | Flush panels | `0 2 0 #1A120B` |
-| raised-1 | Signboard panels, buttons, HUD squares | `0 4 0 #1A120B` |
-| raised-2 | Modals, sheets, bottom dock | `0 6 0 #1A120B` |
-Hard stepped integer pixel drop shadows only. Zero blur radius everywhere. Light source is top-left everywhere.
+| `inset1` | `inset 0px 3px 0px rgba(26, 18, 11, 0.75), inset 3px 0px 0px rgba(26, 18, 11, 0.45)` | Troughs, inputs, pressed buttons |
+| `inset2` | `inset 0px 4px 0px rgba(26, 18, 11, 0.90)` | Selected/active controls |
+| `flat` | `0px 2px 0px #1A120B` | Flush chips, stat boxes, portrait frames |
+| `raised1` | `0px 4px 0px #1A120B` | Panels, oak signboards, primary/HUD buttons |
+| `raised2` | `0px 6px 0px #1A120B` | Modals, toasts, bottom tab dock |
 
-### Spacing and motion
-- Spacing scale: 4 / 8 / 12 / 16 / 24 / 32 (4dp pixel-grid multiples). Panel inner padding >= 16.
-- Minimum tap target 48dp.
-- Motion: snappy 120-160ms step/crisp press compression (`translateY: 3dp`, shadow collapses); 360-450ms stepped segment fill for XP gain. User-action motion only. No ambient looping animation. Respect reduce-motion.
+Light source: top-left everywhere.
+
+### Spacing (`dp`, 4dp Pixel-Grid Multiples)
+`xs: 4`, `sm: 8`, `md: 12`, `lg: 16`, `xl: 24`, `xxl: 32`, `panelPaddingMin: 16`, `tapTargetMin: 48`.
+
+### Motion (`ms`, User-Action Only) & Reduce-Motion Fallbacks
+- `pressMs`: `120` (button press slam `translateY: 3dp`, shadow collapses to `inset1`; under `useReducedMotion()`, keep inset/color change with `0ms` displacement).
+- `rewardMs`: `380` (modal reveal `scale 0.96 -> 1`, `opacity 0 -> 1`; under `useReducedMotion()`, `duration: 0`, `scale: 1`).
+- `barGainMs`: `400` (stepped segment-by-segment fill on `GraalXpBar`; under `useReducedMotion()`, snap immediately to final filled segment count).

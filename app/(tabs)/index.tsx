@@ -641,7 +641,7 @@ export default function Index() {
 
                 <View style={styles.statChip}>
                   <View style={styles.statChipTop}>
-                    <PixelGralat color="blue" pixelSize={2} />
+                    <PixelIcon name="fist" pixelSize={2} />
                     <Text style={[styles.statChipNum, tokens.typography.crispPixelText]}>
                       {featuredItem.progress?.totalWorkouts ?? 0}
                     </Text>
@@ -651,7 +651,7 @@ export default function Index() {
 
                 <View style={styles.statChip}>
                   <View style={styles.statChipTop}>
-                    <PixelGralat color="black" pixelSize={2} />
+                    <PixelIcon name="bomb" pixelSize={2} />
                     <Text style={[styles.statChipNum, tokens.typography.crispPixelText]}>
                       {featuredItem.progress?.totalSets ?? 0}
                     </Text>
@@ -674,19 +674,23 @@ export default function Index() {
             {/* 2. Today's Workout on Stepped Town Cobblestone Panel */}
             {(() => {
               const todayWorkout = getTodayWorkoutConfig(featuredItem);
-              const gemColor: "red" | "gold" | "blue" =
+              const gemColor: "green" | "red" | "gold" | "blue" =
                 todayWorkout.state === "complete"
                   ? "red"
-                  : todayWorkout.state === "in_progress" || todayWorkout.state === "available"
-                    ? "gold"
-                    : "blue";
+                  : todayWorkout.state === "available"
+                    ? "green"
+                    : todayWorkout.state === "in_progress"
+                      ? "gold"
+                      : "blue";
 
               const statusTextColor =
                 todayWorkout.state === "complete"
                   ? tokens.colors.semantic.heartRedLight
-                  : todayWorkout.state === "in_progress" || todayWorkout.state === "available"
-                    ? tokens.colors.text.gralatGold
-                    : tokens.colors.semantic.pondBlueLight;
+                  : todayWorkout.state === "available"
+                    ? tokens.colors.semantic.gralatGreenLight
+                    : todayWorkout.state === "in_progress"
+                      ? tokens.colors.text.gralatGold
+                      : tokens.colors.semantic.pondBlueLight;
 
               const spriteIcon =
                 todayWorkout.state === "complete"
@@ -1142,12 +1146,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colors.hardware.pixelInk,
   },
   welcomeLabel: {
-    fontFamily: Platform.select({
-      web: "'Cinzel', Georgia, serif",
-      ios: "Georgia",
-      android: "serif",
-      default: "serif",
-    }),
+    fontFamily: tokens.typography.fonts.crestSubtitle,
     fontSize: 13,
     lineHeight: 16,
     fontWeight: "700",
@@ -1156,23 +1155,13 @@ const styles = StyleSheet.create({
     ...tokens.typography.textShadows.onDark,
   },
   userName: {
-    fontFamily: Platform.select({
-      web: "'Cinzel Decorative', 'Cinzel', Georgia, serif",
-      ios: "Georgia",
-      android: "serif",
-      default: "serif",
-    }),
+    fontFamily: tokens.typography.fonts.crestTitle,
     fontSize: 24,
     lineHeight: 28,
     fontWeight: "700",
     letterSpacing: 1,
     color: tokens.colors.semantic.gralatGold,
-    ...(Platform.OS === "web"
-      ? ({
-          textShadow:
-            "-1.5px -1.5px 0 #1A120B, 1.5px -1.5px 0 #1A120B, -1.5px 1.5px 0 #1A120B, 1.5px 1.5px 0 #1A120B, 0px 3px 0 #1A120B",
-        } as object)
-      : tokens.typography.textShadows.onDark),
+    ...tokens.typography.textShadows.crestTitle,
   },
   userAvatarImg: {
     width: "100%",
@@ -1701,7 +1690,7 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     left: 0,
-    backgroundColor: "rgba(22, 18, 14, 0.80)",
+    backgroundColor: tokens.colors.surfaces.modalScrim,
   },
   confirmCardWrap: {
     width: "100%",

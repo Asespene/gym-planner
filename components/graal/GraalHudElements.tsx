@@ -34,7 +34,7 @@ const RAINBOW_SPECTRUM: { fill: string; shine: string }[] = [
   },
   {
     fill: tokens.colors.rarity.purple,
-    shine: tokens.colors.semantic.pondBlueLight,
+    shine: tokens.colors.rarity.purpleLight,
   },
 ];
 
@@ -103,7 +103,7 @@ export function getGralatTierForLevel(level: number): TierVisual {
 }
 
 interface GraalXpBarProps {
-  level: number;
+  level?: number;
   label: string;
   valueLabel: string;
   progress: number; // 0 to 1
@@ -111,13 +111,22 @@ interface GraalXpBarProps {
 
 /**
  * Signature Moment: Heavy-framed 16-bit Segmented Pixel XP Bar.
- * Scales its flanking PixelGralat crystal, bezel, and 16 chunky pixel segments
- * from Green (Lv. 1–9) -> Blue (10–19) -> Yellow (20–29) -> Red (30–39) ->
- * Black Obsidian (40–59) -> Rainbow (60+).
+ * Defaults to gralatGold when no level is provided; when leveled, scales its
+ * crystal, bezel, and 16 chunky pixel segments across Green (1–9) -> Blue (10–19) ->
+ * Gold (20–29) -> Red (30–39) -> Black Obsidian (40–59) -> Rainbow (60+).
  */
 export function GraalXpBar({ level, label, valueLabel, progress }: GraalXpBarProps) {
   const reduceMotion = useReducedMotion();
-  const tier = getGralatTierForLevel(level);
+  const tier =
+    typeof level === "number"
+      ? getGralatTierForLevel(level)
+      : {
+          gem: "gold" as GralatColor,
+          bezel: tokens.colors.semantic.gralatGold,
+          fill: tokens.colors.semantic.gralatGold,
+          shine: tokens.colors.semantic.gralatGoldLight,
+          text: tokens.colors.text.gralatGold,
+        };
   const targetFilled = Math.max(
     1,
     Math.min(TOTAL_SEGMENTS, Math.round(progress * TOTAL_SEGMENTS))
