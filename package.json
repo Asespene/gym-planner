@@ -42,6 +42,7 @@
     "@types/react": "~19.2.4",
     "eslint": "^9.0.0",
     "eslint-config-expo": "~57.0.1",
+    "playwright": "^1.66.1",
     "typescript": "~6.0.3"
   },
   "scripts": {
@@ -53,7 +54,8 @@
     "lint": "expo lint app components",
     "check:sprites": "node scripts/check-sprites.mjs",
     "preview:sprites": "node scripts/preview-sprites.mjs",
-    "export:sprites": "node scripts/preview-sprites.mjs --export-png"
+    "export:sprites": "node scripts/preview-sprites.mjs --export-png",
+    "preview:ui": "node scripts/preview-ui.mjs"
   },
   "private": true
 }

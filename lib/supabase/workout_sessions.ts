@@ -607,6 +607,7 @@ export interface ExerciseProgressSummary {
 export interface CharacterProgressData {
   totalWorkouts: number;
   workoutsLast7Days: number;
+  completedWeekDays: number[];
   totalSets: number;
   totalVolumeLb: number;
   totalDurationMinutes: number;
@@ -615,6 +616,41 @@ export interface CharacterProgressData {
   xpEligibleSets: number;
   avgVolumePerWorkoutLb: number;
   exercises: ExerciseProgressSummary[];
+}
+
+export function getCompletedWeekDayIndices(
+  sessionTimestamps: number[],
+  now: Date = new Date()
+): number[] {
+  const weekStart = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() - now.getDay(),
+    0,
+    0,
+    0,
+    0
+  );
+  const nextWeekStart = new Date(
+    weekStart.getFullYear(),
+    weekStart.getMonth(),
+    weekStart.getDate() + 7,
+    0,
+    0,
+    0,
+    0
+  );
+  const weekStartMs = weekStart.getTime();
+  const nextWeekStartMs = nextWeekStart.getTime();
+
+  const completedDays = new Set<number>();
+  for (const ts of sessionTimestamps) {
+    if (Number.isFinite(ts) && ts >= weekStartMs && ts < nextWeekStartMs) {
+      completedDays.add(new Date(ts).getDay());
+    }
+  }
+
+  return Array.from(completedDays).sort((a, b) => a - b);
 }
 
 function toLocalStartOfDayMs(date: Date): number {
@@ -809,6 +845,7 @@ export async function fetchCharacterProgressData(
     .sort((a, b) => Date.parse(b.latestDate) - Date.parse(a.latestDate));
 
   const currentStreak = computeRestAwareStreak(sessionTimestamps, trainingDaysPerWeek);
+  const completedWeekDays = getCompletedWeekDayIndices(sessionTimestamps);
   const xpWorkoutDays = setsByDay.size;
   let xpEligibleSets = 0;
   for (const daySets of setsByDay.values()) {
@@ -829,6 +866,7 @@ export async function fetchCharacterProgressData(
   return {
     totalWorkouts: history.length,
     workoutsLast7Days,
+    completedWeekDays,
     totalSets,
     totalVolumeLb,
     totalDurationMinutes,

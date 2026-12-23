@@ -39,6 +39,13 @@ import {
   PixelYinYangOrb,
 } from "../../components/graal/PixelArt";
 import {
+  computeWorkoutXpReward,
+  getQuestSymbolForDay,
+  QuestBoardEmptyRest,
+  QuestBoardFrame,
+  QuestScroll,
+} from "../../components/graal/QuestBoard";
+import {
   Character,
   deleteCharacter,
   fetchAllCharacters,
@@ -358,15 +365,22 @@ export default function Index() {
     statusLabel: string;
     summary: string;
     state: TodayWorkoutState;
+    xpReward: number;
     actionLabel: string;
     onActionPress: () => void;
   } => {
+    const plannedExercises = item.todayRoutine?.routine?.planned_exercises ?? [];
+    const plannedSets = plannedExercises.reduce((sum, ex) => sum + ex.target_sets, 0);
+
     if (item.openSession) {
+      const activeSets =
+        plannedSets > 0 ? plannedSets : item.openSession.logged_sets.length;
       return {
         title: item.openSession.routine_name_snapshot,
         statusLabel: "In progress",
         summary: "Your active session is waiting to be finished.",
         state: "in_progress",
+        xpReward: computeWorkoutXpReward(activeSets),
         actionLabel: "Resume workout",
         onActionPress: () =>
           router.push({
@@ -389,6 +403,7 @@ export default function Index() {
         statusLabel: "Setup needed",
         summary: `${item.character.training_days} training days per week. Choose a split to unlock daily workouts.`,
         state: "needs_plan",
+        xpReward: 0,
         actionLabel: "Choose workout plan",
         onActionPress: () =>
           router.push({
@@ -404,6 +419,7 @@ export default function Index() {
         statusLabel: "Completed",
         summary: `${item.completedToday.total_sets} sets logged in ${item.completedToday.duration_minutes} minutes today.`,
         state: "complete",
+        xpReward: computeWorkoutXpReward(item.completedToday.total_sets),
         actionLabel: "View progress",
         onActionPress: () =>
           router.push({
@@ -417,15 +433,14 @@ export default function Index() {
       const routineLabel = item.todayRoutine.variantName
         ? `${item.todayRoutine.routine.name} (${item.todayRoutine.variantName})`
         : item.todayRoutine.routine.name;
-      const exercises = item.todayRoutine.routine.planned_exercises ?? [];
-      const totalSets = exercises.reduce((sum, ex) => sum + ex.target_sets, 0);
-      const estMinutes = Math.max(20, totalSets * 3);
+      const estMinutes = Math.max(20, plannedSets * 3);
 
       return {
         title: routineLabel,
-        statusLabel: "Ready",
-        summary: `${exercises.length} exercises, ${totalSets} sets, about ${estMinutes} minutes.`,
+        statusLabel: "Incomplete",
+        summary: `${plannedExercises.length} exercises, ${plannedSets} sets, about ${estMinutes} minutes.`,
         state: "available",
+        xpReward: computeWorkoutXpReward(plannedSets),
         actionLabel: `Start ${item.todayRoutine.routine.name}`,
         onActionPress: () => setPendingStartItem(item),
       };
@@ -436,6 +451,7 @@ export default function Index() {
       statusLabel: "Recovery",
       summary: `${item.activePlan.name} schedules today for recovery. Your streak stays intact.`,
       state: "rest",
+      xpReward: 0,
       actionLabel: "Manage plan",
       onActionPress: () =>
         router.push({
@@ -663,7 +679,7 @@ export default function Index() {
               {/* Signature Moment: 16-Segment Pixel XP Bar (scales Green -> Blue -> Yellow -> Red -> Black -> Rainbow) */}
               <GraalXpBar
                 level={featuredItem.progression.level}
-                label={`Level ${featuredItem.progression.level} experience`}
+                label={`Level ${featuredItem.progression.level}`}
                 valueLabel={`${featuredItem.progression.xpIntoLevel} / ${featuredItem.progression.xpForNextLevel} XP`}
                 progress={featuredItem.progression.levelProgress}
               />
@@ -671,93 +687,75 @@ export default function Index() {
 
             <GraalDivider gem />
 
-            {/* 2. Today's Workout on Stepped Town Cobblestone Panel */}
+            {/* 2. Today's Workout on 16-bit Pixel Guild Quest Board */}
             {(() => {
               const todayWorkout = getTodayWorkoutConfig(featuredItem);
-              const gemColor: "green" | "red" | "gold" | "blue" =
-                todayWorkout.state === "complete"
-                  ? "red"
-                  : todayWorkout.state === "available"
-                    ? "green"
-                    : todayWorkout.state === "in_progress"
-                      ? "gold"
-                      : "blue";
+              const isComplete = todayWorkout.state === "complete";
+              const isRest = todayWorkout.state === "rest";
+              const questSymbol = getQuestSymbolForDay();
 
-              const statusTextColor =
-                todayWorkout.state === "complete"
-                  ? tokens.colors.semantic.heartRedLight
-                  : todayWorkout.state === "available"
-                    ? tokens.colors.semantic.gralatGreenLight
-                    : todayWorkout.state === "in_progress"
-                      ? tokens.colors.text.gralatGold
-                      : tokens.colors.semantic.pondBlueLight;
+              const statusTextColor = isComplete
+                ? tokens.colors.semantic.gralatGreenLight
+                : isRest
+                  ? tokens.colors.semantic.pondBlueLight
+                  : tokens.colors.semantic.heartRedLight;
 
-              const spriteIcon =
-                todayWorkout.state === "complete"
-                  ? "trophy"
-                  : todayWorkout.state === "rest"
-                    ? "moon"
-                    : "sword";
+              const emblemIcon = isComplete
+                ? "trophy"
+                : isRest
+                  ? "moon"
+                  : "sword";
 
-              const ctaIcon =
-                todayWorkout.state === "complete"
-                  ? "trophy"
-                  : todayWorkout.state === "rest"
-                    ? "calendar"
-                    : "play";
+              const ctaIcon = isComplete
+                ? "trophy"
+                : isRest
+                  ? "calendar"
+                  : "play";
+
+              const statusBadge = (
+                <View style={styles.statusChip}>
+                  {isComplete ? (
+                    <PixelIcon name="check" pixelSize={2} />
+                  ) : isRest ? (
+                    <PixelIcon
+                      name="moon"
+                      color={tokens.colors.semantic.pondBlueLight}
+                      pixelSize={2}
+                    />
+                  ) : (
+                    <PixelIcon name="cross" pixelSize={2} />
+                  )}
+                  <Text style={[styles.statusChipText, { color: statusTextColor }]}>
+                    {todayWorkout.statusLabel}
+                  </Text>
+                </View>
+              );
 
               return (
                 <View style={styles.section}>
-                  <View style={styles.sectionHeaderRow}>
-                    <Text style={[styles.sectionTitle, tokens.typography.crispPixelText]}>
-                      Today&apos;s workout
-                    </Text>
-                    <View style={styles.statusChip}>
-                      <PixelGralat color={gemColor} pixelSize={2} />
-                      <Text style={[styles.statusChipText, { color: statusTextColor }]}>
-                        {todayWorkout.statusLabel}
-                      </Text>
-                    </View>
-                  </View>
-
-                  <CobblePanel style={styles.todayCard}>
-                    <View style={styles.todayTopRow}>
-                      <View style={styles.todayPixelEmblem}>
-                        <PixelIcon
-                          name={spriteIcon}
-                          color={statusTextColor}
-                          accentColor={tokens.colors.semantic.gralatGold}
-                          pixelSize={3}
-                        />
-                      </View>
-
-                      <View style={styles.todayCopy}>
-                        <Text style={styles.todayDayLabel}>{todayName}</Text>
-                        <Text
-                          style={[styles.todayTitle, tokens.typography.crispPixelText]}
-                          numberOfLines={2}
-                        >
-                          {todayWorkout.title}
-                        </Text>
-                        <Text style={styles.todaySummary}>{todayWorkout.summary}</Text>
-                      </View>
-                    </View>
-
-                    <OakButton
-                      label={todayWorkout.actionLabel}
-                      variant="primary"
-                      onPress={todayWorkout.onActionPress}
-                      leftIcon={
-                        <PixelIcon
-                          name={ctaIcon}
-                          color={tokens.colors.text.onLight}
-                          accentColor={tokens.colors.semantic.gralatGold}
-                          pixelSize={2}
-                        />
-                      }
-                      style={styles.fullWidthBtn}
-                    />
-                  </CobblePanel>
+                  <QuestBoardFrame statusBadge={statusBadge} empty={isRest}>
+                    {isRest ? (
+                      <QuestBoardEmptyRest
+                        actionLabel={todayWorkout.actionLabel}
+                        onActionPress={todayWorkout.onActionPress}
+                      />
+                    ) : (
+                      <QuestScroll
+                        dayLabel={todayName}
+                        title={todayWorkout.title}
+                        summary={todayWorkout.summary}
+                        xpReward={todayWorkout.xpReward}
+                        level={featuredItem.progression.level}
+                        isComplete={isComplete}
+                        questSymbol={questSymbol}
+                        emblemIcon={emblemIcon}
+                        emblemColor={statusTextColor}
+                        actionLabel={todayWorkout.actionLabel}
+                        actionIcon={ctaIcon}
+                        onActionPress={todayWorkout.onActionPress}
+                      />
+                    )}
+                  </QuestBoardFrame>
                 </View>
               );
             })()}
@@ -767,6 +765,12 @@ export default function Index() {
               const dayByIndex = new Map(
                 featuredItem.weeklyDays.map((d) => [d.day_of_week, d])
               );
+              const completedWeekDaySet = new Set(
+                featuredItem.progress?.completedWeekDays ?? []
+              );
+              if (featuredItem.completedToday !== null) {
+                completedWeekDaySet.add(todayDayIndex);
+              }
 
               return (
                 <View style={styles.section}>
@@ -788,20 +792,19 @@ export default function Index() {
                       const isWorkoutDay = Boolean(
                         slot && !slot.is_rest_day && slot.routine_id
                       );
-                      const isDoneToday =
-                        isTodayCell && featuredItem.completedToday !== null;
+                      const isCompletedThisWeek = completedWeekDaySet.has(dayIndex);
 
                       return (
                         <View
                           key={dayIndex}
-                          accessibilityLabel={`${full}${isTodayCell ? ", today" : ""}${isDoneToday ? ", completed" : isWorkoutDay ? ", workout scheduled" : ", rest day"}`}
+                          accessibilityLabel={`${full}${isTodayCell ? ", today" : ""}${isCompletedThisWeek ? ", completed" : isWorkoutDay ? ", workout scheduled" : ", rest day"}`}
                           style={styles.weekOrbCol}
                         >
                           <View
                             style={[
                               styles.weekDayTile,
                               isTodayCell && styles.weekDayTileToday,
-                              isDoneToday && styles.weekDayTileDone,
+                              isCompletedThisWeek && styles.weekDayTileDone,
                             ]}
                           >
                             <Text
@@ -816,7 +819,7 @@ export default function Index() {
                           </View>
 
                           <View style={styles.weekOrbStatusWrap}>
-                            {isDoneToday ? (
+                            {isCompletedThisWeek ? (
                               <PixelYinYangOrb tone="completed" pixelSize={2} />
                             ) : isWorkoutDay ? (
                               <PixelYinYangOrb tone="heart" pixelSize={2} />

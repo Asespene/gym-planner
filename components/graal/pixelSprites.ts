@@ -273,6 +273,175 @@ export const SPRITES = {
     palette: { K: INK, B: tokens.colors.text.onLight },
     label: "Play",
   },
+  check: {
+    rows: [
+      ".......KK.",
+      "......KLLK",
+      ".....KLLBK",
+      ".KK.KLLBK.",
+      "KLLKLLBK..",
+      "KLBBLBK...",
+      ".KBBBK....",
+      "..KBBK....",
+      "...KK.....",
+    ],
+    palette: {
+      K: INK,
+      B: tokens.colors.semantic.gralatGreen,
+      L: tokens.colors.semantic.gralatGreenLight,
+    },
+    label: "Completed",
+  },
+  cross: {
+    rows: [
+      ".KK....KK.",
+      "KLLK..KLLK",
+      "KLBBKKLBSK",
+      ".KBBBBBSK.",
+      "..KBBBSK..",
+      "..KBBBSK..",
+      ".KLBBBBSK.",
+      "KLBSKKBBSK",
+      "KBSK..KBSK",
+      ".KK....KK.",
+    ],
+    palette: {
+      K: INK,
+      B: RED,
+      L: tokens.colors.semantic.heartRedLight,
+      S: tokens.colors.rarity.redShade,
+    },
+    label: "Not completed",
+  },
+  questExclaim: {
+    rows: [
+      "...KKKK...",
+      "..KWWLBK..",
+      "..KWLBBK..",
+      "..KLBBSK..",
+      "..KLBBSK..",
+      "..KBBSSK..",
+      "...KBSK...",
+      "...KBSK...",
+      "...KKKK...",
+      "..........",
+      "...KKKK...",
+      "..KWLBSK..",
+      "..KBBSSK..",
+      "...KKKK...",
+    ],
+    palette: {
+      K: INK,
+      W: WHITE,
+      L: tokens.colors.semantic.gralatGoldLight,
+      B: GOLD,
+      S: tokens.colors.rarity.goldShade,
+    },
+    label: "Daily quest marker",
+  },
+  questQuestion: {
+    rows: [
+      "..KKKKKK..",
+      ".KWWLLBBK.",
+      "KWLBBKBBSK",
+      "KLBSK.KBSK",
+      ".KKK.KLBSK",
+      "...KKLBSK.",
+      "...KLBSK..",
+      "...KBSK...",
+      "...KKKK...",
+      "..........",
+      "...KKKK...",
+      "..KWLBSK..",
+      "..KBBSSK..",
+      "...KKKK...",
+    ],
+    palette: {
+      K: INK,
+      W: WHITE,
+      L: tokens.colors.semantic.gralatGoldLight,
+      B: GOLD,
+      S: tokens.colors.rarity.goldShade,
+    },
+    label: "Mystery quest marker",
+  },
+  lantern: {
+    rows: [
+      "...KKK...",
+      "..KSSSK..",
+      ".KKKKKKK.",
+      "KSSSSSSSK",
+      ".KKLWLKK.",
+      ".KGLWWGK.",
+      ".KGLWGGK.",
+      ".KGGSGGK.",
+      ".KKGGGKK.",
+      ".KSSSSSK.",
+      "..KKKKK..",
+      "...KSK...",
+      "....K....",
+    ],
+    palette: {
+      K: INK,
+      S: tokens.colors.surfaces.hudRaised,
+      W: WHITE,
+      L: tokens.colors.semantic.gralatGoldLight,
+      G: GOLD,
+    },
+    label: "Hanging lantern",
+  },
+  vineCluster: {
+    rows: [
+      "..KK....",
+      ".KHLK...",
+      ".KRGK.KK",
+      "..KKKLLK",
+      ".KK.KBGK",
+      "KLLKKHRK",
+      "KBGK.KRK",
+      ".KK.KKK.",
+      ".KHKLLK.",
+      ".KRKBGK.",
+      ".KKBKK..",
+      "..KK....",
+    ],
+    palette: {
+      K: INK,
+      L: tokens.colors.surfaces.meadowLight,
+      B: tokens.colors.semantic.gralatGreen,
+      G: tokens.colors.surfaces.meadowBase,
+      R: RED,
+      H: tokens.colors.semantic.heartRedLight,
+    },
+    label: "Climbing ivy vine",
+  },
+  vineTrail: {
+    rows: [
+      ".KKK.....",
+      "KLLBK....",
+      "KBBGK.KK.",
+      ".KKHKKLLK",
+      "..KRKBBGK",
+      ".KLLBKKK.",
+      ".KBGK....",
+      "..KK.KK..",
+      "....KHLK.",
+      "...KRRGK.",
+      "....KKK..",
+      "...KLLK..",
+      "...KBGK..",
+      "....KK...",
+    ],
+    palette: {
+      K: INK,
+      L: tokens.colors.surfaces.meadowLight,
+      B: tokens.colors.semantic.gralatGreen,
+      G: tokens.colors.surfaces.meadowBase,
+      R: RED,
+      H: tokens.colors.semantic.heartRedLight,
+    },
+    label: "Draping ivy vine",
+  },
   fist: {
     rows: [
       "....KKKKKK....",
@@ -431,5 +600,12 @@ export type PixelIconName =
   | "close"
   | "chevron"
   | "play"
+  | "check"
+  | "cross"
+  | "questExclaim"
+  | "questQuestion"
+  | "lantern"
+  | "vineCluster"
+  | "vineTrail"
   | "fist"
   | "bomb";
