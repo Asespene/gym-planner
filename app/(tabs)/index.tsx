@@ -46,6 +46,10 @@ import {
   QuestScroll,
 } from "../../components/graal/QuestBoard";
 import {
+  WeeklyRealmMap,
+  type WeeklyRealmStop,
+} from "../../components/graal/WeeklyRealmMap";
+import {
   Character,
   deleteCharacter,
   fetchAllCharacters,
@@ -760,7 +764,7 @@ export default function Index() {
               );
             })()}
 
-            {/* 3. Sunday-First Weekly Schedule with True 12x12 Pixel Yin-Yang Heart Orbs */}
+            {/* 3. Sunday-First Weekly Schedule on 16-bit Tattered RPG Realm Map */}
             {(() => {
               const dayByIndex = new Map(
                 featuredItem.weeklyDays.map((d) => [d.day_of_week, d])
@@ -772,65 +776,26 @@ export default function Index() {
                 completedWeekDaySet.add(todayDayIndex);
               }
 
+              const realmStops: WeeklyRealmStop[] = WEEK_STRIP_DAYS.map(
+                ({ dayIndex, short, full }) => {
+                  const slot = dayByIndex.get(dayIndex);
+                  return {
+                    dayIndex,
+                    short,
+                    full,
+                    isToday: dayIndex === todayDayIndex,
+                    isWorkout: Boolean(slot && !slot.is_rest_day && slot.routine_id),
+                    isCompleted: completedWeekDaySet.has(dayIndex),
+                  };
+                }
+              );
+
               return (
                 <View style={styles.section}>
-                  <View style={styles.sectionHeaderRow}>
-                    <Text style={[styles.sectionTitle, tokens.typography.crispPixelText]}>
-                      Weekly schedule
-                    </Text>
-                    <Text style={styles.sectionMeta}>
-                      {featuredItem.character.training_days} days per week
-                    </Text>
-                  </View>
-
-                  <View style={styles.weekTrackWrap}>
-                    <View style={styles.weekRail} />
-
-                    {WEEK_STRIP_DAYS.map(({ dayIndex, short, full }) => {
-                      const slot = dayByIndex.get(dayIndex);
-                      const isTodayCell = dayIndex === todayDayIndex;
-                      const isWorkoutDay = Boolean(
-                        slot && !slot.is_rest_day && slot.routine_id
-                      );
-                      const isCompletedThisWeek = completedWeekDaySet.has(dayIndex);
-
-                      return (
-                        <View
-                          key={dayIndex}
-                          accessibilityLabel={`${full}${isTodayCell ? ", today" : ""}${isCompletedThisWeek ? ", completed" : isWorkoutDay ? ", workout scheduled" : ", rest day"}`}
-                          style={styles.weekOrbCol}
-                        >
-                          <View
-                            style={[
-                              styles.weekDayTile,
-                              isTodayCell && styles.weekDayTileToday,
-                              isCompletedThisWeek && styles.weekDayTileDone,
-                            ]}
-                          >
-                            <Text
-                              style={[
-                                styles.weekLetter,
-                                tokens.typography.crispPixelText,
-                                isTodayCell && styles.weekLetterToday,
-                              ]}
-                            >
-                              {short}
-                            </Text>
-                          </View>
-
-                          <View style={styles.weekOrbStatusWrap}>
-                            {isCompletedThisWeek ? (
-                              <PixelYinYangOrb tone="completed" pixelSize={2} />
-                            ) : isWorkoutDay ? (
-                              <PixelYinYangOrb tone="heart" pixelSize={2} />
-                            ) : (
-                              <PixelYinYangOrb tone="empty" pixelSize={2} />
-                            )}
-                          </View>
-                        </View>
-                      );
-                    })}
-                  </View>
+                  <WeeklyRealmMap
+                    trainingDays={featuredItem.character.training_days}
+                    stops={realmStops}
+                  />
                 </View>
               );
             })()}
