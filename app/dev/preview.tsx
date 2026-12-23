@@ -10,6 +10,10 @@ import {
   QuestBoardFrame,
   QuestScroll,
 } from "../../components/graal/QuestBoard";
+import {
+  WeeklyRealmMap,
+  type WeeklyRealmStop,
+} from "../../components/graal/WeeklyRealmMap";
 import { tokens } from "../../src/theme/tokens";
 
 type QuestPreviewState = "ready" | "in_progress" | "complete" | "rest";
@@ -72,6 +76,16 @@ const QUEST_STATES: Record<QuestPreviewState, QuestData> = {
     ctaIcon: "calendar",
   },
 };
+
+const SAMPLE_REALM_STOPS: WeeklyRealmStop[] = [
+  { dayIndex: 0, short: "S", full: "Sunday", isWorkout: false, isCompleted: false, isToday: false },
+  { dayIndex: 1, short: "M", full: "Monday", isWorkout: true, isCompleted: true, isToday: false },
+  { dayIndex: 2, short: "T", full: "Tuesday", isWorkout: true, isCompleted: true, isToday: false },
+  { dayIndex: 3, short: "W", full: "Wednesday", isWorkout: true, isCompleted: false, isToday: true },
+  { dayIndex: 4, short: "T", full: "Thursday", isWorkout: true, isCompleted: false, isToday: false },
+  { dayIndex: 5, short: "F", full: "Friday", isWorkout: true, isCompleted: false, isToday: false },
+  { dayIndex: 6, short: "S", full: "Saturday", isWorkout: false, isCompleted: false, isToday: false },
+];
 
 function PreviewBoardBlock({
   state,
@@ -146,10 +160,10 @@ export default function DevPreviewScreen() {
       >
         <View style={styles.workbenchHeader}>
           <Text style={[styles.workbenchTitle, tokens.typography.crispPixelText]}>
-            Quest Board Preview
+            UI Preview Workbench
           </Text>
           <Text style={styles.workbenchSub}>
-            Live production QuestBoard &amp; QuestScroll at 360dp
+            Live production QuestBoard &amp; WeeklyRealmMap at 360dp
           </Text>
 
           <View style={styles.stateRow}>
@@ -169,6 +183,12 @@ export default function DevPreviewScreen() {
         </View>
 
         <GraalDivider gem />
+
+        <View testID="preview-card-weekly-world-map" style={styles.captureFrame}>
+          <WeeklyRealmMap trainingDays={5} stops={SAMPLE_REALM_STOPS} />
+        </View>
+
+        <GraalDivider />
 
         <View testID="preview-card-quest-board-active" style={styles.captureFrame}>
           <PreviewBoardBlock
