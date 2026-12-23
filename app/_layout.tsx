@@ -13,9 +13,10 @@ function RouteGuard() {
   //create segments to figure out which part of the app we are in
   const inAuth = segments[0] === "(auth)";
   const inOnboarding = segments[1] === "setUpProfile";
+  const inDevPreview = __DEV__ && segments[0] === "dev";
 
   useEffect(() => {
-    if (isLoadingSession) {
+    if (isLoadingSession || inDevPreview) {
       return;
     }
 
@@ -39,7 +40,7 @@ function RouteGuard() {
 
 
    
-  }, [user, inAuth, router, isLoadingSession, inOnboarding]);
+  }, [user, inAuth, router, isLoadingSession, inOnboarding, inDevPreview]);
 
 
   return (
@@ -63,6 +64,13 @@ function RouteGuard() {
 
         <Stack.Screen 
           name="(tabs)"
+        />
+
+        <Stack.Screen
+          name="dev/preview"
+          options={{
+            headerShown: false,
+          }}
         />
 
         <Stack.Screen
