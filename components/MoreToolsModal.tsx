@@ -1,19 +1,20 @@
-import { Ionicons } from "@expo/vector-icons";
 import {
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from "react-native";
+import { useReducedMotion } from "react-native-reanimated";
 
 import {
   CHARACTER_TOOLS,
   CharacterToolId,
 } from "../src/modules/tools/registry";
-import { theme } from "../src/theme/theme";
+import { tokens } from "../src/theme/tokens";
+import { PixelIcon, type PixelIconName } from "./graal/PixelArt";
 
 interface MoreToolsModalProps {
   visible: boolean;
@@ -22,38 +23,89 @@ interface MoreToolsModalProps {
   onSelectTool: (toolId: CharacterToolId) => void;
 }
 
+const TOOL_VISUALS: Record<
+  CharacterToolId,
+  { icon: PixelIconName; bg: string; border: string; iconColor: string }
+> = {
+  plan: {
+    icon: "calendar",
+    bg: tokens.colors.surfaces.meadowDeep,
+    border: tokens.colors.semantic.gralatGreen,
+    iconColor: tokens.colors.semantic.gralatGreenLight,
+  },
+  history: {
+    icon: "sword",
+    bg: tokens.colors.rarity.blueDeep,
+    border: tokens.colors.semantic.pondBlue,
+    iconColor: tokens.colors.semantic.pondBlueLight,
+  },
+  progress: {
+    icon: "trophy",
+    bg: tokens.colors.surfaces.hudDeep,
+    border: tokens.colors.semantic.gralatGold,
+    iconColor: tokens.colors.semantic.gralatGold,
+  },
+  nutrition: {
+    icon: "lantern",
+    bg: tokens.colors.rarity.redDeep,
+    border: tokens.colors.semantic.heartRed,
+    iconColor: tokens.colors.semantic.heartRedLight,
+  },
+};
+
 export function MoreToolsModal({
   visible,
   toolOrder,
   onClose,
   onSelectTool,
 }: MoreToolsModalProps) {
+  const reducedMotion = useReducedMotion();
+
   return (
     <Modal
       visible={visible}
       transparent
-      animationType="slide"
+      animationType={reducedMotion ? "none" : "fade"}
       onRequestClose={onClose}
     >
       <View style={styles.overlay}>
         <Pressable
           style={styles.backdrop}
           onPress={onClose}
-          accessibilityLabel="Close tools menu"
+          accessibilityLabel="Close guild tools"
         />
+
         <View style={styles.sheet}>
-          <View style={styles.handle} />
+          <View style={styles.topTrim} accessibilityElementsHidden />
+
           <View style={styles.header}>
-            <Text style={styles.title}>More Tools</Text>
-            <TouchableOpacity
+            <View style={styles.titleCluster}>
+              <PixelIcon
+                name="shield"
+                color={tokens.colors.semantic.gralatGold}
+                pixelSize={2}
+              />
+              <Text style={[styles.title, tokens.typography.crispPixelText]}>
+                GUILD TOOLS
+              </Text>
+            </View>
+
+            <Pressable
               onPress={onClose}
-              style={styles.closeButton}
-              activeOpacity={0.75}
               accessibilityRole="button"
-              accessibilityLabel="Close More Tools"
+              accessibilityLabel="Close Guild Tools"
+              style={({ pressed }) => [
+                styles.closeButton,
+                pressed && styles.closeButtonPressed,
+                Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null,
+              ]}
             >
-              <Ionicons name="close" size={20} color={theme.colors.textSecondary} />
-            </TouchableOpacity>
+              <PixelIcon
+                name="close"
+                color={tokens.colors.text.onLight}
+                pixelSize={2}
+              />
+            </Pressable>
           </View>
 
           <ScrollView
@@ -62,26 +114,40 @@ export function MoreToolsModal({
           >
             {toolOrder.map((toolId) => {
               const tool = CHARACTER_TOOLS[toolId];
+              const visual = TOOL_VISUALS[toolId];
               return (
-                <TouchableOpacity
+                <Pressable
                   key={tool.id}
-                  style={styles.gridItem}
-                  activeOpacity={0.72}
                   onPress={() => onSelectTool(tool.id)}
                   accessibilityRole="button"
                   accessibilityLabel={tool.modalLabel}
+                  style={({ pressed }) => [
+                    styles.toolCard,
+                    pressed && styles.toolCardPressed,
+                    pressed && !reducedMotion && styles.toolCardPressedShift,
+                    Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null,
+                  ]}
                 >
-                  <View style={styles.iconWrap}>
-                    <Ionicons
-                      name={tool.modalIcon}
-                      size={26}
-                      color={theme.colors.textPrimary}
+                  <View
+                    style={[
+                      styles.iconWell,
+                      {
+                        backgroundColor: visual.bg,
+                        borderColor: visual.border,
+                      },
+                    ]}
+                  >
+                    <PixelIcon
+                      name={visual.icon}
+                      color={visual.iconColor}
+                      accentColor={tokens.colors.semantic.gralatGold}
+                      pixelSize={2}
                     />
                   </View>
                   <Text style={styles.label} numberOfLines={2}>
                     {tool.modalLabel}
                   </Text>
-                </TouchableOpacity>
+                </Pressable>
               );
             })}
           </ScrollView>
@@ -102,71 +168,104 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     left: 0,
-    backgroundColor: "rgba(15, 23, 42, 0.45)",
+    backgroundColor: tokens.colors.surfaces.modalScrim,
   },
   sheet: {
-    backgroundColor: theme.colors.surface,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingTop: 10,
-    paddingBottom: 32,
-    paddingHorizontal: 16,
-    maxHeight: "72%",
-    boxShadow: "0px -8px 24px rgba(15, 23, 42, 0.14)",
-    elevation: 12,
+    position: "relative",
+    backgroundColor: tokens.colors.surfaces.cobbleBase,
+    borderTopWidth: tokens.borders.frameStandardWidth,
+    borderLeftWidth: tokens.borders.frameStandardWidth,
+    borderRightWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    borderRadius: tokens.radii.pixel,
+    paddingTop: tokens.spacing.md,
+    paddingBottom: tokens.spacing.xl,
+    paddingHorizontal: tokens.spacing.md,
+    maxHeight: "74%",
+    overflow: "hidden",
   },
-  handle: {
-    alignSelf: "center",
-    width: 38,
+  topTrim: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
     height: 4,
-    borderRadius: 999,
-    backgroundColor: "#cbd5e1",
-    marginBottom: 14,
+    backgroundColor: tokens.colors.surfaces.oakBase,
   },
   header: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 8,
-    marginBottom: 16,
+    borderBottomWidth: 2,
+    borderBottomColor: tokens.colors.hardware.pixelInk,
+    paddingBottom: tokens.spacing.sm,
+    marginBottom: tokens.spacing.md,
+  },
+  titleCluster: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: tokens.spacing.sm,
   },
   title: {
-    fontSize: 17,
-    fontWeight: "800",
-    color: theme.colors.textPrimary,
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.cardTitle.fontSize,
+    lineHeight: tokens.typography.roles.cardTitle.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.onLight,
   },
   closeButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: theme.colors.surfaceMuted,
+    width: 48,
+    height: 48,
+    backgroundColor: tokens.colors.surfaces.cobbleLight,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    borderRadius: tokens.radii.pixel,
     alignItems: "center",
     justifyContent: "center",
+  },
+  closeButtonPressed: {
+    backgroundColor: tokens.colors.surfaces.cobbleDark,
   },
   grid: {
     flexDirection: "row",
     flexWrap: "wrap",
-    paddingBottom: 8,
+    gap: tokens.spacing.sm,
+    paddingBottom: tokens.spacing.xs,
   },
-  gridItem: {
-    width: "33.3333%",
+  toolCard: {
+    width: "47%",
+    flexGrow: 1,
+    minHeight: 112,
+    backgroundColor: tokens.colors.surfaces.cobbleLight,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    borderRadius: tokens.radii.pixel,
+    padding: tokens.spacing.sm + 2,
     alignItems: "center",
-    paddingVertical: 14,
-    paddingHorizontal: 8,
-    gap: 8,
+    justifyContent: "center",
+    gap: tokens.spacing.sm,
+    ...tokens.elevation.flat,
   },
-  iconWrap: {
+  toolCardPressed: {
+    backgroundColor: tokens.colors.surfaces.cobbleDark,
+  },
+  toolCardPressedShift: {
+    transform: [{ translateY: 2 }],
+  },
+  iconWell: {
     width: 44,
     height: 44,
-    borderRadius: 12,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderRadius: tokens.radii.pixel,
     alignItems: "center",
     justifyContent: "center",
   },
   label: {
-    fontSize: 12,
-    fontWeight: "600",
-    lineHeight: 16,
-    color: theme.colors.textSecondary,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
+    lineHeight: tokens.typography.roles.bodySmall.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.onLight,
     textAlign: "center",
   },
 });

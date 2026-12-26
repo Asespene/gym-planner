@@ -1,4 +1,3 @@
-import { Ionicons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -8,29 +7,34 @@ import {
   Image,
   Modal,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from "react-native";
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withTiming,
-} from "react-native-reanimated";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useReducedMotion } from "react-native-reanimated";
 
-import { MoreToolsModal } from "../../components/MoreToolsModal";
-import { TactilePressable } from "../../components/TactilePressable";
-import { Character, fetchCharacter } from "../../lib/supabase/characters";
+import { getGuildRankLetterForLevel } from "../../components/graal/AdventurerGuildCard";
 import {
-  DailyNutritionSummary,
-  fetchDailyNutritionSummary,
-  getSuggestedTargetsForCharacter,
-} from "../../lib/supabase/nutrition";
+  type DossierBookmarkItem,
+  DossierBookShell,
+} from "../../components/graal/DossierBook";
+import { OakButton } from "../../components/graal/GraalControls";
+import {
+  getGralatTierForLevel,
+  GraalXpBar,
+} from "../../components/graal/GraalHudElements";
+import {
+  PixelGralat,
+  PixelIcon,
+  PixelSprite,
+  PixelStarGlint,
+  PixelYinYangOrb,
+} from "../../components/graal/PixelArt";
+import { SLIME_SPRITES } from "../../components/graal/pixelSprites";
+import { MoreToolsModal } from "../../components/MoreToolsModal";
+import { Character, fetchCharacter } from "../../lib/supabase/characters";
 import {
   DayRoutineDetails,
   fetchCurrentActiveWorkoutPlan,
@@ -53,36 +57,180 @@ import {
 } from "../../lib/supabase/workout_sessions";
 import {
   AttributeKey,
+  CharacterAttribute,
   computeCharacterProgression,
 } from "../../src/modules/rpg/progression";
 import { useWeightUnitStore } from "../../src/modules/settings/useWeightUnitStore";
-import {
-  CHARACTER_TOOLS,
-  CharacterToolId,
-} from "../../src/modules/tools/registry";
+import { CharacterToolId } from "../../src/modules/tools/registry";
 import {
   getRecentToolOrder,
   useToolOrderStore,
 } from "../../src/modules/tools/useToolOrderStore";
-import { theme } from "../../src/theme/theme";
+import { tokens } from "../../src/theme/tokens";
 
+const SLIME_TINTS = [
+  {
+    id: "sky",
+    light: tokens.colors.semantic.pondBlueLight,
+    main: tokens.colors.semantic.pondBlue,
+    shade: tokens.colors.rarity.blueShade,
+    deep: tokens.colors.rarity.blueDeep,
+  },
+  {
+    id: "meadow",
+    light: tokens.colors.semantic.gralatGreenLight,
+    main: tokens.colors.semantic.gralatGreen,
+    shade: tokens.colors.surfaces.meadowBase,
+    deep: tokens.colors.surfaces.meadowDeep,
+  },
+  {
+    id: "crimson",
+    light: tokens.colors.semantic.heartRedLight,
+    main: tokens.colors.semantic.heartRed,
+    shade: tokens.colors.rarity.redShade,
+    deep: tokens.colors.rarity.redDeep,
+  },
+  {
+    id: "gold",
+    light: tokens.colors.semantic.gralatGoldLight,
+    main: tokens.colors.semantic.gralatGold,
+    shade: tokens.colors.rarity.goldShade,
+    deep: tokens.colors.rarity.goldDeep,
+  },
+] as const;
 
-const DARK_ATTR_COLORS: Record<AttributeKey, string> = {
-  strength: "#2dd4bf",
-  endurance: "#60a5fa",
-  consistency: "#fbbf24",
-  power: "#c084fc",
+const MEDALLION_RING_ROWS: readonly string[] = [
+  "...............KKKKKK...............",
+  "...........KKKKKKKKKKKKKK...........",
+  ".........KKKLLLLLLLLLLLGKKK.........",
+  "........KKLLLLLLLLLLLLGGGGKK........",
+  "......KKKLLLLKKKKKKKKKKGGGGKKK......",
+  ".....KKLLLLKKKDDDDDDDDKKKGGGGKK.....",
+  "....KKLLLLKKDDDDDDDDDDDDKKGGGBKK....",
+  "....KLLLKKDDDDDDDDDDDDDDDDKKBBBK....",
+  "...KKLLKKDDDDDDDDDDDDDDDDDDKKBBKK...",
+  "..KKLLLKDDDDDDDDDDDDDDDDDDDDKBBBKK..",
+  "..KLLLKDDDDDDDDDDDDDDDDDDDDDDKBBBK..",
+  ".KKLLKKDDDDDDDDDDDDDDDDDDDDDDKKBBKK.",
+  ".KLLLKDDDDDDDDDDDDDDDDDDDDDDDDKBBSK.",
+  ".KLLKKDDDDDDDDDDDDDDDDDDDDDDDDKKSSK.",
+  ".KLLKDDDDDDDDDDDDDDDDDDDDDDDDDDKSSK.",
+  "KKLLKDDDDDDDDDDDDDDDDDDDDDDDDDDKSSKK",
+  "KKLLKDDDDDDDDDDDDDDDDDDDDDDDDDDKSSKK",
+  "KKLLKDDDDDDDDDDDDDDDDDDDDDDDDDDKGGKK",
+  "KKLLKDDDDDDDDDDDDDDDDDDDDDDDDDDKGGKK",
+  "KKLLKDDDDDDDDDDDDDDDDDDDDDDDDDDKSSKK",
+  "KKLLKDDDDDDDDDDDDDDDDDDDDDDDDDDKSSKK",
+  ".KLLKDDDDDDDDDDDDDDDDDDDDDDDDDDKSSK.",
+  ".KLGKKDDDDDDDDDDDDDDDDDDDDDDDDKKSSK.",
+  ".KGGGKDDDDDDDDDDDDDDDDDDDDDDDDKSSSK.",
+  ".KKGGKKDDDDDDDDDDDDDDDDDDDDDDKKSSKK.",
+  "..KGGGKDDDDDDDDDDDDDDDDDDDDDDKSSSK..",
+  "..KKGGGKDDDDDDDDDDDDDDDDDDDDKSSSKK..",
+  "...KKGGKKDDDDDDDDDDDDDDDDDDKKSSKK...",
+  "....KGGBKKDDDDDDDDDDDDDDDDKKSSSK....",
+  "....KKBBBBKKDDDDDDDDDDDDKKSSSSKK....",
+  ".....KKBBBBKKKDDDDDDDDKKKSSSSKK.....",
+  "......KKKBBBBKKKKKKKKKKSSSSKKK......",
+  "........KKBBBSSSSGGSSSSSSSKK........",
+  ".........KKKSSSSSGGSSSSSKKK.........",
+  "...........KKKKKKKKKKKKKK...........",
+  "...............KKKKKK...............",
+];
+
+const MEDALLION_PALETTE: Record<string, string> = {
+  K: tokens.colors.hardware.pixelInk,
+  L: tokens.colors.semantic.gralatGoldLight,
+  G: tokens.colors.semantic.gralatGold,
+  B: tokens.colors.surfaces.oakBase,
+  S: tokens.colors.surfaces.oakDark,
+  D: tokens.colors.surfaces.hudDeep,
 };
 
-function getCharacterInitials(name?: string | null): string {
-  if (!name?.trim()) {
-    return "GP";
+const ATTR_THEME: Record<AttributeKey, { color: string; shine: string }> = {
+  strength: {
+    color: tokens.colors.semantic.gralatGreen,
+    shine: tokens.colors.semantic.gralatGreenLight,
+  },
+  endurance: {
+    color: tokens.colors.semantic.pondBlue,
+    shine: tokens.colors.semantic.pondBlueLight,
+  },
+  consistency: {
+    color: tokens.colors.semantic.gralatGold,
+    shine: tokens.colors.semantic.gralatGoldLight,
+  },
+  power: {
+    color: tokens.colors.rarity.purple,
+    shine: tokens.colors.rarity.purpleLight,
+  },
+};
+
+const PARAPET_MERLONS = [0, 1, 2, 3, 4, 5, 6, 7, 8] as const;
+
+const TALLY_DOODLE_ROWS = [
+  "I.I.I.I.I",
+  "I.I.I.I..",
+  "I.I.I.II.",
+  "I.I.II.I.",
+  "I.II.I.I.",
+  "II.I.I.I.",
+  "I..I.I.I.",
+] as const;
+
+const SCRIBBLE_WAVE_ROWS = [
+  ".II...II...II.",
+  "I..I.I..I.I..I",
+  "....I....I....",
+  "..II...II...II",
+  "II..III..III..",
+] as const;
+
+const DOODLE_PALETTE = {
+  I: tokens.colors.surfaces.oakDark,
+};
+
+const SHORT_WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+
+function formatCompactVolume(volume: number): string {
+  if (volume >= 1000000) {
+    return `${(volume / 1000000).toFixed(1)}m`;
   }
-  const parts = name.trim().split(/\s+/);
-  if (parts.length === 1) {
-    return parts[0].slice(0, 2).toUpperCase();
+  if (volume >= 1000) {
+    return `${Math.round(volume / 1000)}k`;
   }
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+  return volume.toLocaleString();
+}
+
+function SegmentedAttributeBar({
+  score,
+  color,
+  shine,
+}: {
+  score: number;
+  color: string;
+  shine: string;
+}) {
+  const segments = 10;
+  const filled = Math.round((Math.max(0, Math.min(100, score)) / 100) * segments);
+
+  return (
+    <View style={styles.attrBarTrack} accessibilityElementsHidden>
+      {Array.from({ length: segments }).map((_, idx) => {
+        const isFilled = idx < filled;
+        return (
+          <View
+            key={idx}
+            style={[styles.attrBarSeg, isFilled && { backgroundColor: color }]}
+          >
+            {isFilled ? (
+              <View style={[styles.attrBarShine, { backgroundColor: shine }]} />
+            ) : null}
+          </View>
+        );
+      })}
+    </View>
+  );
 }
 
 export default function CharacterDetails() {
@@ -90,6 +238,7 @@ export default function CharacterDetails() {
   const characterId = Array.isArray(id) ? id[0] : id;
 
   const router = useRouter();
+  const reducedMotion = useReducedMotion();
 
   const [character, setCharacter] = useState<Character | null>(null);
   const [workoutPlan, setWorkoutPlan] = useState<WorkoutPlan | null>(null);
@@ -98,7 +247,6 @@ export default function CharacterDetails() {
   const [latestCompletedToday, setLatestCompletedToday] =
     useState<LatestCompletedSessionSummary | null>(null);
   const [progressSummary, setProgressSummary] = useState<CharacterProgressData | null>(null);
-  const [nutritionSummary, setNutritionSummary] = useState<DailyNutritionSummary | null>(null);
 
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -106,11 +254,17 @@ export default function CharacterDetails() {
   const [isStartingWorkout, setIsStartingWorkout] = useState(false);
   const [isChooserOpen, setIsChooserOpen] = useState(false);
   const [isMoreToolsOpen, setIsMoreToolsOpen] = useState(false);
+  const [tunicIdx, setTunicIdx] = useState(0);
+  const [isStageFocused, setIsStageFocused] = useState(false);
+  const [isHangerFocused, setIsHangerFocused] = useState(false);
+  const [selectedStat, setSelectedStat] = useState<CharacterAttribute | null>(null);
+  const [levelUpCelebration, setLevelUpCelebration] = useState<number | null>(null);
+
   const recentByCharacter = useToolOrderStore((state) => state.recentByCharacter);
   const recordToolUse = useToolOrderStore((state) => state.recordToolUse);
   const orderedTools = getRecentToolOrder(recentByCharacter, characterId);
-  const recentDashboardTools = orderedTools.slice(0, 3);
   const weightUnit = useWeightUnitStore((state) => state.unit);
+
   const progression = useMemo(
     () =>
       computeCharacterProgression(
@@ -121,22 +275,40 @@ export default function CharacterDetails() {
     [character?.training_days, progressSummary, weightUnit]
   );
 
-  const reduceMotion = useReducedMotion();
-  const xpProgressVal = useSharedValue(0);
+  // Level-up celebration check (persisted per character)
+  useEffect(() => {
+    if (!characterId || !progressSummary || isLoading) {
+      return;
+    }
+    const key = `@gym-planner:char_level:${characterId}`;
+    let active = true;
+    void AsyncStorage.getItem(key).then((stored) => {
+      if (!active) {
+        return;
+      }
+      const prevLevel = stored ? parseInt(stored, 10) : NaN;
+      if (Number.isFinite(prevLevel) && progression.level > prevLevel) {
+        setLevelUpCelebration(progression.level);
+      }
+      void AsyncStorage.setItem(key, String(progression.level));
+    });
+    return () => {
+      active = false;
+    };
+  }, [characterId, isLoading, progressSummary, progression.level]);
+
+  const [slimeFrame, setSlimeFrame] = useState(0);
 
   useEffect(() => {
-    const targetPct = Math.max(0, Math.min(100, Math.round(progression.levelProgress * 100)));
-    xpProgressVal.value = reduceMotion
-      ? targetPct
-      : withTiming(targetPct, {
-          duration: 320,
-          easing: Easing.bezier(0.23, 1, 0.32, 1),
-        });
-  }, [progression.levelProgress, reduceMotion, xpProgressVal]);
+    if (reducedMotion) {
+      return;
+    }
+    const timer = setInterval(() => {
+      setSlimeFrame((prev) => (prev === 0 ? 1 : 0));
+    }, 520);
+    return () => clearInterval(timer);
+  }, [reducedMotion]);
 
-  const xpFillAnimatedStyle = useAnimatedStyle(() => ({
-    width: `${xpProgressVal.value}%`,
-  }));
   const [availableRoutines, setAvailableRoutines] = useState<RoutineWithDetails[]>([]);
   const [isLoadingRoutines, setIsLoadingRoutines] = useState(false);
   const [chooserError, setChooserError] = useState<string | null>(null);
@@ -146,35 +318,6 @@ export default function CharacterDetails() {
   const [pendingRoutineDayId, setPendingRoutineDayId] = useState<string | null>(null);
   const [pendingVariantId, setPendingVariantId] = useState<string | null>(null);
   const [pendingVariantName, setPendingVariantName] = useState<string | null>(null);
-
-  const getToolMeta = useCallback(
-    (toolId: CharacterToolId): string => {
-      switch (toolId) {
-        case "plan":
-          return workoutPlan ? workoutPlan.name : "Create plan";
-        case "history": {
-          const count = progressSummary?.totalWorkouts ?? 0;
-          return `${count} workout${count === 1 ? "" : "s"}`;
-        }
-        case "progress": {
-          const count = progressSummary?.exercises.length ?? 0;
-          return `${count} tracked lift${count === 1 ? "" : "s"}`;
-        }
-        case "nutrition": {
-          const targetProtein =
-            nutritionSummary?.target?.protein_g ??
-            getSuggestedTargetsForCharacter(character?.goal, character?.training_days ?? 4)
-              .protein_g;
-          const loggedProtein = nutritionSummary?.totals.protein_g ?? 0;
-          const proteinLeft = Math.round(targetProtein - loggedProtein);
-          return proteinLeft > 0
-            ? `${proteinLeft}g protein left`
-            : "Protein target hit";
-        }
-      }
-    },
-    [character?.goal, character?.training_days, nutritionSummary, progressSummary, workoutPlan]
-  );
 
   const handleOpenTool = useCallback(
     (toolId: CharacterToolId) => {
@@ -216,7 +359,9 @@ export default function CharacterDetails() {
 
   useFocusEffect(
     useCallback(() => {
-      if (!id || Array.isArray(id)) { return }
+      if (!id || Array.isArray(id)) {
+        return;
+      }
 
       void AsyncStorage.setItem("@gym-planner:last_character_id", id);
 
@@ -228,36 +373,35 @@ export default function CharacterDetails() {
           setError(null);
 
           const characterData = await fetchCharacter(id as string);
-
-          if (!isMounted) { return; }
-
+          if (!isMounted) {
+            return;
+          }
           setCharacter(characterData);
 
-          const [openSession, completedSession, progressData, nutritionData] = await Promise.all([
+          const [openSession, completedSession, progressData] = await Promise.all([
             fetchOpenWorkoutSession(id),
             fetchLatestCompletedSessionToday(id),
             fetchCharacterProgressData(id, characterData.training_days),
-            fetchDailyNutritionSummary(id).catch(() => null),
           ]);
-          if (!isMounted) { return; }
+          if (!isMounted) {
+            return;
+          }
           setInProgressSession(openSession);
           setLatestCompletedToday(completedSession);
           setProgressSummary(progressData);
-          setNutritionSummary(nutritionData);
 
           const workoutPlanData = await fetchCurrentActiveWorkoutPlan(id as string);
-
-          if (!isMounted) { return; }
-
+          if (!isMounted) {
+            return;
+          }
           setWorkoutPlan(workoutPlanData);
 
           if (workoutPlanData) {
             const dayOfWeek = new Date().getDay();
-
             const routineData = await fetchCurrentDayRoutine(workoutPlanData.id, dayOfWeek);
-
-            if (!isMounted) { return; }
-
+            if (!isMounted) {
+              return;
+            }
             setTodayRoutine(routineData);
           } else {
             setTodayRoutine(null);
@@ -265,38 +409,122 @@ export default function CharacterDetails() {
         } catch (err) {
           if (isMounted) {
             console.error("Error in loading the character", err);
-            setError("Failed to load the character");
+            setError("Failed to load the character.");
           }
         } finally {
-          if (isMounted) { setIsLoading(false); }
+          if (isMounted) {
+            setIsLoading(false);
+          }
         }
       }
-      loadCharacter();
+
+      void loadCharacter();
 
       return () => {
         isMounted = false;
-      }
-  }, [id]));
+      };
+    }, [id])
+  );
 
-
+  const bookmarks = useMemo<DossierBookmarkItem[]>(() => {
+    return [
+      {
+        id: "plan",
+        label: "Plan",
+        sub: "Schedule",
+        icon: "calendar",
+        ribbonBg: tokens.colors.surfaces.meadowBase,
+        ribbonLeft: tokens.colors.surfaces.meadowLight,
+        ribbonRight: tokens.colors.surfaces.meadowDeep,
+        textColor: tokens.colors.text.onDark,
+        subColor: tokens.colors.semantic.gralatGreenLight,
+        iconColor: tokens.colors.semantic.gralatGreenLight,
+        height: 78,
+        pageDepth: 0,
+        onPress: () => handleOpenTool("plan"),
+      },
+      {
+        id: "history",
+        label: "Log",
+        sub: "History",
+        icon: "sword",
+        ribbonBg: tokens.colors.rarity.blueShade,
+        ribbonLeft: tokens.colors.semantic.pondBlue,
+        ribbonRight: tokens.colors.rarity.blueDeep,
+        textColor: tokens.colors.text.onDark,
+        subColor: tokens.colors.semantic.pondBlueLight,
+        iconColor: tokens.colors.semantic.pondBlueLight,
+        height: 88,
+        pageDepth: 2,
+        onPress: () => handleOpenTool("history"),
+      },
+      {
+        id: "progress",
+        label: "PRs",
+        sub: "Records",
+        icon: "trophy",
+        ribbonBg: tokens.colors.surfaces.oakBase,
+        ribbonLeft: tokens.colors.surfaces.oakLight,
+        ribbonRight: tokens.colors.surfaces.oakDark,
+        textColor: tokens.colors.text.onLight,
+        subColor: tokens.colors.text.onLight,
+        iconColor: tokens.colors.semantic.gralatGold,
+        height: 82,
+        pageDepth: 1,
+        onPress: () => handleOpenTool("progress"),
+      },
+      {
+        id: "tools",
+        label: "Tools",
+        sub: "More",
+        icon: "shield",
+        ribbonBg: tokens.colors.rarity.redShade,
+        ribbonLeft: tokens.colors.semantic.heartRed,
+        ribbonRight: tokens.colors.rarity.redDeep,
+        textColor: tokens.colors.text.onDark,
+        subColor: tokens.colors.semantic.heartRedLight,
+        iconColor: tokens.colors.semantic.heartRedLight,
+        height: 84,
+        pageDepth: 3,
+        onPress: () => setIsMoreToolsOpen(true),
+      },
+    ];
+  }, [handleOpenTool]);
 
   if (isLoading) {
     return (
-      <SafeAreaView style={[styles.safeArea, { justifyContent: "center", alignItems: "center"}]} >
-        <ActivityIndicator size="large" color="#0f766e" />
-      </SafeAreaView> 
+      <DossierBookShell
+        title="DOSSIER"
+        subtitle="Loading..."
+        onBack={() => router.back()}
+        bookmarks={bookmarks}
+      >
+        <Stack.Screen options={{ headerShown: false }} />
+        <View style={styles.stateBox}>
+          <ActivityIndicator size="large" color={tokens.colors.surfaces.meadowBase} />
+          <Text style={styles.stateText}>Opening character dossier...</Text>
+        </View>
+      </DossierBookShell>
     );
   }
 
   if (error || !character) {
     return (
-      <SafeAreaView style={[styles.safeArea, { justifyContent: "center", alignItems: "center", padding: 20 }]}>
-       <Text style={{ fontSize: 16, fontWeight: "700", color: "#64748b" }}>
-          {error || "Character not found."}
-        </Text>
-      </SafeAreaView>
+      <DossierBookShell
+        title="DOSSIER"
+        subtitle="Unavailable"
+        onBack={() => router.back()}
+        bookmarks={bookmarks}
+      >
+        <Stack.Screen options={{ headerShown: false }} />
+        <View style={styles.stateBox}>
+          <Text style={styles.stateTitle}>{error || "Character not found."}</Text>
+          <OakButton label="Go Back" variant="secondary" onPress={() => router.back()} />
+        </View>
+      </DossierBookShell>
     );
   }
+
   async function openRoutineChooser() {
     if (!characterId || !workoutPlan?.id || isLoadingRoutines) {
       return;
@@ -334,7 +562,7 @@ export default function CharacterDetails() {
     setPendingVariantId(todayRoutine.variantId ?? null);
     setPendingVariantName(todayRoutine.variantName ?? null);
     setIsStartConfirmOpen(true);
-  }
+  };
 
   function handleSelectRoutine(
     routine: Routine & { planned_exercises: PlannedExercise[] },
@@ -350,7 +578,7 @@ export default function CharacterDetails() {
 
   const pendingDisplayName = pendingRoutine
     ? pendingVariantName
-      ? `${pendingRoutine.name} · ${pendingVariantName}`
+      ? `${pendingRoutine.name} - ${pendingVariantName}`
       : pendingRoutine.name
     : "Workout";
 
@@ -396,354 +624,540 @@ export default function CharacterDetails() {
   const isStartingCompletedRoutineAgain =
     pendingDisplayName === latestCompletedToday?.routine_name_snapshot;
 
-  return (
-    // A Safe area View
-    <SafeAreaView style={styles.safeArea} edges={["bottom"]}>
-      <Stack.Screen
-        options={{
-          title: character.name,
-          headerBackTitle: "Back",
-        }}
-      />
-      {/* Screen Shell*/}
-      <View style={styles.screenContainer}>
-        <ScrollView
-          contentContainerStyle={styles.scrollContent}
-          showsVerticalScrollIndicator={false}
-        >
-          {/* Each section of the screen in here */}
+  const tier = getGralatTierForLevel(progression.level);
+  const rankLetter = getGuildRankLetterForLevel(progression.level);
+  const slimeTint = SLIME_TINTS[tunicIdx % SLIME_TINTS.length];
 
-          {/* Character Sheet: Biography, Avatar + Level, Stats, XP Bar, and 4 RPG Attributes */}
-          <View style={styles.characterSheetCard}>
-            <View style={styles.stageRow}>
-              <View style={styles.sideColumn}>
-                <Text style={styles.columnTitle}>Character Biography</Text>
-                <View style={styles.bioGroup}>
-                  <Text style={styles.bioLabel}>Name</Text>
-                  <Text style={styles.bioValue}>
-                    {character.name}
-                  </Text>
-                </View>
-                <View style={styles.bioGroup}>
-                  <Text style={styles.bioLabel}>Goal</Text>
-                  <Text style={styles.bioValue}>
-                    {character.goal ?? "No goal set"}
-                  </Text>
-                </View>
-                <View style={[styles.bioGroup, { borderBottomWidth: 0 }]}>
-                  <Text style={styles.bioLabel}>Training Days</Text>
-                  <Text style={styles.bioValue}>
-                    {character.training_days} days/week
-                  </Text>
-                </View>
+  const slimePalette: Record<string, string> = {
+    K: tokens.colors.hardware.pixelInk,
+    D: slimeTint.deep,
+    S: slimeTint.shade,
+    B: slimeTint.main,
+    L: slimeTint.light,
+    W: tokens.colors.text.onDark,
+  };
+
+  const todayShortLabel = SHORT_WEEKDAYS[new Date().getDay()];
+  const conScore =
+    progression.attributes.find((a) => a.key === "consistency")?.score ?? 100;
+  const isLowConsistency = conScore < 35 && (progressSummary?.totalWorkouts ?? 0) > 0;
+  const activeSlimeFrame = reducedMotion ? 0 : slimeFrame;
+  const activeSlimeRows = isLowConsistency
+    ? activeSlimeFrame === 0
+      ? SLIME_SPRITES.restA.rows
+      : SLIME_SPRITES.restB.rows
+    : activeSlimeFrame === 0
+      ? SLIME_SPRITES.hopA.rows
+      : SLIME_SPRITES.hopB.rows;
+  const isAlmostLevelUp = progression.level < 100 && progression.levelProgress >= 0.85;
+  const hasHeroAura = conScore >= 75 || isAlmostLevelUp;
+  const xpRemainingToNext = Math.max(0, progression.xpForNextLevel - progression.xpIntoLevel);
+
+  const primaryStartLabel = !workoutPlan
+    ? "Create Workout Plan"
+    : todayRoutine?.routine && !todayRoutine.isRestDay
+      ? `Start "${todayRoutine.routine.name}${
+          todayRoutine.variantName ? ` - ${todayRoutine.variantName}` : ""
+        }" (${todayShortLabel})`
+      : `Rest Day (${todayShortLabel}) - Pick Workout`;
+
+  return (
+    <>
+      <Stack.Screen options={{ headerShown: false }} />
+      <DossierBookShell
+        title="DOSSIER"
+        subtitle={character.name}
+        onBack={() => router.back()}
+        backAccessibilityLabel="Back to home"
+        bookmarks={bookmarks}
+        ruledLineCount={22}
+        rightStamp={
+          <View style={styles.pageStampBadge}>
+            <Text style={[styles.pageStampText, tokens.typography.crispPixelText]}>
+              Tier <Text style={{ color: tier.text }}>{rankLetter}</Text>
+            </Text>
+          </View>
+        }
+      >
+        {/* CENTERPIECE GUILD COURTYARD HERO DIORAMA */}
+        <View style={styles.heroCenterStageCard}>
+          <View
+            style={[styles.stageInnerRim, { borderColor: tier.bezel }]}
+            pointerEvents="none"
+            accessibilityElementsHidden
+          />
+          <View
+            style={[styles.stageCorner, styles.cornerTL, { borderColor: tier.bezel }]}
+            accessibilityElementsHidden
+          />
+          <View
+            style={[styles.stageCorner, styles.cornerTR, { borderColor: tier.bezel }]}
+            accessibilityElementsHidden
+          />
+
+          <View style={styles.dioramaViewport}>
+            <View style={styles.skyBandTop} accessibilityElementsHidden />
+            <View style={styles.skyBandMid} accessibilityElementsHidden />
+            <View style={[styles.starDot, { top: 22, left: 96 }]} accessibilityElementsHidden />
+            <View style={[styles.starDotBright, { top: 14, right: 86 }]} accessibilityElementsHidden />
+            <View style={[styles.starDot, { top: 44, left: 74 }]} accessibilityElementsHidden />
+            <View style={styles.starGlintWrap} accessibilityElementsHidden>
+              <PixelStarGlint pixelSize={1} />
+            </View>
+
+            {/* Guild Courtyard Castle Battlement Wall Horizon */}
+            <View style={styles.courtyardWall} accessibilityElementsHidden>
+              <View style={styles.merlonsRow}>
+                {PARAPET_MERLONS.map((m) => (
+                  <View key={m} style={styles.merlonBlock} />
+                ))}
+              </View>
+              <View style={styles.wallBaseStrip} />
+            </View>
+
+            {/* Warm Guild Lantern on Right Horizon Post */}
+            <View style={styles.lanternPostWrap} accessibilityElementsHidden>
+              <View style={styles.lanternHalo} />
+              <PixelIcon name="lantern" pixelSize={2} />
+              <View style={styles.lanternPostStem} />
+            </View>
+
+            <View style={styles.turfFloor} accessibilityElementsHidden>
+              <View style={styles.turfTopEdge} />
+              <View style={[styles.turfTuft, { left: 22, top: 12 }]} />
+              <View style={[styles.turfTuft, { left: 82, top: 28 }]} />
+              <View style={[styles.turfTuft, { right: 48, top: 14 }]} />
+              <View style={[styles.turfTuft, { right: 18, top: 32 }]} />
+              <View style={styles.heroSteppingStone}>
+                <View style={styles.steppingStoneHighlight} />
+              </View>
+            </View>
+
+            {/* Left Column: Level Plate + Circular Gralat Tier Medallion */}
+            <View style={styles.stageLeftHud}>
+              <View style={styles.stageLevelTag}>
+                <Text style={[styles.stageLevelText, tokens.typography.crispPixelText]}>
+                  Lv.{progression.level}
+                </Text>
               </View>
 
-              <View style={styles.avatarColumn}>
-                <View style={styles.avatarBox}>
-                  {character.image_url ? (
+              <View style={styles.stageMedallionWrap}>
+                <PixelSprite
+                  rows={MEDALLION_RING_ROWS}
+                  palette={MEDALLION_PALETTE}
+                  pixelSize={2}
+                />
+                <View style={styles.medallionContent}>
+                  <PixelGralat color={tier.gem} pixelSize={3} />
+                </View>
+              </View>
+            </View>
+
+            {/* Dead-Center Hero Sprite (reacts to tier, high CON / near level-up aura, or low CON) */}
+            <Pressable
+              onPress={() => setTunicIdx((curr) => (curr + 1) % SLIME_TINTS.length)}
+              onFocus={() => setIsStageFocused(true)}
+              onBlur={() => setIsStageFocused(false)}
+              accessibilityRole="button"
+              accessibilityLabel={`${character.name} slime sprite. Tap to cycle color preview.`}
+              style={({ pressed }) => [
+                styles.heroCenterWrap,
+                pressed && !reducedMotion && styles.heroSpritePressed,
+                isStageFocused && styles.heroSpriteFocused,
+                Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null,
+              ]}
+            >
+              {hasHeroAura ? (
+                <View style={styles.heroAuraGlow} accessibilityElementsHidden />
+              ) : null}
+              <View style={styles.heroGroundShadow} accessibilityElementsHidden />
+              <View style={isLowConsistency ? styles.heroDimmed : undefined}>
+                {character.image_url ? (
+                  <View style={styles.customAvatarFrame}>
                     <Image
                       source={{ uri: character.image_url }}
-                      style={styles.avatarImage}
+                      style={styles.customAvatarImage}
                       resizeMode="cover"
                     />
-                  ) : (
-                    <>
-                      <View style={styles.avatarGlow} />
-                      <View style={styles.levelBadge}>
-                        <Text style={styles.levelBadgeText}>LV. {progression.level}</Text>
-                      </View>
-                      <Text style={styles.avatarInitials}>
-                        {getCharacterInitials(character.name)}
-                      </Text>
-                      <Text style={styles.avatarRankText} numberOfLines={1}>
-                        {progression.title}
-                      </Text>
-                    </>
-                  )}
-                </View>
+                  </View>
+                ) : (
+                  <PixelSprite
+                    rows={activeSlimeRows}
+                    palette={slimePalette}
+                    pixelSize={4}
+                    accessibilityLabel={`${character.name} slime testing dummy`}
+                  />
+                )}
               </View>
+            </Pressable>
 
-              <View style={styles.sideColumn}>
-                <Text style={styles.columnTitle}>Character Stats</Text>
-                <View style={styles.statGroup}>
-                  <Text style={styles.statValue}>
-                    {progressSummary?.currentStreak ?? 0}
-                  </Text>
-                  <Text style={styles.statLabel}>Active Streak</Text>
-                </View>
-                <View style={styles.statGroup}>
-                  <Text style={styles.statValue}>
-                    {progressSummary?.totalSets ?? 0}
-                  </Text>
-                  <Text style={styles.statLabel}>Sets Done</Text>
-                </View>
-                <View style={styles.statGroup}>
-                  <Text style={styles.statValue}>
-                    {(progressSummary?.totalVolumeLb ?? 0).toLocaleString()} {weightUnit}
-                  </Text>
-                  <Text style={styles.statLabel}>Volume</Text>
-                </View>
-                <View style={styles.statGroup}>
-                  <Text style={styles.statValue}>
-                    {progressSummary?.totalWorkouts ?? 0}
-                  </Text>
-                  <Text style={styles.statLabel}>Workouts</Text>
-                </View>
-              </View>
-            </View>
-
-            {/* XP Progress Bar */}
-            <View style={styles.xpSection}>
-              <View style={styles.xpHeaderRow}>
-                <Text style={styles.xpRankText}>
-                  XP to Lv. {progression.level + 1}
+            {/* Top-Right: Labeled Hanger Customize Button */}
+            <View style={styles.stageRightHud}>
+              <Pressable
+                onPress={() => setTunicIdx((curr) => (curr + 1) % SLIME_TINTS.length)}
+                onFocus={() => setIsHangerFocused(true)}
+                onBlur={() => setIsHangerFocused(false)}
+                accessibilityRole="button"
+                accessibilityLabel="Customize character look"
+                style={({ pressed }) => [
+                  styles.hangerBtn,
+                  pressed && styles.hangerBtnPressed,
+                  pressed && !reducedMotion && styles.hangerBtnPressedShift,
+                  isHangerFocused && styles.hangerBtnFocused,
+                  Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null,
+                ]}
+              >
+                <PixelIcon name="hanger" pixelSize={2} />
+                <Text style={[styles.hangerCaption, tokens.typography.crispPixelText]}>
+                  Look
                 </Text>
-                <Text style={styles.xpNumbersText}>
-                  {progression.xpIntoLevel} / {progression.xpForNextLevel} XP
+              </Pressable>
+            </View>
+          </View>
+
+          {/* Integrated 16-Segment Pixel XP Bar + Almost-There Nudge */}
+          <View style={styles.stageXpBand}>
+            {isAlmostLevelUp ? (
+              <View style={styles.almostUpBanner}>
+                <PixelStarGlint pixelSize={1} />
+                <Text style={[styles.almostUpText, tokens.typography.crispPixelText]}>
+                  Almost Lv. {progression.level + 1} - {xpRemainingToNext} XP left
                 </Text>
               </View>
-              <View style={styles.xpTrack}>
-                <Animated.View style={[styles.xpFill, xpFillAnimatedStyle]} />
-              </View>
-            </View>
+            ) : null}
+            <GraalXpBar
+              level={progression.level}
+              label={`XP to Lv. ${progression.level + 1}`}
+              valueLabel={`${progression.xpIntoLevel} / ${progression.xpForNextLevel} XP`}
+              progress={progression.levelProgress}
+            />
+          </View>
 
-            {/* 4 RPG Attributes */}
-            <View style={styles.attributesGrid}>
-              {progression.attributes.map((attr) => {
-                const darkColor = DARK_ATTR_COLORS[attr.key];
-                return (
-                  <View key={attr.key} style={styles.attributeItem}>
-                    <View style={styles.attributeTopRow}>
-                      <Text style={styles.attributeLabel}>
-                        <Text style={[styles.attributeCode, { color: darkColor }]}>
-                          {attr.shortLabel}
-                        </Text>{" "}
-                        {attr.label}
-                      </Text>
-                      <Text style={styles.attributeScore}>{attr.score}</Text>
-                    </View>
-                    <View style={styles.attributeTrack}>
-                      <View
-                        style={[
-                          styles.attributeFill,
-                          {
-                            width: `${Math.max(attr.score > 0 ? 4 : 0, attr.score)}%`,
-                            backgroundColor: darkColor,
-                          },
-                        ]}
-                      />
-                    </View>
-                    <Text style={styles.attributeDetail} numberOfLines={1}>
-                      {attr.detail}
+          {/* Primary Routine Action Pinned Directly to Hero Stage */}
+          <View style={styles.stageStartBand}>
+            {inProgressSession ? (
+              <OakButton
+                label={`Resume "${inProgressSession.routine_name_snapshot}"`}
+                variant="primary"
+                onPress={() =>
+                  router.push({
+                    pathname: "/sessions/active",
+                    params: {
+                      characterId: characterId ?? "",
+                      sessionId: inProgressSession.id,
+                      routineId: inProgressSession.routine_id ?? "",
+                      routineDayId: inProgressSession.routine_day_id ?? "",
+                      variantId: inProgressSession.variant_id ?? "",
+                      routineName: inProgressSession.routine_name_snapshot,
+                    },
+                  })
+                }
+                leftIcon={
+                  <PixelIcon
+                    name="play"
+                    color={tokens.colors.text.onLight}
+                    accentColor={tokens.colors.semantic.gralatGold}
+                    pixelSize={2}
+                  />
+                }
+                style={styles.fullWidthBtn}
+              />
+            ) : latestCompletedToday ? (
+              <View style={styles.completedStageStack}>
+                <Pressable
+                  onPress={() => router.push(`/characters/${characterId ?? ""}/history`)}
+                  accessibilityRole="button"
+                  accessibilityLabel="View completed workout in history"
+                  style={({ pressed }) => [
+                    styles.completedBanner,
+                    pressed && styles.completedBannerPressed,
+                  ]}
+                >
+                  <PixelIcon name="check" pixelSize={2} />
+                  <View style={styles.completedBannerCopy}>
+                    <Text
+                      style={[styles.completedBannerTitle, tokens.typography.crispPixelText]}
+                      numberOfLines={1}
+                    >
+                      {latestCompletedToday.routine_name_snapshot}
+                    </Text>
+                    <Text style={styles.completedBannerMeta} numberOfLines={1}>
+                      Done today, {latestCompletedToday.total_sets} sets,{" "}
+                      {latestCompletedToday.duration_minutes} min
                     </Text>
                   </View>
-                );
-              })}
-            </View>
-          </View>
+                  <PixelIcon
+                    name="chevron"
+                    color={tokens.colors.semantic.gralatGreenLight}
+                    pixelSize={1}
+                  />
+                </Pressable>
 
-          {inProgressSession ? (
-            <TactilePressable
-              style={[styles.ctaSection, styles.resumeCard]}
-              pressedScale={0.975}
-              onPress={() =>
-                router.push({
-                  pathname: "/sessions/active",
-                  params: {
-                    characterId: Array.isArray(id) ? id[0] : id,
-                    sessionId: inProgressSession.id,
-                    routineId: inProgressSession.routine_id ?? "",
-                    routineDayId: inProgressSession.routine_day_id ?? "",
-                    variantId: inProgressSession.variant_id ?? "",
-                    routineName: inProgressSession.routine_name_snapshot,
-                  },
-                })
-              }
-            >
-              <View style={styles.ctaIconBadge}>
-                <Ionicons name="play" size={18} color="#ffffff" />
-              </View>
-              <View style={styles.ctaCopy}>
-                <Text style={styles.ctaLabel}>WORKOUT IN PROGRESS</Text>
-                <Text style={styles.ctaTitle} numberOfLines={1}>
-                  Resume &quot;{inProgressSession.routine_name_snapshot}&quot;
-                </Text>
-              </View>
-              <Ionicons name="arrow-forward" size={19} color="#ffffff" />
-            </TactilePressable>
-          ) : latestCompletedToday ? (
-            <View style={styles.completedWrapper}>
-              <TactilePressable
-                style={[styles.ctaSection, styles.completedCard]}
-                pressedScale={0.98}
-                onPress={() => router.push(`/characters/${id}/history`)}
-              >
-                <View style={styles.ctaCopy}>
-                  <Text style={styles.completedOverline}>TODAY&apos;S WORKOUT COMPLETE ✓</Text>
-                  <Text style={styles.completedTitle} numberOfLines={1}>
-                    {latestCompletedToday.routine_name_snapshot}
-                  </Text>
-                  <Text style={styles.completedMeta}>
-                    {latestCompletedToday.total_sets} sets · {latestCompletedToday.duration_minutes} min
-                  </Text>
-                </View>
-                <Ionicons name="chevron-forward" size={18} color={theme.colors.accentDark} />
-              </TactilePressable>
-              <TouchableOpacity
-                style={styles.secondaryActionButton}
-                onPress={() => void openRoutineChooser()}
-                accessibilityRole="button"
-              >
-                <Text style={styles.secondaryActionText}>Log Another Workout</Text>
-              </TouchableOpacity>
-            </View>
-          ) : (
-            <TactilePressable
-              style={styles.ctaSection}
-              pressedScale={0.975}
-              onPress={handlePrimaryAction}
-            >
-              <View style={styles.ctaIconBadge}>
-                <Ionicons
-                  name={!workoutPlan ? "add" : "play"}
-                  size={18}
-                  color="#ffffff"
+                <OakButton
+                  label="Log Another Workout"
+                  variant="secondary"
+                  onPress={() => void openRoutineChooser()}
+                  style={styles.fullWidthBtn}
                 />
               </View>
-              <View style={styles.ctaCopy}>
-                <Text style={styles.ctaLabel}>
-                  {todayRoutine?.isRestDay
-                    ? "Recovery"
-                    : todayRoutine?.routine
-                      ? "Today's Routine"
-                      : "Workout"}
-                </Text>
-                <Text style={styles.ctaTitle} numberOfLines={1}>
-                  {!workoutPlan
-                    ? "Create a Workout Plan"
-                    : todayRoutine?.routine && !todayRoutine.isRestDay
-                      ? `Start "${todayRoutine.routine.name}${
-                          todayRoutine.variantName ? ` · ${todayRoutine.variantName}` : ""
-                        }"`
-                      : "Start a Workout"}
-                </Text>
-              </View>
-              <Ionicons name="arrow-forward" size={19} color="#ffffff" />
-            </TactilePressable>
-          )}
-         
+            ) : (
+              <OakButton
+                label={primaryStartLabel}
+                variant="primary"
+                onPress={handlePrimaryAction}
+                leftIcon={
+                  <PixelIcon
+                    name={!workoutPlan ? "plus" : "play"}
+                    color={tokens.colors.text.onLight}
+                    accentColor={tokens.colors.semantic.gralatGold}
+                    pixelSize={2}
+                  />
+                }
+                style={styles.fullWidthBtn}
+              />
+            )}
+          </View>
+        </View>
 
-          {/* The Action grid section: top 3 most recent tools + More Tools launcher */}
-          <View style={styles.gridSection}>
-            <View style={styles.actionGrid}>
-              {recentDashboardTools.map((toolId) => {
-                const tool = CHARACTER_TOOLS[toolId];
-                return (
-                  <TactilePressable
-                    key={tool.id}
-                    style={styles.actionTile}
-                    pressedScale={0.97}
-                    onPress={() => handleOpenTool(tool.id)}
-                    accessibilityRole="button"
-                    accessibilityLabel={tool.modalLabel}
-                  >
-                    <View style={styles.tileTopRow}>
-                      <Text style={styles.actionTitle}>{tool.tileTitle}</Text>
-                      <View
-                        style={[
-                          styles.tileIconBubble,
-                          { backgroundColor: tool.iconBg },
-                        ]}
-                      >
-                        <Ionicons
-                          name={tool.tileIcon}
-                          size={22}
-                          color={tool.iconColor}
-                        />
-                      </View>
-                    </View>
-                    <View style={styles.tilePill}>
-                      <Text style={styles.actionMeta} numberOfLines={1}>
-                        {getToolMeta(tool.id)}
-                      </Text>
-                    </View>
-                  </TactilePressable>
-                );
-              })}
-
-              <TactilePressable
-                style={styles.actionTile}
-                pressedScale={0.97}
-                onPress={() => setIsMoreToolsOpen(true)}
-                accessibilityRole="button"
-                accessibilityLabel="More Tools"
-              >
-                <View style={styles.tileTopRow}>
-                  <Text style={styles.actionTitle}>More{"\n"}Tools</Text>
-                  <View style={[styles.tileIconBubble, styles.tileIconNeutral]}>
-                    <Ionicons name="grid" size={20} color="#475569" />
-                  </View>
-                </View>
-                <View style={styles.tilePill}>
-                  <Text style={styles.actionMeta} numberOfLines={1}>
-                    {orderedTools.length} tools
-                  </Text>
-                </View>
-              </TactilePressable>
+        {/* UNIFIED RULED INK ADVENTURER LEDGER */}
+        <View style={styles.unifiedLedgerCard}>
+          <View style={styles.ledgerBioRow}>
+            <View style={styles.bioStripCell}>
+              <Text style={styles.bioStripLabel}>Goal</Text>
+              <Text style={styles.bioStripVal} numberOfLines={1}>
+                {character.goal ?? "No goal"}
+              </Text>
+            </View>
+            <View style={styles.ledgerVertDivider} />
+            <View style={styles.bioStripCell}>
+              <Text style={styles.bioStripLabel}>Split</Text>
+              <Text style={styles.bioStripVal} numberOfLines={1}>
+                {character.training_days} days/wk
+              </Text>
             </View>
           </View>
-        </ScrollView>
-      </View>
 
+          <View style={styles.ledgerHorizRule} accessibilityElementsHidden />
+
+          <View style={styles.ledgerStatsRow}>
+            <View style={styles.inkStatCell}>
+              <View style={styles.inkStatTop}>
+                <PixelYinYangOrb tone="heart" pixelSize={1} />
+                <Text style={[styles.inkStatNum, tokens.typography.crispPixelText]}>
+                  {progressSummary?.currentStreak ?? 0}d
+                </Text>
+              </View>
+              <Text style={styles.inkStatLabel}>Streak</Text>
+            </View>
+
+            <View style={styles.ledgerVertDivider} />
+
+            <View style={styles.inkStatCell}>
+              <View style={styles.inkStatTop}>
+                <PixelIcon name="fist" pixelSize={1} />
+                <Text style={[styles.inkStatNum, tokens.typography.crispPixelText]}>
+                  {progressSummary?.totalWorkouts ?? 0}
+                </Text>
+              </View>
+              <Text style={styles.inkStatLabel}>Runs</Text>
+            </View>
+
+            <View style={styles.ledgerVertDivider} />
+
+            <View style={styles.inkStatCell}>
+              <View style={styles.inkStatTop}>
+                <PixelIcon name="bomb" pixelSize={1} />
+                <Text style={[styles.inkStatNum, tokens.typography.crispPixelText]}>
+                  {progressSummary?.totalSets ?? 0}
+                </Text>
+              </View>
+              <Text style={styles.inkStatLabel}>Sets</Text>
+            </View>
+
+            <View style={styles.ledgerVertDivider} />
+
+            <View style={styles.inkStatCell}>
+              <View style={styles.inkStatTop}>
+                <PixelGralat color="gold" pixelSize={1} />
+                <Text style={[styles.inkStatNum, tokens.typography.crispPixelText]}>
+                  {formatCompactVolume(progressSummary?.totalVolumeLb ?? 0)}
+                </Text>
+              </View>
+              <Text style={styles.inkStatLabel}>All {weightUnit}</Text>
+            </View>
+          </View>
+        </View>
+
+        {/* Hand-Drawn Section Divider with Pixel Scribble & Tally Doodles */}
+        <View style={styles.scribbleHeaderRow}>
+          <Text style={[styles.inkSectionTitle, tokens.typography.crispPixelText]}>
+            Pinned Records
+          </Text>
+          <View style={styles.doodleCluster} accessibilityElementsHidden>
+            <PixelSprite rows={SCRIBBLE_WAVE_ROWS} palette={DOODLE_PALETTE} pixelSize={1} />
+            <PixelSprite rows={TALLY_DOODLE_ROWS} palette={DOODLE_PALETTE} pixelSize={1} />
+          </View>
+        </View>
+
+        {/* 2x2 Pinned Dark Stat Plates with Parchment Tape & Brass Corner Tacks */}
+        <View style={styles.attrGrid}>
+          {progression.attributes.map((attr) => {
+            const visual = ATTR_THEME[attr.key];
+            const hasDelta = attr.weeklyDelta !== null && attr.weeklyDelta !== 0;
+            const isPositiveDelta = (attr.weeklyDelta ?? 0) > 0;
+
+            return (
+              <Pressable
+                key={attr.key}
+                onPress={() => setSelectedStat(attr)}
+                accessibilityRole="button"
+                accessibilityLabel={`${attr.label}, ${attr.score} out of 100, Rank ${attr.rankLetter}. Tap for breakdown and tips.`}
+                style={({ pressed }) => [
+                  styles.attrNoteBox,
+                  pressed && styles.attrNoteBoxPressed,
+                  pressed && !reducedMotion && styles.attrNoteBoxShift,
+                  Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null,
+                ]}
+              >
+                {/* Parchment tape strip pinning card to page */}
+                <View style={styles.parchmentTape} accessibilityElementsHidden />
+                {/* Brass corner tacks */}
+                <View style={[styles.brassTack, { top: 5, left: 5 }]} accessibilityElementsHidden />
+                <View style={[styles.brassTack, { top: 5, right: 5 }]} accessibilityElementsHidden />
+                <View
+                  style={[styles.attrTopAccent, { backgroundColor: visual.color }]}
+                  accessibilityElementsHidden
+                />
+                <View style={styles.attrHeaderRow}>
+                  <View style={styles.attrCodeCluster}>
+                    <Text
+                      style={[
+                        styles.attrShort,
+                        tokens.typography.crispPixelText,
+                        { color: visual.shine },
+                      ]}
+                    >
+                      {attr.shortLabel}
+                    </Text>
+                    <View
+                      style={[
+                        styles.attrRankChip,
+                        { borderColor: visual.color },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.attrRankChipText,
+                          tokens.typography.crispPixelText,
+                          { color: visual.shine },
+                        ]}
+                      >
+                        {attr.rankLetter}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.attrScoreCluster}>
+                    {hasDelta ? (
+                      <Text
+                        style={[
+                          styles.attrDeltaText,
+                          tokens.typography.crispPixelText,
+                          isPositiveDelta ? styles.deltaUp : styles.deltaDown,
+                        ]}
+                      >
+                        {isPositiveDelta ? `+${attr.weeklyDelta}` : `${attr.weeklyDelta}`}
+                      </Text>
+                    ) : null}
+                    <Text style={[styles.attrScore, tokens.typography.crispPixelText]}>
+                      {attr.score}
+                      <Text style={styles.attrScoreCap}>/100</Text>
+                    </Text>
+                  </View>
+                </View>
+
+                <Text style={styles.attrName} numberOfLines={1}>
+                  {attr.label}
+                </Text>
+
+                <SegmentedAttributeBar
+                  score={attr.score}
+                  color={visual.color}
+                  shine={visual.shine}
+                />
+
+                <Text style={styles.attrDetail} numberOfLines={1}>
+                  {attr.detail}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </DossierBookShell>
+
+      {/* Choose a Routine Modal */}
       <Modal
         visible={isChooserOpen}
         transparent
-        animationType="fade"
+        animationType={reducedMotion ? "none" : "fade"}
         onRequestClose={() => {
           if (!isLoadingRoutines) {
             setIsChooserOpen(false);
           }
         }}
       >
-        <View style={styles.confirmModalOverlay}>
-          <View style={styles.chooserModalCard}>
-            <Text style={styles.confirmModalTitle}>Choose a Routine</Text>
-            <Text style={styles.confirmModalMessage}>Select a routine to begin your workout.</Text>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <Text style={[styles.modalTitle, tokens.typography.crispPixelText]}>
+              Choose a Routine
+            </Text>
+            <Text style={styles.modalMessage}>
+              Select a routine to begin your workout.
+            </Text>
 
             {isLoadingRoutines ? (
-              <ActivityIndicator size="small" color="#0f766e" />
+              <ActivityIndicator size="small" color={tokens.colors.surfaces.meadowBase} />
             ) : chooserError ? (
-              <Text style={styles.chooserError}>{chooserError}</Text>
+              <Text style={styles.modalError}>{chooserError}</Text>
             ) : availableRoutines.length > 0 ? (
               <ScrollView style={styles.routinesList}>
                 {availableRoutines.map((routine) => (
                   <View key={routine.id} style={styles.routineOptionGroup}>
-                    <TouchableOpacity
-                      style={styles.routineOption}
+                    <Pressable
                       onPress={() => handleSelectRoutine(routine, null)}
                       accessibilityRole="button"
+                      style={({ pressed }) => [
+                        styles.routineOption,
+                        pressed && styles.routineOptionPressed,
+                      ]}
                     >
                       <Text style={styles.routineOptionName}>
                         {routine.name}
                         {routine.routine_variants.length > 0 ? " (Base)" : ""}
                       </Text>
                       {routine.description ? (
-                        <Text style={styles.routineOptionDescription}>{routine.description}</Text>
+                        <Text style={styles.routineOptionDescription}>
+                          {routine.description}
+                        </Text>
                       ) : null}
-                    </TouchableOpacity>
+                    </Pressable>
+
                     {routine.routine_variants.length > 0 ? (
                       <View style={styles.chooserVariantsRow}>
                         {routine.routine_variants.map((variant) => (
-                          <TouchableOpacity
+                          <Pressable
                             key={variant.id}
-                            style={styles.chooserVariantChip}
                             onPress={() => handleSelectRoutine(routine, variant)}
                             accessibilityRole="button"
+                            style={({ pressed }) => [
+                              styles.chooserVariantChip,
+                              pressed && styles.chooserVariantChipPressed,
+                            ]}
                           >
                             <Text style={styles.chooserVariantChipText}>
                               {variant.name}
                             </Text>
-                          </TouchableOpacity>
+                          </Pressable>
                         ))}
                       </View>
                     ) : null}
@@ -751,17 +1165,18 @@ export default function CharacterDetails() {
                 ))}
               </ScrollView>
             ) : (
-              <Text style={styles.chooserError}>No routines are available in this plan.</Text>
+              <Text style={styles.modalError}>
+                No routines are available in this plan.
+              </Text>
             )}
 
-            <TouchableOpacity
-              style={[styles.confirmButton, styles.confirmCancelBtn]}
-              onPress={() => setIsChooserOpen(false)}
+            <OakButton
+              label="Cancel"
+              variant="secondary"
               disabled={isLoadingRoutines}
-              accessibilityRole="button"
-            >
-              <Text style={styles.confirmCancelText}>Cancel</Text>
-            </TouchableOpacity>
+              onPress={() => setIsChooserOpen(false)}
+              style={styles.fullWidthBtn}
+            />
           </View>
         </View>
       </Modal>
@@ -773,25 +1188,113 @@ export default function CharacterDetails() {
         onSelectTool={handleOpenTool}
       />
 
+      {/* Stat Breakdown & Coaching Modal */}
+      <Modal
+        visible={selectedStat !== null}
+        transparent
+        animationType={reducedMotion ? "none" : "fade"}
+        onRequestClose={() => setSelectedStat(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            {selectedStat ? (
+              <>
+                <View style={styles.statModalTopRow}>
+                  <Text style={[styles.modalTitle, tokens.typography.crispPixelText]}>
+                    {selectedStat.shortLabel} - {selectedStat.label}
+                  </Text>
+                  <View style={styles.statModalRankBadge}>
+                    <Text style={[styles.statModalRankText, tokens.typography.crispPixelText]}>
+                      Rank {selectedStat.rankLetter}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.statModalScoreBox}>
+                  <Text style={[styles.statModalBigScore, tokens.typography.crispPixelText]}>
+                    {selectedStat.score} / 100
+                  </Text>
+                  <Text style={styles.statModalDetail}>{selectedStat.detail}</Text>
+                </View>
+
+                <View style={styles.statModalSection}>
+                  <Text style={styles.statModalLabel}>How it is scored</Text>
+                  <Text style={styles.statModalBody}>{selectedStat.howItWorks}</Text>
+                </View>
+
+                <View style={styles.statModalTipBox}>
+                  <Text style={styles.statModalTipHeading}>How to raise it</Text>
+                  <Text style={styles.statModalTipBody}>{selectedStat.nextTip}</Text>
+                </View>
+
+                <OakButton
+                  label="Got it"
+                  variant="primary"
+                  onPress={() => setSelectedStat(null)}
+                  style={styles.fullWidthBtn}
+                />
+              </>
+            ) : null}
+          </View>
+        </View>
+      </Modal>
+
+      {/* Level-Up Celebration Modal */}
+      <Modal
+        visible={levelUpCelebration !== null}
+        transparent
+        animationType={reducedMotion ? "none" : "fade"}
+        onRequestClose={() => setLevelUpCelebration(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <View style={styles.levelUpCenter}>
+              <PixelGralat
+                color={getGralatTierForLevel(levelUpCelebration ?? progression.level).gem}
+                pixelSize={3}
+              />
+              <Text style={[styles.modalTitle, tokens.typography.crispPixelText]}>
+                LEVEL UP!
+              </Text>
+              <Text style={styles.levelUpSub}>
+                Reached Lv. {levelUpCelebration} - Tier{" "}
+                {getGuildRankLetterForLevel(levelUpCelebration ?? progression.level)} (
+                {progression.title})
+              </Text>
+              <Text style={styles.modalMessage}>
+                XP multiplier active: {progression.xpMultiplier.toFixed(2)}x from your 4 stats.
+              </Text>
+            </View>
+            <OakButton
+              label="Continue"
+              variant="primary"
+              onPress={() => setLevelUpCelebration(null)}
+              style={styles.fullWidthBtn}
+            />
+          </View>
+        </View>
+      </Modal>
+
+      {/* Start Workout Confirmation Modal */}
       <Modal
         visible={isStartConfirmOpen}
         transparent
-        animationType="fade"
+        animationType={reducedMotion ? "none" : "fade"}
         onRequestClose={() => {
           if (!isStartingWorkout) {
             setIsStartConfirmOpen(false);
           }
         }}
       >
-        <View style={styles.confirmModalOverlay}>
-          <View style={styles.confirmModalCard}>
-            <Text style={styles.confirmModalTitle}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <Text style={[styles.modalTitle, tokens.typography.crispPixelText]}>
               {isStartingCompletedRoutineAgain
                 ? "Begin Another Workout?"
                 : `Start ${pendingDisplayName}?`}
             </Text>
 
-            <Text style={styles.confirmModalMessage}>
+            <Text style={styles.modalMessage}>
               {pendingRoutine?.planned_exercises?.length || 0} exercises planned.
               {"\n\n"}
               {isStartingCompletedRoutineAgain
@@ -799,556 +1302,868 @@ export default function CharacterDetails() {
                 : "Your session and workout timer will begin once you confirm."}
             </Text>
 
-            <View style={styles.confirmModalActions}>
-              <TouchableOpacity
-                style={[styles.confirmButton, styles.confirmCancelBtn]}
+            <View style={styles.modalActionsRow}>
+              <OakButton
+                label="Cancel"
+                variant="secondary"
+                disabled={isStartingWorkout}
                 onPress={() => setIsStartConfirmOpen(false)}
+                style={styles.modalActionBtn}
+              />
+              <OakButton
+                label={isStartingWorkout ? "Starting..." : "Begin"}
+                variant="primary"
                 disabled={isStartingWorkout}
-                activeOpacity={0.7}
-                accessibilityRole="button"
-              >
-                <Text style={styles.confirmCancelText}>Cancel</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[styles.confirmButton, styles.confirmStartBtn]}
                 onPress={() => void handleConfirmStart()}
-                activeOpacity={0.7}
-                disabled={isStartingWorkout}
-                accessibilityRole="button"
-              >
-                <Text style={styles.confirmStartText}>
-                  {isStartingWorkout ? "Starting..." : "Begin Workout"}
-                </Text>
-              </TouchableOpacity>
+                style={styles.modalActionBtn}
+              />
             </View>
           </View>
         </View>
       </Modal>
-    </SafeAreaView>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: theme.colors.bg,
-  },
-  screenContainer: {
-    flex: 1,
-  },
-  scrollContent: {
-    flexGrow: 1,
-    paddingHorizontal: 18,
-    paddingTop: 14,
-    paddingBottom: 32,
-    gap: 14,
-  },
-  characterSheetCard: {
-    backgroundColor: "#0f2926",
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: "#1d4540",
-    padding: 16,
-    gap: 14,
-    boxShadow: "0px 10px 26px rgba(15, 41, 38, 0.22)",
-    elevation: 5,
-  },
-  stageRow: {
-    flexDirection: "row",
-    alignItems: "stretch",
-    justifyContent: "space-between",
-    gap: 10,
-  },
-  sideColumn: {
-    flex: 1,
-    justifyContent: "space-between",
-  },
-  columnTitle: {
-    fontSize: 10,
-    fontWeight: "800",
-    color: "#5eead4",
-    letterSpacing: 0.5,
-    marginBottom: 8,
-    textTransform: "uppercase",
-    minHeight: 26,
-  },
-  bioGroup: {
-    gap: 2,
-    paddingBottom: 9,
-    borderBottomWidth: 1,
-    borderBottomColor: "rgba(255, 255, 255, 0.08)",
-  },
-  bioLabel: {
-    fontSize: 9,
-    fontWeight: "700",
-    color: "rgba(204, 251, 241, 0.6)",
-    textTransform: "uppercase",
-    letterSpacing: 0.4,
-  },
-  bioValue: {
-    fontSize: 13,
-    fontWeight: "700",
-    lineHeight: 18,
-    color: "#ffffff",
-  },
-  avatarColumn: {
-    flex: 1.25,
+  stateBox: {
     alignItems: "center",
     justifyContent: "center",
+    paddingVertical: tokens.spacing.xl,
+    gap: tokens.spacing.md,
   },
-  avatarBox: {
-    width: "100%",
-    flex: 1,
-    maxHeight: 210,
-    backgroundColor: "rgba(20, 184, 166, 0.12)",
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: "rgba(94, 234, 212, 0.28)",
-    alignItems: "center",
-    justifyContent: "center",
-    padding: 10,
-    overflow: "hidden",
-  },
-  avatarImage: {
-    width: "100%",
-    height: "100%",
-    borderRadius: 10,
-  },
-  avatarGlow: {
-    position: "absolute",
-    width: "84%",
-    height: "84%",
-    borderRadius: 999,
-    backgroundColor: "rgba(45, 212, 191, 0.14)",
-  },
-  avatarInitials: {
-    color: "#ffffff",
-    fontSize: 34,
-    fontWeight: "900",
-    lineHeight: 40,
-    letterSpacing: -0.6,
-  },
-  avatarPlaceholderText: {
-    marginTop: 4,
-    fontSize: 10,
-    fontWeight: "800",
-    color: "#5eead4",
+  stateTitle: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.cardTitle.fontSize,
+    lineHeight: tokens.typography.roles.cardTitle.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.onLight,
     textAlign: "center",
-    textTransform: "uppercase",
   },
-  levelBadge: {
-    paddingHorizontal: 9,
-    paddingVertical: 3,
-    borderRadius: 999,
-    backgroundColor: "#2dd4bf",
-    marginBottom: 6,
-  },
-  levelBadgeText: {
-    color: "#0b2421",
-    fontSize: 10,
-    fontWeight: "900",
-    letterSpacing: 0.6,
-  },
-  avatarRankText: {
-    marginTop: 4,
-    fontSize: 10,
-    fontWeight: "800",
-    color: "#5eead4",
-    textAlign: "center",
-    textTransform: "uppercase",
-    letterSpacing: 0.6,
-  },
-  xpSection: {
-    gap: 6,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: "rgba(255, 255, 255, 0.1)",
-  },
-  xpHeaderRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-  },
-  xpRankText: {
-    fontSize: 12,
-    fontWeight: "800",
-    color: "#ffffff",
-  },
-  xpNumbersText: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: "#99f6e4",
-  },
-  xpTrack: {
-    height: 7,
-    borderRadius: 999,
-    backgroundColor: "rgba(255, 255, 255, 0.12)",
-    overflow: "hidden",
-  },
-  xpFill: {
-    height: "100%",
-    borderRadius: 999,
-    backgroundColor: "#2dd4bf",
-  },
-  attributesGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "space-between",
-    rowGap: 8,
-  },
-  attributeItem: {
-    width: "48.4%",
-    backgroundColor: "rgba(255, 255, 255, 0.06)",
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
-    borderRadius: 12,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    gap: 4,
-  },
-  attributeTopRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  attributeLabel: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: "#e2e8f0",
-  },
-  attributeCode: {
-    fontSize: 11,
-    fontWeight: "900",
-  },
-  attributeScore: {
-    fontSize: 12,
-    fontWeight: "900",
-    color: "#ffffff",
-  },
-  attributeTrack: {
-    height: 5,
-    borderRadius: 999,
-    backgroundColor: "rgba(255, 255, 255, 0.12)",
-    overflow: "hidden",
-  },
-  attributeFill: {
-    height: "100%",
-    borderRadius: 999,
-  },
-  attributeDetail: {
-    fontSize: 10,
-    fontWeight: "600",
-    color: "rgba(204, 251, 241, 0.72)",
-  },
-  statGroup: {
-    gap: 1,
-    paddingBottom: 7,
-    borderBottomWidth: 1,
-    borderBottomColor: "rgba(255, 255, 255, 0.08)",
-  },
-  statValue: {
-    fontSize: 15,
-    fontWeight: "900",
-    lineHeight: 19,
-    color: "#ffffff",
-  },
-  statLabel: {
-    fontSize: 9,
-    fontWeight: "700",
-    color: "rgba(204, 251, 241, 0.6)",
-    textTransform: "uppercase",
-    letterSpacing: 0.3,
-  },
-  ctaSection: {
-    minHeight: 70,
-    backgroundColor: theme.colors.accentDark,
-    borderRadius: 20,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-    boxShadow: "0px 8px 20px rgba(15, 118, 110, 0.24)",
-    elevation: 4,
-  },
-  ctaIconBadge: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: "rgba(255, 255, 255, 0.18)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  ctaCopy: {
-    flex: 1,
-    gap: 2,
-    alignItems: "flex-start",
-    justifyContent: "center",
-  },
-  ctaLabel: {
-    color: "#99f6e4",
-    fontSize: 11,
-    fontWeight: "800",
-    lineHeight: 14,
-    letterSpacing: 0.5,
-    textTransform: "uppercase",
-  },
-  ctaTitle: {
-    color: theme.colors.white,
-    fontSize: 18,
-    fontWeight: "800",
-    lineHeight: 23,
-    letterSpacing: -0.2,
-  },
-  resumeCard: {
-    backgroundColor: theme.colors.accentDark,
-  },
-  completedWrapper: {
-    gap: 8,
-  },
-  completedCard: {
-    backgroundColor: theme.colors.surface,
-    borderWidth: 1.5,
-    borderColor: theme.colors.accent,
-  },
-  completedOverline: {
-    color: theme.colors.accentDark,
-    fontSize: 11,
-    fontWeight: "700",
-    letterSpacing: 0.5,
-  },
-  completedTitle: {
-    color: theme.colors.textPrimary,
-    fontSize: 18,
-    fontWeight: "800",
-  },
-  completedMeta: {
-    color: theme.colors.textSecondary,
-    fontSize: 13,
+  stateText: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
+    lineHeight: tokens.typography.roles.bodySmall.lineHeight,
     fontWeight: "500",
+    color: tokens.colors.text.mutedOnLight,
+    textAlign: "center",
   },
-  viewWorkoutText: {
-    color: theme.colors.accentDark,
-    fontSize: 12,
+  pageStampBadge: {
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    borderWidth: tokens.borders.frameThinWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    borderRadius: tokens.radii.pixel,
+    paddingHorizontal: tokens.spacing.sm,
+    paddingVertical: tokens.spacing.xs,
+  },
+  pageStampText: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.caption.fontSize,
+    lineHeight: tokens.typography.roles.caption.lineHeight,
     fontWeight: "700",
+    color: tokens.colors.text.gralatGold,
   },
-  secondaryActionButton: {
-    alignSelf: "center",
-    paddingVertical: 8,
-    paddingHorizontal: 12,
+
+  /* CENTERPIECE HERO SPRITE DIORAMA STAGE */
+  heroCenterStageCard: {
+    position: "relative",
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    borderRadius: tokens.radii.pixel,
+    overflow: "hidden",
+    ...tokens.elevation.flat,
   },
-  secondaryActionText: {
-    color: theme.colors.accentDark,
-    fontSize: 14,
-    fontWeight: "700",
-  },
-  gridSection: {
-    gap: 12,
-  },
-  actionGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "space-between",
-    rowGap: 12,
-  },
-  actionTile: {
-    width: "48.2%",
-    minHeight: 130,
-    borderRadius: 20,
-    backgroundColor: theme.colors.surface,
+  stageInnerRim: {
+    position: "absolute",
+    top: 2,
+    left: 2,
+    right: 2,
+    bottom: 2,
     borderWidth: 1,
-    borderColor: "rgba(15, 23, 42, 0.06)",
-    padding: 14,
-    justifyContent: "space-between",
-    gap: 14,
-    boxShadow: "0px 4px 12px rgba(15, 23, 42, 0.04)",
-    elevation: 2,
+    borderColor: tokens.colors.hardware.trimOak,
+    opacity: 0.45,
+    zIndex: 12,
   },
-  actionTileMuted: {
+  stageCorner: {
+    position: "absolute",
+    width: 7,
+    height: 7,
+    borderColor: tokens.colors.semantic.gralatGold,
+    zIndex: 14,
+  },
+  cornerTL: { top: 4, left: 4, borderTopWidth: 2, borderLeftWidth: 2 },
+  cornerTR: { top: 4, right: 4, borderTopWidth: 2, borderRightWidth: 2 },
+  dioramaViewport: {
+    position: "relative",
+    minHeight: 222,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: tokens.spacing.sm + 4,
+    paddingTop: tokens.spacing.md + 4,
+    paddingBottom: tokens.spacing.md + 4,
+    overflow: "hidden",
+  },
+  skyBandTop: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 78,
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+  },
+  skyBandMid: {
+    position: "absolute",
+    top: 78,
+    left: 0,
+    right: 0,
+    bottom: 62,
+    backgroundColor: tokens.colors.surfaces.hudBase,
+  },
+  starDot: {
+    position: "absolute",
+    width: 2,
+    height: 2,
+    backgroundColor: tokens.colors.text.mutedOnDark,
+    opacity: 0.6,
+  },
+  starDotBright: {
+    position: "absolute",
+    width: 3,
+    height: 3,
+    backgroundColor: tokens.colors.semantic.gralatGoldLight,
+    opacity: 0.85,
+  },
+  starGlintWrap: {
+    position: "absolute",
+    top: 26,
+    left: 118,
+    opacity: 0.9,
+  },
+  courtyardWall: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 62,
+    zIndex: 1,
+  },
+  merlonsRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    paddingHorizontal: 6,
+  },
+  merlonBlock: {
+    width: 18,
+    height: 8,
+    backgroundColor: tokens.colors.surfaces.hudRaised,
+    borderTopWidth: 1,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    borderColor: tokens.colors.hardware.pixelInk,
+  },
+  wallBaseStrip: {
+    height: 16,
+    backgroundColor: tokens.colors.surfaces.hudRaised,
+    borderTopWidth: 1,
+    borderColor: tokens.colors.hardware.pixelInk,
+  },
+  lanternPostWrap: {
+    position: "absolute",
+    right: 26,
+    bottom: 54,
+    alignItems: "center",
+    zIndex: 2,
+  },
+  lanternHalo: {
+    position: "absolute",
+    top: -6,
+    width: 34,
+    height: 34,
+    backgroundColor: tokens.colors.overlays.torch,
+  },
+  lanternPostStem: {
+    width: 4,
+    height: 16,
+    marginTop: -2,
+    backgroundColor: tokens.colors.surfaces.oakDark,
+    borderWidth: 1,
+    borderColor: tokens.colors.hardware.pixelInk,
+  },
+  turfFloor: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 62,
+    backgroundColor: tokens.colors.surfaces.meadowDeep,
+    borderTopWidth: 2,
+    borderTopColor: tokens.colors.hardware.pixelInk,
+    alignItems: "center",
+  },
+  turfTopEdge: {
+    width: "100%",
+    height: 6,
+    backgroundColor: tokens.colors.surfaces.meadowBase,
+  },
+  turfTuft: {
+    position: "absolute",
+    width: 8,
+    height: 3,
+    backgroundColor: tokens.colors.surfaces.meadowLight,
+    opacity: 0.45,
+  },
+  heroSteppingStone: {
+    position: "absolute",
+    bottom: 16,
+    width: 96,
+    height: 20,
+    backgroundColor: tokens.colors.surfaces.cobbleDark,
+    borderWidth: 2,
+    borderColor: tokens.colors.hardware.pixelInk,
+  },
+  steppingStoneHighlight: {
+    height: 4,
+    backgroundColor: tokens.colors.surfaces.cobbleBase,
+  },
+  stageLeftHud: {
+    width: 76,
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    alignSelf: "stretch",
+    zIndex: 4,
+  },
+  stageLevelTag: {
+    backgroundColor: tokens.colors.semantic.heartRed,
+    borderWidth: tokens.borders.frameThinWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  stageLevelText: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.caption.fontSize,
+    lineHeight: tokens.typography.roles.caption.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.onDark,
+    fontVariant: ["lining-nums", "tabular-nums"],
+  },
+  stageMedallionWrap: {
+    width: 72,
+    height: 72,
+    position: "relative",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  medallionContent: {
+    position: "absolute",
+    inset: 0,
+    zIndex: 5,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  heroCenterWrap: {
+    position: "relative",
+    alignSelf: "stretch",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    paddingBottom: 6,
+    paddingHorizontal: tokens.spacing.xs,
+    zIndex: 6,
+  },
+  heroSpritePressed: {
+    transform: [{ scale: 0.97 }, { translateY: 2 }],
+  },
+  heroSpriteFocused: {
+    borderWidth: 1,
+    borderColor: tokens.colors.semantic.gralatGold,
+  },
+  heroAuraGlow: {
+    position: "absolute",
+    bottom: 8,
+    width: 96,
+    height: 96,
+    backgroundColor: tokens.colors.overlays.torch,
+  },
+  heroDimmed: {
     opacity: 0.72,
   },
-  tileTopRow: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    justifyContent: "space-between",
-    gap: 8,
+  heroGroundShadow: {
+    position: "absolute",
+    bottom: 2,
+    width: 66,
+    height: 10,
+    backgroundColor: tokens.colors.hardware.pixelInk,
+    opacity: 0.6,
   },
-  tileIconBubble: {
-    width: 42,
-    height: 42,
-    borderRadius: theme.radii.cardInner,
-    alignItems: "center",
-    justifyContent: "center",
+  customAvatarFrame: {
+    width: 84,
+    height: 92,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    overflow: "hidden",
   },
-  tileIconTeal: {
-    backgroundColor: theme.colors.surfaceTint,
-  },
-  tileIconIndigo: {
-    backgroundColor: "#e0e7ff",
-  },
-  tileIconAmber: {
-    backgroundColor: theme.colors.warningBg,
-  },
-  tileIconNeutral: {
-    backgroundColor: theme.colors.surfaceMuted,
-  },
-  tilePill: {
+  customAvatarImage: {
     width: "100%",
-    backgroundColor: "#f8fafc",
+    height: "100%",
+  },
+  stageRightHud: {
+    width: 76,
+    alignItems: "flex-end",
+    justifyContent: "flex-start",
+    alignSelf: "stretch",
+    zIndex: 4,
+  },
+  hangerBtn: {
+    width: 52,
+    minHeight: 52,
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.surfaces.oakBase,
+    borderRadius: tokens.radii.pixel,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 4,
+    gap: 2,
+    ...tokens.elevation.flat,
+  },
+  hangerCaption: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: 9,
+    lineHeight: 11,
+    fontWeight: "700",
+    color: tokens.colors.text.gralatGold,
+  },
+  hangerBtnPressed: {
+    backgroundColor: tokens.colors.surfaces.hudRaised,
+    borderColor: tokens.colors.semantic.gralatGold,
+  },
+  hangerBtnPressedShift: {
+    transform: [{ scale: 0.96 }, { translateY: 2 }],
+  },
+  hangerBtnFocused: {
+    borderColor: tokens.colors.semantic.gralatGold,
+  },
+  stageXpBand: {
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    borderTopWidth: tokens.borders.frameStandardWidth,
+    borderTopColor: tokens.colors.hardware.pixelInk,
+    paddingHorizontal: tokens.spacing.sm + 2,
+    paddingVertical: tokens.spacing.sm,
+    gap: 6,
+  },
+  almostUpBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    backgroundColor: tokens.colors.surfaces.hudBase,
     borderWidth: 1,
-    borderColor: "rgba(15, 23, 42, 0.05)",
-    borderRadius: theme.radii.pill,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
+    borderColor: tokens.colors.semantic.gralatGold,
+    paddingVertical: 3,
+    paddingHorizontal: tokens.spacing.sm,
+  },
+  almostUpText: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.caption.fontSize,
+    lineHeight: tokens.typography.roles.caption.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.semantic.gralatGoldLight,
+  },
+  stageStartBand: {
+    backgroundColor: tokens.colors.surfaces.hudBase,
+    borderTopWidth: tokens.borders.frameStandardWidth,
+    borderTopColor: tokens.colors.hardware.pixelInk,
+    padding: tokens.spacing.sm,
+  },
+  completedStageStack: {
+    gap: tokens.spacing.sm,
+  },
+  completedBanner: {
+    minHeight: 48,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: tokens.spacing.sm,
+    backgroundColor: tokens.colors.surfaces.meadowDeep,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.semantic.gralatGreen,
+    paddingHorizontal: tokens.spacing.sm + 2,
+    paddingVertical: tokens.spacing.xs + 2,
+  },
+  completedBannerPressed: {
+    backgroundColor: tokens.colors.surfaces.meadowBase,
+  },
+  completedBannerCopy: {
+    flex: 1,
+    gap: 1,
+  },
+  completedBannerTitle: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.caption.fontSize,
+    lineHeight: tokens.typography.roles.caption.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.onDark,
+  },
+  completedBannerMeta: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
+    lineHeight: tokens.typography.roles.bodySmall.lineHeight,
+    fontWeight: "500",
+    color: tokens.colors.semantic.gralatGreenLight,
+  },
+
+  /* UNIFIED RULED INK ADVENTURER LEDGER */
+  unifiedLedgerCard: {
+    backgroundColor: tokens.colors.surfaces.cobbleLight,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    borderRadius: tokens.radii.pixel,
+    overflow: "hidden",
+  },
+  ledgerBioRow: {
+    flexDirection: "row",
+    alignItems: "stretch",
+    backgroundColor: tokens.colors.surfaces.cobbleBase,
+  },
+  ledgerHorizRule: {
+    height: 2,
+    backgroundColor: tokens.colors.hardware.pixelInk,
+  },
+  ledgerStatsRow: {
+    flexDirection: "row",
+    alignItems: "stretch",
+    backgroundColor: tokens.colors.surfaces.cobbleLight,
+  },
+  ledgerVertDivider: {
+    width: 2,
+    backgroundColor: tokens.colors.hardware.pixelInk,
+  },
+  bioStripCell: {
+    flex: 1,
+    alignItems: "center",
+    paddingVertical: tokens.spacing.xs + 2,
+    paddingHorizontal: 4,
+    gap: 1,
+  },
+  bioStripLabel: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
+    lineHeight: tokens.typography.roles.bodySmall.lineHeight,
+    fontWeight: "500",
+    color: tokens.colors.text.mutedOnLight,
+  },
+  bioStripVal: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
+    lineHeight: tokens.typography.roles.bodySmall.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.onLight,
+  },
+  inkStatCell: {
+    flex: 1,
     alignItems: "center",
     justifyContent: "center",
+    paddingVertical: tokens.spacing.xs + 3,
+    gap: 2,
   },
-  actionTitle: {
+  inkStatTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+  },
+  inkStatNum: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.caption.fontSize,
+    lineHeight: tokens.typography.roles.caption.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.onLight,
+    fontVariant: ["lining-nums", "tabular-nums"],
+  },
+  inkStatLabel: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
+    lineHeight: tokens.typography.roles.bodySmall.lineHeight,
+    fontWeight: "500",
+    color: tokens.colors.text.mutedOnLight,
+  },
+
+  /* Hand-Drawn Section Divider */
+  scribbleHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderBottomWidth: 1,
+    borderBottomColor: tokens.colors.surfaces.oakDark,
+    paddingBottom: 3,
+    marginBottom: -2,
+  },
+  inkSectionTitle: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.caption.fontSize,
+    lineHeight: tokens.typography.roles.caption.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.onLight,
+  },
+  doodleCluster: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    opacity: 0.75,
+  },
+
+  /* 2x2 Pinned Dark Stat Plates */
+  attrGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: tokens.spacing.sm,
+    paddingTop: 2,
+  },
+  attrNoteBox: {
+    width: "47%",
+    flexGrow: 1,
+    minHeight: 48,
+    position: "relative",
+    backgroundColor: tokens.colors.surfaces.hudBase,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    borderRadius: tokens.radii.pixel,
+    paddingTop: tokens.spacing.sm + 5,
+    paddingHorizontal: tokens.spacing.sm,
+    paddingBottom: tokens.spacing.sm,
+    gap: tokens.spacing.xs,
+    ...tokens.elevation.flat,
+  },
+  parchmentTape: {
+    position: "absolute",
+    top: -4,
+    alignSelf: "center",
+    width: 28,
+    height: 7,
+    backgroundColor: tokens.colors.surfaces.oakLight,
+    borderWidth: 1,
+    borderColor: tokens.colors.hardware.pixelInk,
+    zIndex: 6,
+  },
+  brassTack: {
+    position: "absolute",
+    width: 3,
+    height: 3,
+    backgroundColor: tokens.colors.semantic.gralatGold,
+    zIndex: 5,
+  },
+  attrNoteBoxPressed: {
+    backgroundColor: tokens.colors.surfaces.hudRaised,
+  },
+  attrNoteBoxShift: {
+    transform: [{ scale: 0.97 }],
+  },
+  attrTopAccent: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 3,
+  },
+  attrHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 4,
+  },
+  attrCodeCluster: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  attrRankChip: {
+    borderWidth: 1,
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+  },
+  attrRankChipText: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: 10,
+    lineHeight: 12,
+    fontWeight: "700",
+  },
+  attrScoreCluster: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    gap: 4,
+  },
+  attrDeltaText: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: 10,
+    lineHeight: 12,
+    fontWeight: "700",
+  },
+  deltaUp: {
+    color: tokens.colors.semantic.gralatGreenLight,
+  },
+  deltaDown: {
+    color: tokens.colors.semantic.heartRedLight,
+  },
+  attrScoreCap: {
+    fontSize: 10,
+    color: tokens.colors.text.mutedOnDark,
+  },
+  attrShort: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.caption.fontSize,
+    lineHeight: tokens.typography.roles.caption.lineHeight,
+    fontWeight: "700",
+  },
+  attrName: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
+    lineHeight: tokens.typography.roles.bodySmall.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.onDark,
+  },
+  attrScore: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.caption.fontSize,
+    lineHeight: tokens.typography.roles.caption.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.onDark,
+    fontVariant: ["lining-nums", "tabular-nums"],
+  },
+  attrBarTrack: {
+    flexDirection: "row",
+    gap: 2,
+    height: 9,
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    borderWidth: 1,
+    borderColor: tokens.colors.hardware.pixelInk,
+    padding: 1,
+  },
+  attrBarSeg: {
     flex: 1,
-    color: theme.colors.textPrimary,
-    fontSize: 15,
-    fontWeight: "700",
-    lineHeight: 20,
+    backgroundColor: tokens.colors.surfaces.hudRaised,
+    position: "relative",
   },
-  actionTitleMuted: {
-    flex: 1,
-    color: theme.colors.textMuted,
-    fontSize: 15,
-    fontWeight: "700",
-    lineHeight: 20,
+  attrBarShine: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 2,
   },
-  actionMeta: {
-    color: theme.colors.textPrimary,
-    fontSize: 12,
-    fontWeight: "700",
-    lineHeight: 16,
-    textAlign: "center",
-  },
-  actionMetaMuted: {
-    color: theme.colors.textMuted,
-    fontSize: 12,
+  attrDetail: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
+    lineHeight: tokens.typography.roles.bodySmall.lineHeight,
     fontWeight: "600",
-    lineHeight: 16,
+    color: tokens.colors.text.onDark,
+  },
+  statModalTopRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: tokens.spacing.sm,
+  },
+  statModalRankBadge: {
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    borderWidth: tokens.borders.frameThinWidth,
+    borderColor: tokens.colors.semantic.gralatGold,
+    paddingHorizontal: tokens.spacing.sm,
+    paddingVertical: 3,
+  },
+  statModalRankText: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.caption.fontSize,
+    lineHeight: tokens.typography.roles.caption.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.gralatGold,
+  },
+  statModalScoreBox: {
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    padding: tokens.spacing.sm + 2,
+    alignItems: "center",
+    gap: 2,
+  },
+  statModalBigScore: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.sectionTitle.fontSize,
+    lineHeight: tokens.typography.roles.sectionTitle.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.semantic.gralatGoldLight,
+  },
+  statModalDetail: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
+    lineHeight: tokens.typography.roles.bodySmall.lineHeight,
+    fontWeight: "600",
+    color: tokens.colors.text.onDark,
+  },
+  statModalSection: {
+    gap: 2,
+  },
+  statModalLabel: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
+    lineHeight: tokens.typography.roles.bodySmall.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.onLight,
+  },
+  statModalBody: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
+    lineHeight: tokens.typography.roles.bodySmall.lineHeight,
+    fontWeight: "500",
+    color: tokens.colors.text.mutedOnLight,
+  },
+  statModalTipBox: {
+    backgroundColor: tokens.colors.surfaces.meadowDeep,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.semantic.gralatGreen,
+    padding: tokens.spacing.sm + 2,
+    gap: 2,
+  },
+  statModalTipHeading: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
+    lineHeight: tokens.typography.roles.bodySmall.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.semantic.gralatGreenLight,
+  },
+  statModalTipBody: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
+    lineHeight: tokens.typography.roles.bodySmall.lineHeight,
+    fontWeight: "500",
+    color: tokens.colors.text.onDark,
+  },
+  levelUpCenter: {
+    alignItems: "center",
+    gap: tokens.spacing.sm,
+  },
+  levelUpSub: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.body.fontSize,
+    lineHeight: tokens.typography.roles.body.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.surfaces.meadowDeep,
     textAlign: "center",
   },
-  confirmModalOverlay: {
+  fullWidthBtn: {
+    width: "100%",
+  },
+
+  /* Graal-Classic Modals */
+  modalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.55)",
+    backgroundColor: tokens.colors.surfaces.modalScrim,
     justifyContent: "center",
     alignItems: "center",
-    padding: 24,
+    padding: tokens.spacing.md,
   },
-  confirmModalCard: {
+  modalCard: {
     width: "100%",
     maxWidth: 360,
-    backgroundColor: "#ffffff",
-    borderRadius: 14,
-    padding: 22,
-    gap: 12,
-    boxShadow: "0px 4px 10px rgba(0, 0, 0, 0.15)",
-    elevation: 6,
+    maxHeight: "82%",
+    backgroundColor: tokens.colors.surfaces.cobbleBase,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    borderRadius: tokens.radii.pixel,
+    padding: tokens.spacing.md,
+    gap: tokens.spacing.sm + 4,
   },
-  chooserModalCard: {
-    width: "100%",
-    maxWidth: 380,
-    maxHeight: "80%",
-    backgroundColor: "#ffffff",
-    borderRadius: 14,
-    padding: 22,
-    gap: 12,
+  modalTitle: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.cardTitle.fontSize,
+    lineHeight: tokens.typography.roles.cardTitle.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.onLight,
+    textAlign: "center",
+  },
+  modalMessage: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
+    lineHeight: tokens.typography.roles.bodySmall.lineHeight,
+    fontWeight: "500",
+    color: tokens.colors.text.mutedOnLight,
+    textAlign: "center",
+  },
+  modalError: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
+    lineHeight: tokens.typography.roles.bodySmall.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.semantic.heartRed,
+    textAlign: "center",
   },
   routinesList: {
     flexGrow: 0,
-    maxHeight: 300,
+    maxHeight: 280,
   },
   routineOptionGroup: {
-    marginBottom: 8,
-    gap: 6,
+    marginBottom: tokens.spacing.sm,
+    gap: tokens.spacing.xs,
   },
   routineOption: {
-    padding: 12,
-    backgroundColor: "#f8fafc",
-    borderWidth: 1,
-    borderColor: "#e2e8f0",
-    borderRadius: 8,
+    minHeight: 48,
+    padding: tokens.spacing.sm + 2,
+    backgroundColor: tokens.colors.surfaces.cobbleLight,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    borderRadius: tokens.radii.pixel,
+    justifyContent: "center",
+  },
+  routineOptionPressed: {
+    backgroundColor: tokens.colors.surfaces.cobbleDark,
+  },
+  routineOptionName: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.body.fontSize,
+    lineHeight: tokens.typography.roles.body.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.onLight,
+  },
+  routineOptionDescription: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
+    lineHeight: tokens.typography.roles.bodySmall.lineHeight,
+    fontWeight: "500",
+    color: tokens.colors.text.mutedOnLight,
+    marginTop: 2,
   },
   chooserVariantsRow: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 6,
-    paddingLeft: 8,
+    gap: tokens.spacing.xs,
+    paddingLeft: tokens.spacing.sm,
   },
   chooserVariantChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 6,
-    backgroundColor: "#f0fdfa",
-    borderWidth: 1,
-    borderColor: "#99f6e4",
-  },
-  chooserVariantChipText: {
-    color: "#0f766e",
-    fontSize: 12,
-    fontWeight: "700",
-  },
-  routineOptionName: {
-    color: "#172033",
-    fontSize: 15,
-    fontWeight: "700",
-  },
-  routineOptionDescription: {
-    color: "#64748b",
-    fontSize: 12,
-    marginTop: 2,
-  },
-  chooserError: {
-    color: "#b91c1c",
-    fontSize: 13,
-    textAlign: "center",
-  },
-  confirmModalTitle: {
-    fontSize: 20,
-    fontWeight: "800",
-    color: "#172033",
-    textAlign: "center",
-  },
-  confirmModalMessage: {
-    fontSize: 14,
-    color: "#64748b",
-    textAlign: "center",
-    lineHeight: 20,
-  },
-  confirmModalActions: {
-    flexDirection: "row",
-    gap: 12,
-    marginTop: 8,
-  },
-  confirmButton: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 8,
-    alignItems: "center",
+    minHeight: 36,
+    paddingHorizontal: tokens.spacing.sm,
+    paddingVertical: tokens.spacing.xs,
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    borderWidth: tokens.borders.frameThinWidth,
+    borderColor: tokens.colors.semantic.gralatGreen,
+    borderRadius: tokens.radii.pixel,
     justifyContent: "center",
   },
-  confirmCancelBtn: {
-    backgroundColor: "#f1f5f9",
-    borderWidth: 1,
-    borderColor: "#cbd5e1",
+  chooserVariantChipPressed: {
+    backgroundColor: tokens.colors.surfaces.meadowDeep,
   },
-  confirmCancelText: {
-    color: "#475569",
-    fontSize: 15,
+  chooserVariantChipText: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
+    lineHeight: tokens.typography.roles.bodySmall.lineHeight,
     fontWeight: "700",
+    color: tokens.colors.semantic.gralatGreenLight,
   },
-  confirmStartBtn: {
-    backgroundColor: "#0f766e",
+  modalActionsRow: {
+    flexDirection: "row",
+    gap: tokens.spacing.sm,
+    marginTop: tokens.spacing.xs,
   },
-  confirmStartText: {
-    color: "#ffffff",
-    fontSize: 15,
-    fontWeight: "700",
+  modalActionBtn: {
+    flex: 1,
   },
 });

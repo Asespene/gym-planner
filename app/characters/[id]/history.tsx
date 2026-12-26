@@ -1,23 +1,33 @@
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
-  Alert,
   ActivityIndicator,
-  FlatList,
+  Alert,
   Platform,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+
+import {
+  type DossierBookmarkItem,
+  DossierBookShell,
+} from "../../../components/graal/DossierBook";
+import { OakButton } from "../../../components/graal/GraalControls";
+import { PixelIcon } from "../../../components/graal/PixelArt";
+import { MoreToolsModal } from "../../../components/MoreToolsModal";
 import {
   CompletedSessionSummary,
   fetchCharacterWorkoutHistory,
   reopenCompletedWorkoutSession,
 } from "../../../lib/supabase/workout_sessions";
 import { useWeightUnitStore } from "../../../src/modules/settings/useWeightUnitStore";
-import { theme } from "../../../src/theme/theme";
+import { CharacterToolId } from "../../../src/modules/tools/registry";
+import {
+  getRecentToolOrder,
+  useToolOrderStore,
+} from "../../../src/modules/tools/useToolOrderStore";
+import { tokens } from "../../../src/theme/tokens";
 
 function formatStartedAt(startedAtValue: string): string {
   const startedAt = new Date(startedAtValue);
@@ -38,7 +48,7 @@ function formatSessionDuration(
   completedAtValue: string | null
 ): string {
   if (!completedAtValue) {
-    return "Duration unavailable";
+    return "N/A";
   }
 
   const durationSeconds = Math.max(
@@ -67,10 +77,12 @@ export default function WorkoutHistoryScreen() {
   const { id } = useLocalSearchParams<{ id?: string | string[] }>();
   const characterId = Array.isArray(id) ? id[0] : id;
   const weightUnit = useWeightUnitStore((state) => state.unit);
+
   const [history, setHistory] = useState<CompletedSessionSummary[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reopeningSessionId, setReopeningSessionId] = useState<string | null>(null);
+
   const latestTodaySessionId = history.find(
     (session) =>
       session.completed_at &&
@@ -163,213 +175,439 @@ export default function WorkoutHistoryScreen() {
     }, [characterId])
   );
 
+  const bookmarks = useMemo<DossierBookmarkItem[]>(() => {
+    const runCount = history.length;
+    return [
+      {
+        id: "plan",
+        label: "Plan",
+        sub: "Schedule",
+        icon: "calendar",
+        ribbonBg: tokens.colors.surfaces.meadowBase,
+        ribbonLeft: tokens.colors.surfaces.meadowLight,
+        ribbonRight: tokens.colors.surfaces.meadowDeep,
+        textColor: tokens.colors.text.onDark,
+        subColor: tokens.colors.semantic.gralatGreenLight,
+        iconColor: tokens.colors.semantic.gralatGreenLight,
+        height: 78,
+        pageDepth: 0,
+        onPress: () => router.replace(`/characters/${characterId ?? ""}/plan`),
+      },
+      {
+        id: "history",
+        label: "Log",
+        sub: `${runCount} run${runCount === 1 ? "" : "s"}`,
+        icon: "sword",
+        ribbonBg: tokens.colors.rarity.blueShade,
+        ribbonLeft: tokens.colors.semantic.pondBlue,
+        ribbonRight: tokens.colors.rarity.blueDeep,
+        textColor: tokens.colors.text.onDark,
+        subColor: tokens.colors.semantic.pondBlueLight,
+        iconColor: tokens.colors.semantic.pondBlueLight,
+        height: 88,
+        pageDepth: 2,
+        onPress: () => {},
+      },
+      {
+        id: "progress",
+        label: "PRs",
+        sub: "Records",
+        icon: "trophy",
+        ribbonBg: tokens.colors.surfaces.oakBase,
+        ribbonLeft: tokens.colors.surfaces.oakLight,
+        ribbonRight: tokens.colors.surfaces.oakDark,
+        textColor: tokens.colors.text.onLight,
+        subColor: tokens.colors.text.onLight,
+        iconColor: tokens.colors.semantic.gralatGold,
+        height: 82,
+        pageDepth: 1,
+        onPress: () =>
+          router.replace({
+            pathname: "/characters/[id]/progress",
+            params: { id: characterId ?? "" },
+          }),
+      },
+      {
+        id: "tools",
+        label: "Tools",
+        sub: "More",
+        icon: "shield",
+        ribbonBg: tokens.colors.rarity.redShade,
+        ribbonLeft: tokens.colors.semantic.heartRed,
+        ribbonRight: tokens.colors.rarity.redDeep,
+        textColor: tokens.colors.text.onDark,
+        subColor: tokens.colors.semantic.heartRedLight,
+        iconColor: tokens.colors.semantic.heartRedLight,
+        height: 84,
+        pageDepth: 3,
+        onPress: () => setIsMoreToolsOpen(true),
+      },
+    ];
+  }, [characterId, history.length, router]);
+
+  const [isMoreToolsOpen, setIsMoreToolsOpen] = useState(false);
+  const recentByCharacter = useToolOrderStore((state) => state.recentByCharacter);
+  const recordToolUse = useToolOrderStore((state) => state.recordToolUse);
+  const toolOrder = getRecentToolOrder(recentByCharacter, characterId);
+
+  const handleOpenTool = useCallback(
+    (toolId: CharacterToolId) => {
+      setIsMoreToolsOpen(false);
+      if (characterId) {
+        recordToolUse(characterId, toolId);
+      }
+
+      switch (toolId) {
+        case "plan":
+          router.replace(`/characters/${characterId ?? ""}/plan`);
+          return;
+        case "history":
+          return;
+        case "progress":
+          router.replace({
+            pathname: "/characters/[id]/progress",
+            params: { id: characterId ?? "" },
+          });
+          return;
+        case "nutrition":
+          router.push({
+            pathname: "/characters/[id]/nutrition",
+            params: { id: characterId ?? "" },
+          });
+          return;
+      }
+    },
+    [characterId, recordToolUse, router]
+  );
+
   return (
-    <SafeAreaView style={styles.safeArea} edges={["bottom"]}>
-      <Stack.Screen
-        options={{
-          title: "Workout History",
-          headerShown: true,
-          headerBackTitle: "Back",
-        }}
-      />
-      {isLoading ? (
-        <View style={styles.centerContainer}>
-          <ActivityIndicator size="large" color="#0f766e" />
-          <Text style={styles.mutedText}>Loading workout history...</Text>
-        </View>
-      ) : loadError ? (
-        <View style={styles.centerContainer}>
-          <Text style={styles.emptyTitle}>History unavailable</Text>
-          <Text style={styles.mutedText}>{loadError}</Text>
-        </View>
-      ) : (
-        <FlatList
-          data={history}
-          keyExtractor={(session) => session.id}
-          contentContainerStyle={styles.listContent}
-          ListEmptyComponent={
-            <View style={styles.emptyCard}>
-              <Text style={styles.emptyTitle}>No Completed Workouts</Text>
-              <Text style={styles.mutedText}>
-                Workouts you finish will appear here with their set details.
-              </Text>
-            </View>
-          }
-          renderItem={({ item }) => (
-            <View style={styles.sessionCard}>
-              <View style={styles.sessionHeader}>
-                <View style={styles.sessionTitleBlock}>
-                  <Text style={styles.routineTitle}>{item.routine_name}</Text>
-                  <Text style={styles.dateText}>{formatStartedAt(item.started_at)}</Text>
-                </View>
-                <View style={styles.headerStats}>
-                  <Text style={styles.statPill}>
-                    {formatSessionDuration(item.started_at, item.completed_at)}
+    <>
+      <Stack.Screen options={{ headerShown: false }} />
+      <DossierBookShell
+        title="WORKOUT LOG"
+        subtitle="Battle History"
+        activeBookmark="history"
+        onBack={() => router.back()}
+        backAccessibilityLabel="Back to character dossier"
+        bookmarks={bookmarks}
+        ruledLineCount={28}
+        rightStamp={
+          <View style={styles.runsStamp}>
+            <PixelIcon
+              name="sword"
+              color={tokens.colors.semantic.pondBlueLight}
+              accentColor={tokens.colors.semantic.gralatGold}
+              pixelSize={1}
+            />
+            <Text style={[styles.runsStampText, tokens.typography.crispPixelText]}>
+              {history.length}
+            </Text>
+          </View>
+        }
+      >
+        {isLoading ? (
+          <View style={styles.stateBox}>
+            <ActivityIndicator size="large" color={tokens.colors.surfaces.meadowBase} />
+            <Text style={styles.stateText}>Loading workout history...</Text>
+          </View>
+        ) : loadError ? (
+          <View style={styles.stateBox}>
+            <Text style={styles.stateTitle}>History unavailable</Text>
+            <Text style={styles.stateText}>{loadError}</Text>
+            <OakButton label="Go Back" variant="secondary" onPress={() => router.back()} />
+          </View>
+        ) : history.length === 0 ? (
+          <View style={styles.emptyCard}>
+            <Text style={styles.stateTitle}>No Completed Workouts</Text>
+            <Text style={styles.stateText}>
+              Workouts you finish will appear here with their set details.
+            </Text>
+          </View>
+        ) : (
+          <View style={styles.sessionList}>
+            {history.map((item) => (
+              <View key={item.id} style={styles.sessionEntryCard}>
+                <View style={styles.sessionTabStripe} accessibilityElementsHidden />
+
+                <View style={styles.sessionHeader}>
+                  <Text style={styles.routineTitle} numberOfLines={2}>
+                    {item.routine_name}
                   </Text>
-                  <Text style={styles.statPill}>{item.total_sets} sets</Text>
-                  <Text style={styles.statPill}>
-                    {item.total_volume_lb.toLocaleString()} {weightUnit}
+                  <Text style={styles.dateText} numberOfLines={1}>
+                    {formatStartedAt(item.started_at)}
                   </Text>
                 </View>
+
+                <View style={styles.sessionStatsStrip}>
+                  <View style={styles.sessionStatCell}>
+                    <Text style={styles.sessionStatLabel}>Time</Text>
+                    <Text
+                      style={[styles.sessionStatValBlue, tokens.typography.crispPixelText]}
+                      numberOfLines={1}
+                    >
+                      {formatSessionDuration(item.started_at, item.completed_at)}
+                    </Text>
+                  </View>
+
+                  <View style={styles.sessionStatDivider} />
+
+                  <View style={styles.sessionStatCell}>
+                    <Text style={styles.sessionStatLabel}>Sets</Text>
+                    <Text
+                      style={[styles.sessionStatValLight, tokens.typography.crispPixelText]}
+                      numberOfLines={1}
+                    >
+                      {item.total_sets}
+                    </Text>
+                  </View>
+
+                  <View style={styles.sessionStatDivider} />
+
+                  <View style={styles.sessionStatCell}>
+                    <Text style={styles.sessionStatLabel}>Volume</Text>
+                    <Text
+                      style={[styles.sessionStatValGold, tokens.typography.crispPixelText]}
+                      numberOfLines={1}
+                    >
+                      {item.total_volume_lb.toLocaleString()} {weightUnit}
+                    </Text>
+                  </View>
+                </View>
+
+                {item.exercises.length > 0 ? (
+                  <View style={styles.exercisesTable}>
+                    {item.exercises.map((exercise, idx) => (
+                      <View
+                        key={exercise.name}
+                        style={[
+                          styles.exerciseRow,
+                          idx > 0 && styles.exerciseRowBorder,
+                        ]}
+                      >
+                        <Text style={styles.exerciseName}>{exercise.name}</Text>
+                        <Text style={styles.exerciseSets}>
+                          {exercise.sets
+                            .map((set) => `${set.weight_used}×${set.reps_completed}`)
+                            .join(", ")}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                ) : (
+                  <Text style={styles.stateText}>
+                    No sets were logged for this workout.
+                  </Text>
+                )}
+
+                {item.id === latestTodaySessionId ? (
+                  <OakButton
+                    label={
+                      reopeningSessionId === item.id
+                        ? "Reopening..."
+                        : "Reopen Workout"
+                    }
+                    variant="secondary"
+                    disabled={reopeningSessionId !== null}
+                    onPress={() => handleReopenPress(item)}
+                    leftIcon={
+                      <PixelIcon
+                        name="play"
+                        color={tokens.colors.text.onDark}
+                        accentColor={tokens.colors.semantic.gralatGold}
+                        pixelSize={2}
+                      />
+                    }
+                    style={styles.reopenBtn}
+                  />
+                ) : null}
               </View>
+            ))}
+          </View>
+        )}
+      </DossierBookShell>
 
-              {item.exercises.length > 0 ? (
-                <View style={styles.exercisesList}>
-                  {item.exercises.map((exercise) => (
-                    <View key={exercise.name} style={styles.exerciseRow}>
-                      <Text style={styles.exerciseName}>{exercise.name}</Text>
-                      <Text style={styles.exerciseDetails}>
-                        {exercise.sets
-                          .map((set) => `${set.weight_used}×${set.reps_completed}`)
-                          .join(", ")}
-                      </Text>
-                    </View>
-                  ))}
-                </View>
-              ) : (
-                <Text style={styles.mutedText}>No sets were logged for this workout.</Text>
-              )}
-
-              {item.id === latestTodaySessionId ? (
-                <TouchableOpacity
-                  style={[
-                    styles.reopenButton,
-                    reopeningSessionId === item.id && styles.disabledButton,
-                  ]}
-                  onPress={() => handleReopenPress(item)}
-                  disabled={reopeningSessionId !== null}
-                  accessibilityRole="button"
-                >
-                  <Text style={styles.reopenButtonText}>
-                    {reopeningSessionId === item.id ? "Reopening..." : "Reopen Workout"}
-                  </Text>
-                </TouchableOpacity>
-              ) : null}
-            </View>
-          )}
-        />
-      )}
-    </SafeAreaView>
+      <MoreToolsModal
+        visible={isMoreToolsOpen}
+        toolOrder={toolOrder}
+        onClose={() => setIsMoreToolsOpen(false)}
+        onSelectTool={handleOpenTool}
+      />
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: theme.colors.bg,
-  },
-  centerContainer: {
-    flex: 1,
+  stateBox: {
     alignItems: "center",
     justifyContent: "center",
-    padding: 24,
-    gap: 8,
-    backgroundColor: theme.colors.bg,
+    paddingVertical: tokens.spacing.xl,
+    gap: tokens.spacing.md,
   },
-  listContent: {
-    flexGrow: 1,
-    padding: 18,
-    gap: 14,
-  },
-  sessionCard: {
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.radii.card,
-    padding: 18,
-    gap: 12,
-    ...theme.shadows.card,
-  },
-  sessionHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    borderBottomWidth: 1,
-    borderBottomColor: theme.colors.divider,
-    paddingBottom: 10,
-    gap: 10,
-  },
-  sessionTitleBlock: {
-    flex: 1,
-  },
-  routineTitle: {
-    fontSize: 16,
+  stateTitle: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.cardTitle.fontSize,
+    lineHeight: tokens.typography.roles.cardTitle.lineHeight,
     fontWeight: "700",
-    color: theme.colors.textPrimary,
+    color: tokens.colors.text.onLight,
+    textAlign: "center",
   },
-  dateText: {
-    fontSize: 12,
-    color: theme.colors.textSecondary,
+  stateText: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
+    lineHeight: tokens.typography.roles.bodySmall.lineHeight,
     fontWeight: "500",
-    marginTop: 2,
-  },
-  headerStats: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "flex-end",
-    gap: 6,
-  },
-  statPill: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: theme.colors.accentDark,
-    backgroundColor: theme.colors.surfaceTint,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: theme.radii.pill,
-  },
-  exercisesList: {
-    gap: 8,
-  },
-  exerciseRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: 10,
-  },
-  exerciseName: {
-    flex: 1,
-    fontSize: 13,
-    fontWeight: "700",
-    color: theme.colors.textPrimary,
-  },
-  exerciseDetails: {
-    flexShrink: 1,
-    fontSize: 12,
-    fontWeight: "500",
-    color: theme.colors.textSecondary,
-    textAlign: "right",
+    color: tokens.colors.text.mutedOnLight,
+    textAlign: "center",
   },
   emptyCard: {
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.radii.card,
-    padding: 24,
+    backgroundColor: tokens.colors.surfaces.cobbleLight,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    borderRadius: tokens.radii.pixel,
+    padding: tokens.spacing.lg,
     alignItems: "center",
-    gap: 6,
-    marginTop: 40,
-    ...theme.shadows.card,
+    gap: tokens.spacing.xs + 2,
   },
-  emptyTitle: {
-    fontSize: 16,
-    fontWeight: "700",
-    color: theme.colors.textPrimary,
-    textAlign: "center",
-  },
-  mutedText: {
-    fontSize: 13,
-    color: theme.colors.textSecondary,
-    textAlign: "center",
-  },
-  reopenButton: {
+  runsStamp: {
+    flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 11,
-    backgroundColor: theme.colors.accent,
-    borderRadius: theme.radii.pill,
+    gap: 5,
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    borderWidth: tokens.borders.frameThinWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    borderRadius: tokens.radii.pixel,
+    paddingHorizontal: tokens.spacing.sm,
+    paddingVertical: tokens.spacing.xs,
   },
-  reopenButtonText: {
-    color: "#ffffff",
-    fontSize: 14,
+  runsStampText: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.caption.fontSize,
+    lineHeight: tokens.typography.roles.caption.lineHeight,
     fontWeight: "700",
+    color: tokens.colors.semantic.pondBlueLight,
+    fontVariant: ["lining-nums", "tabular-nums"],
   },
-  disabledButton: {
-    opacity: 0.5,
+  sessionList: {
+    gap: tokens.spacing.md,
+  },
+  sessionEntryCard: {
+    position: "relative",
+    backgroundColor: tokens.colors.surfaces.cobbleLight,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    borderRadius: tokens.radii.pixel,
+    paddingTop: tokens.spacing.sm + 2,
+    paddingBottom: tokens.spacing.sm + 2,
+    paddingLeft: tokens.spacing.sm + 6,
+    paddingRight: tokens.spacing.sm + 2,
+    gap: tokens.spacing.sm,
+    ...tokens.elevation.flat,
+  },
+  sessionTabStripe: {
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    left: 0,
+    width: 4,
+    backgroundColor: tokens.colors.rarity.blueShade,
+  },
+  sessionHeader: {
+    gap: 2,
+  },
+  routineTitle: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.body.fontSize,
+    lineHeight: tokens.typography.roles.body.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.onLight,
+  },
+  dateText: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
+    lineHeight: tokens.typography.roles.bodySmall.lineHeight,
+    fontWeight: "500",
+    color: tokens.colors.text.mutedOnLight,
+  },
+  sessionStatsStrip: {
+    flexDirection: "row",
+    alignItems: "stretch",
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    borderWidth: tokens.borders.frameThinWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    borderRadius: tokens.radii.pixel,
+  },
+  sessionStatCell: {
+    flex: 1,
+    paddingVertical: tokens.spacing.xs + 2,
+    paddingHorizontal: tokens.spacing.xs + 2,
+    gap: 2,
+  },
+  sessionStatDivider: {
+    width: 1,
+    backgroundColor: tokens.colors.surfaces.hudRaised,
+  },
+  sessionStatLabel: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
+    lineHeight: tokens.typography.roles.bodySmall.lineHeight,
+    fontWeight: "500",
+    color: tokens.colors.text.mutedOnDark,
+  },
+  sessionStatValBlue: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.caption.fontSize,
+    lineHeight: tokens.typography.roles.caption.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.semantic.pondBlueLight,
+    fontVariant: ["lining-nums", "tabular-nums"],
+  },
+  sessionStatValLight: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.caption.fontSize,
+    lineHeight: tokens.typography.roles.caption.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.onDark,
+    fontVariant: ["lining-nums", "tabular-nums"],
+  },
+  sessionStatValGold: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.caption.fontSize,
+    lineHeight: tokens.typography.roles.caption.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.semantic.gralatGoldLight,
+    fontVariant: ["lining-nums", "tabular-nums"],
+  },
+  exercisesTable: {
+    borderTopWidth: 1,
+    borderTopColor: tokens.colors.surfaces.cobbleDark,
+    paddingTop: tokens.spacing.xs,
+  },
+  exerciseRow: {
+    flexDirection: "column",
+    alignItems: "flex-start",
+    gap: 1,
+    paddingVertical: 5,
+  },
+  exerciseRowBorder: {
+    borderTopWidth: 1,
+    borderTopColor: tokens.colors.surfaces.cobbleBase,
+  },
+  exerciseName: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
+    lineHeight: tokens.typography.roles.bodySmall.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.onLight,
+  },
+  exerciseSets: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
+    lineHeight: tokens.typography.roles.bodySmall.lineHeight,
+    fontWeight: "500",
+    color: tokens.colors.text.mutedOnLight,
+    fontVariant: ["lining-nums", "tabular-nums"],
+  },
+  reopenBtn: {
+    width: "100%",
   },
 });

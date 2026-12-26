@@ -1,27 +1,33 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useRef, useState } from "react";
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { useCallback, useMemo, useState } from "react";
 import {
     ActivityIndicator,
     KeyboardAvoidingView,
     Modal,
-    NativeScrollEvent,
-    NativeSyntheticEvent,
     Platform,
+    Pressable,
     ScrollView,
     StyleSheet,
     Text,
     TextInput,
     TouchableOpacity,
-    useWindowDimensions,
     View,
 } from "react-native";
+import { useReducedMotion } from "react-native-reanimated";
 
 import { DraggableExerciseRow } from "../../../components/DraggableExerciseRow";
 import {
     ExercisePickerModal,
     PickedExercisePayload,
 } from "../../../components/ExercisePickerModal";
+import {
+    type DossierBookmarkItem,
+    DossierBookShell,
+} from "../../../components/graal/DossierBook";
+import { OakButton } from "../../../components/graal/GraalControls";
+import { PixelIcon } from "../../../components/graal/PixelArt";
+import { MoreToolsModal } from "../../../components/MoreToolsModal";
 import {
     createPlannedExercise,
     createPlannedExercisesBatch,
@@ -45,6 +51,12 @@ import {
 } from "../../../lib/supabase/workout_plans";
 import { SET_REP_PRESETS } from "../../../src/data/exercises";
 import { theme } from "../../../src/theme/theme";
+import { CharacterToolId } from "../../../src/modules/tools/registry";
+import {
+    getRecentToolOrder,
+    useToolOrderStore,
+} from "../../../src/modules/tools/useToolOrderStore";
+import { tokens } from "../../../src/theme/tokens";
 
 
 const REST_PRESETS = [0, 60, 90, 120, 150, 180] as const;
@@ -72,17 +84,14 @@ const DAYS_OF_WEEK = [
     'Saturday'
 ];
 
-const SHORT_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const SHORT_DAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 
 export default function PlanDashBoard() {
-    const { width: windowWidth } = useWindowDimensions();
-    const dayCardWidth = Math.min(windowWidth - 40, 440);
-    const dayCardGap = 12;
-    const dayScrollRef = useRef<ScrollView | null>(null);
+    const reducedMotion = useReducedMotion();
 
     const [dashboardData, setDashboardData] = useState<PlanDashboardData | null>(null);
     const [activeDayIndex, setActiveDayIndex] = useState<number>(() => new Date().getDay());
-    const hasInitializedScroll = useRef(false);
+    const [focusedDayIdx, setFocusedDayIdx] = useState<number | null>(null);
     const [isRoutinesExpanded, setIsRoutinesExpanded] = useState(false);
 
     const [isLoading, setIsLoading] = useState(true);
@@ -147,51 +156,115 @@ export default function PlanDashBoard() {
     const characterId = Array.isArray(id) ? id[0] : id;
     const targetPlanId = Array.isArray(planId) ? planId[0] : planId;
 
-    const programmaticTargetRef = useRef<number | null>(null);
-    const programmaticTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const selectDay = useCallback((dayIndex: number) => {
+        const clamped = ((dayIndex % 7) + 7) % 7;
+        setActiveDayIndex(clamped);
+    }, []);
 
-    const scrollToDay = useCallback(
-        (dayIndex: number) => {
-            const clamped = ((dayIndex % 7) + 7) % 7;
-            programmaticTargetRef.current = clamped;
-            if (programmaticTimerRef.current) {
-                clearTimeout(programmaticTimerRef.current);
+    const bookmarks = useMemo<DossierBookmarkItem[]>(() => {
+        const planShort = dashboardData?.plan.name ?? "Plan";
+        return [
+            {
+                id: "plan",
+                label: "Plan",
+                sub: planShort,
+                icon: "calendar",
+                ribbonBg: tokens.colors.surfaces.meadowBase,
+                ribbonLeft: tokens.colors.surfaces.meadowLight,
+                ribbonRight: tokens.colors.surfaces.meadowDeep,
+                textColor: tokens.colors.text.onDark,
+                subColor: tokens.colors.semantic.gralatGreenLight,
+                iconColor: tokens.colors.semantic.gralatGreenLight,
+                height: 98,
+                pageDepth: 0,
+                onPress: () => {},
+            },
+            {
+                id: "history",
+                label: "Log",
+                sub: "History",
+                icon: "sword",
+                ribbonBg: tokens.colors.rarity.blueShade,
+                ribbonLeft: tokens.colors.semantic.pondBlue,
+                ribbonRight: tokens.colors.rarity.blueDeep,
+                textColor: tokens.colors.text.onDark,
+                subColor: tokens.colors.semantic.pondBlueLight,
+                iconColor: tokens.colors.semantic.pondBlueLight,
+                height: 112,
+                pageDepth: 2,
+                onPress: () => router.replace(`/characters/${characterId ?? ""}/history`),
+            },
+            {
+                id: "progress",
+                label: "PRs",
+                sub: "Records",
+                icon: "trophy",
+                ribbonBg: tokens.colors.surfaces.oakBase,
+                ribbonLeft: tokens.colors.surfaces.oakLight,
+                ribbonRight: tokens.colors.surfaces.oakDark,
+                textColor: tokens.colors.text.onLight,
+                subColor: tokens.colors.text.onLight,
+                iconColor: tokens.colors.semantic.gralatGold,
+                height: 102,
+                pageDepth: 1,
+                onPress: () =>
+                    router.replace({
+                        pathname: "/characters/[id]/progress",
+                        params: { id: characterId ?? "" },
+                    }),
+            },
+            {
+                id: "tools",
+                label: "Tools",
+                sub: "More",
+                icon: "shield",
+                ribbonBg: tokens.colors.rarity.redShade,
+                ribbonLeft: tokens.colors.semantic.heartRed,
+                ribbonRight: tokens.colors.rarity.redDeep,
+                textColor: tokens.colors.text.onDark,
+                subColor: tokens.colors.semantic.heartRedLight,
+                iconColor: tokens.colors.semantic.heartRedLight,
+                height: 106,
+                pageDepth: 3,
+                onPress: () => setIsMoreToolsOpen(true),
+            },
+        ];
+    }, [characterId, dashboardData, router]);
+
+    const [isMoreToolsOpen, setIsMoreToolsOpen] = useState(false);
+    const recentByCharacter = useToolOrderStore((state) => state.recentByCharacter);
+    const recordToolUse = useToolOrderStore((state) => state.recordToolUse);
+    const toolOrder = getRecentToolOrder(recentByCharacter, characterId);
+
+    const handleOpenTool = useCallback(
+        (toolId: CharacterToolId) => {
+            setIsMoreToolsOpen(false);
+            if (characterId) {
+                recordToolUse(characterId, toolId);
             }
-            programmaticTimerRef.current = setTimeout(() => {
-                programmaticTargetRef.current = null;
-            }, 420);
-            setActiveDayIndex(clamped);
-            dayScrollRef.current?.scrollTo({
-                x: clamped * (dayCardWidth + dayCardGap),
-                animated: true,
-            });
+
+            switch (toolId) {
+                case "plan":
+                    return;
+                case "history":
+                    router.replace(`/characters/${characterId ?? ""}/history`);
+                    return;
+                case "progress":
+                    router.replace({
+                        pathname: "/characters/[id]/progress",
+                        params: { id: characterId ?? "" },
+                    });
+                    return;
+                case "nutrition":
+                    router.push({
+                        pathname: "/characters/[id]/nutrition",
+                        params: { id: characterId ?? "" },
+                    });
+                    return;
+            }
         },
-        [dayCardWidth]
+        [characterId, recordToolUse, router]
     );
-
-    const syncDayIndexFromOffset = (offsetX: number) => {
-        const stride = dayCardWidth + dayCardGap;
-        if (stride <= 0) {
-            return;
-        }
-        const nextIndex = Math.max(0, Math.min(6, Math.round(offsetX / stride)));
-        if (programmaticTargetRef.current !== null) {
-            if (nextIndex === programmaticTargetRef.current) {
-                programmaticTargetRef.current = null;
-            }
-            return;
-        }
-        setActiveDayIndex((prev) => (prev === nextIndex ? prev : nextIndex));
-    };
-
-    const handleDayCarouselScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-        syncDayIndexFromOffset(event.nativeEvent.contentOffset.x);
-    };
-
-    const handleDayCarouselScrollEnd = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-        programmaticTargetRef.current = null;
-        syncDayIndexFromOffset(event.nativeEvent.contentOffset.x);
-    };
 
     const loadPlan = useCallback(async (showLoading = true) => {
         if (!characterId) {
@@ -821,448 +894,627 @@ export default function PlanDashBoard() {
     //loading state
     if (isLoading) {
         return (
-            <View style={styles.centeredState}>
-                <ActivityIndicator 
-                    size="large"
-                    color="#0f766e"
-                />
-                <Text style={styles.stateMessage}>
-                    Loading workout plan...
-                </Text>
-            </View>
+            <DossierBookShell
+                title="WORKOUT PLAN"
+                subtitle="Loading..."
+                activeBookmark="plan"
+                onBack={() => router.back()}
+                bookmarks={bookmarks}
+            >
+                <Stack.Screen options={{ headerShown: false }} />
+                <View style={styles.dossierStateBox}>
+                    <ActivityIndicator size="large" color={tokens.colors.surfaces.meadowBase} />
+                    <Text style={styles.dossierStateText}>Loading workout plan...</Text>
+                </View>
+            </DossierBookShell>
         );
     }
 
     //error state
     if (error) {
         return (
-            <View style={styles.centeredState}>
-                <View style={styles.stateCard}>
-                    <Text style={styles.stateTitle}>Error</Text>
-                    <Text style={styles.stateMessage}>{error}</Text>
-                    <TouchableOpacity 
-                        style={styles.button}
-                        onPress={() => router.back()}
-                    >
-                        <Text style={styles.buttonText}>Go Back</Text>
-                    </TouchableOpacity>
+            <DossierBookShell
+                title="WORKOUT PLAN"
+                subtitle="Unavailable"
+                activeBookmark="plan"
+                onBack={() => router.back()}
+                bookmarks={bookmarks}
+            >
+                <Stack.Screen options={{ headerShown: false }} />
+                <View style={styles.dossierStateBox}>
+                    <Text style={styles.dossierStateTitle}>Plan Unavailable</Text>
+                    <Text style={styles.dossierStateText}>{error}</Text>
+                    <OakButton label="Go Back" variant="secondary" onPress={() => router.back()} />
                 </View>
-            </View>
+            </DossierBookShell>
         );
     }
 
     //empty state
     if (!dashboardData) {
         return (
-            <View style={styles.centeredState}>
-                <View style={styles.stateCard}>
-                    <Text style={styles.stateTitle}>No Active Plan</Text>
-                    <Text style={styles.stateMessage}>
-                        This currrent character does not have an active plan yet!
+            <DossierBookShell
+                title="WORKOUT PLAN"
+                subtitle="No Active Plan"
+                activeBookmark="plan"
+                onBack={() => router.back()}
+                bookmarks={bookmarks}
+            >
+                <Stack.Screen options={{ headerShown: false }} />
+                <View style={styles.dossierStateBox}>
+                    <Text style={styles.dossierStateTitle}>No Active Plan</Text>
+                    <Text style={styles.dossierStateText}>
+                        This character does not have an active workout plan yet.
                     </Text>
-
-                    <TouchableOpacity
-                        style={styles.button}
-                        onPress={() => router.push({
-                            pathname: "/characters/create_workout_plan",
-                            params: { characterId },
-                        })}
-                    >
-                        <Text style={styles.buttonText}>Create Workout Plan</Text>
-                    </TouchableOpacity>
-                    
+                    <OakButton
+                        label="Create Workout Plan"
+                        variant="primary"
+                        onPress={() =>
+                            router.push({
+                                pathname: "/characters/create_workout_plan",
+                                params: { characterId },
+                            })
+                        }
+                    />
                 </View>
-            </View>
+            </DossierBookShell>
         );
     }
 
     //normal state
     const { plan, routines, scheduleDays } = dashboardData;
     const activeTrainingDaysCount = scheduleDays.filter((d) => !d.isRest).length;
+    const activeDayLabel = DAYS_OF_WEEK[activeDayIndex];
+    const activeDayEntry = scheduleDays.find((d) => d.dayOfWeek === activeDayIndex) ?? null;
+    const assignedRoutine =
+        activeDayEntry && !activeDayEntry.isRest && activeDayEntry.routineId
+            ? routines.find((r) => r.id === activeDayEntry.routineId) ?? null
+            : null;
+    const assignedVariant =
+        assignedRoutine && activeDayEntry?.variantId
+            ? assignedRoutine.routine_variants.find((v) => v.id === activeDayEntry.variantId) ?? null
+            : null;
+    const resolvedExercises = assignedRoutine
+        ? resolveRoutineExercises(
+              assignedRoutine.planned_exercises,
+              assignedVariant?.routine_variant_overrides
+          )
+        : [];
+    const totalSets = resolvedExercises.reduce((sum, ex) => sum + ex.target_sets, 0);
+    const swappedCount = resolvedExercises.filter((ex) => ex.isSwapped).length;
 
     return (
-        <ScrollView
-            style={styles.container}
-            contentContainerStyle={styles.content}
-            showsVerticalScrollIndicator={false}
-        >
-            {/* Bevel-style Hero Header */}
-            <View style={styles.bevelHeader}>
-                <Text style={styles.heroTitle}>Weekly Schedule</Text>
+        <>
+            <Stack.Screen options={{ headerShown: false }} />
+            <DossierBookShell
+                title="WORKOUT PLAN"
+                subtitle="Weekly Schedule"
+                activeBookmark="plan"
+                onBack={() => router.back()}
+                backAccessibilityLabel="Back to character dossier"
+                bookmarks={bookmarks}
+                ruledLineCount={26}
+                rightStamp={
+                    <View style={styles.daysStamp}>
+                        <PixelIcon
+                            name="calendar"
+                            color={tokens.colors.semantic.gralatGreenLight}
+                            accentColor={tokens.colors.semantic.heartRed}
+                            pixelSize={1}
+                        />
+                        <Text style={[styles.daysStampText, tokens.typography.crispPixelText]}>
+                            {activeTrainingDaysCount}/7
+                        </Text>
+                    </View>
+                }
+            >
+                {/* Brass-Riveted Active Plan Crest Banner */}
+                <View style={styles.planBanner}>
+                    <View style={styles.planBannerTopAccent} accessibilityElementsHidden />
+                    <View style={[styles.rivetDot, styles.rivetTL]} accessibilityElementsHidden />
+                    <View style={[styles.rivetDot, styles.rivetTR]} accessibilityElementsHidden />
+                    <View style={[styles.rivetDot, styles.rivetBL]} accessibilityElementsHidden />
+                    <View style={[styles.rivetDot, styles.rivetBR]} accessibilityElementsHidden />
 
-                <View style={styles.statusPillsRow}>
-                    <View style={[styles.bevelPill, styles.bevelPillPrimary]}>
-                        <View style={styles.bevelPillIconCircle}>
-                            <Ionicons name="barbell" size={16} color="#ffffff" />
+                    <View style={styles.planBannerRow}>
+                        <View style={styles.planBannerIcon}>
+                            <PixelIcon name="fist" pixelSize={2} />
                         </View>
-                        <View style={styles.bevelPillCopy}>
-                            <Text style={styles.bevelPillTitle} numberOfLines={1}>
+                        <View style={styles.planBannerInfo}>
+                            <Text
+                                style={[styles.planBannerName, tokens.typography.crispPixelText]}
+                                numberOfLines={1}
+                            >
                                 {plan.name}
                             </Text>
-                            <Text style={styles.bevelPillSubtitle} numberOfLines={1}>
-                                {plan.description ? plan.description : plan.is_active ? "Active plan" : "Saved plan"}
+                            <Text style={styles.planBannerSub} numberOfLines={1}>
+                                {plan.description
+                                    ? plan.description
+                                    : plan.is_active
+                                      ? "Active training split"
+                                      : "Saved training split"}
+                            </Text>
+                        </View>
+                        <View style={styles.planDaysChip}>
+                            <Text
+                                style={[styles.planDaysChipText, tokens.typography.crispPixelText]}
+                            >
+                                {activeTrainingDaysCount} days
                             </Text>
                         </View>
                     </View>
 
-                    <View style={styles.bevelPillCompact}>
-                        <View style={styles.bevelPillNeutralCircle}>
-                            <Ionicons name="calendar-outline" size={15} color="#475569" />
-                        </View>
-                        <View>
-                            <Text style={styles.bevelPillTitle}>{activeTrainingDaysCount}/7</Text>
-                            <Text style={styles.bevelPillSubtitle}>Days</Text>
-                        </View>
+                    {/* 7-Pip Weekly Split Cadence Bar */}
+                    <View style={styles.cadenceRow} accessibilityElementsHidden>
+                        {SHORT_DAYS.map((shortLabel, idx) => {
+                            const entry = scheduleDays.find((d) => d.dayOfWeek === idx);
+                            const hasWorkout = Boolean(entry && !entry.isRest);
+                            return (
+                                <View
+                                    key={shortLabel}
+                                    style={[
+                                        styles.cadencePip,
+                                        hasWorkout && styles.cadencePipActive,
+                                        idx === activeDayIndex && styles.cadencePipSelected,
+                                    ]}
+                                />
+                            );
+                        })}
                     </View>
                 </View>
 
-                {/* Compact Weekday Selector Strip */}
-                <View style={styles.weekdayStrip}>
-                    {SHORT_DAYS.map((shortLabel, idx) => {
-                        const dayEntry = scheduleDays.find((d) => d.dayOfWeek === idx);
-                        const isSelected = activeDayIndex === idx;
-                        const hasWorkout = Boolean(dayEntry && !dayEntry.isRest);
-                        return (
-                            <TouchableOpacity
-                                key={shortLabel}
-                                style={[
-                                    styles.weekdayPill,
-                                    isSelected && styles.weekdayPillSelected,
-                                ]}
-                                onPress={() => scrollToDay(idx)}
+                {/* Connected Day Folder Tabs + Selected Day Schedule Ledger */}
+                <View style={styles.connectedLedgerWrap}>
+                    <View style={styles.weekTabsRow}>
+                        {SHORT_DAYS.map((shortLabel, idx) => {
+                            const dayEntry = scheduleDays.find((d) => d.dayOfWeek === idx);
+                            const isSelected = activeDayIndex === idx;
+                            const isFocused = focusedDayIdx === idx;
+                            const hasWorkout = Boolean(dayEntry && !dayEntry.isRest);
+
+                            return (
+                                <Pressable
+                                    key={shortLabel}
+                                    onPress={() => selectDay(idx)}
+                                    onFocus={() => setFocusedDayIdx(idx)}
+                                    onBlur={() =>
+                                        setFocusedDayIdx((curr) => (curr === idx ? null : curr))
+                                    }
+                                    accessibilityRole="button"
+                                    accessibilityState={{ selected: isSelected }}
+                                    accessibilityLabel={`View ${DAYS_OF_WEEK[idx]}`}
+                                    style={({ pressed }) => [
+                                        styles.dayTabBtn,
+                                        isSelected && styles.dayTabBtnSelected,
+                                        pressed && !isSelected && styles.dayTabBtnPressed,
+                                        pressed &&
+                                            !reducedMotion &&
+                                            styles.dayTabBtnPressedShift,
+                                        isFocused && styles.dayTabBtnFocused,
+                                        Platform.OS === "web"
+                                            ? ({ outlineStyle: "none" } as object)
+                                            : null,
+                                    ]}
+                                >
+                                    <Text
+                                        style={[
+                                            styles.dayTabText,
+                                            tokens.typography.crispPixelText,
+                                            isSelected && styles.dayTabTextSelected,
+                                            !hasWorkout && !isSelected && styles.dayTabTextRest,
+                                        ]}
+                                    >
+                                        {shortLabel}
+                                    </Text>
+                                    <View
+                                        style={[
+                                            styles.dayDot,
+                                            hasWorkout
+                                                ? isSelected
+                                                    ? styles.dayDotSelected
+                                                    : styles.dayDotActive
+                                                : styles.dayDotRest,
+                                        ]}
+                                        accessibilityElementsHidden
+                                    />
+                                </Pressable>
+                            );
+                        })}
+                    </View>
+
+                    <View style={styles.dayLedgerCard}>
+                        {/* Emerald Day Header Band */}
+                        <View style={styles.dayHeaderBand}>
+                            <View style={styles.dayStepperRow}>
+                                <Pressable
+                                    onPress={() => selectDay(activeDayIndex - 1)}
+                                    accessibilityRole="button"
+                                    accessibilityLabel="Previous day"
+                                    style={({ pressed }) => [
+                                        styles.stepperBtn,
+                                        pressed && styles.stepperBtnPressed,
+                                    ]}
+                                >
+                                    <View style={styles.chevronFlip}>
+                                        <PixelIcon
+                                            name="chevron"
+                                            color={tokens.colors.text.onDark}
+                                            pixelSize={2}
+                                        />
+                                    </View>
+                                </Pressable>
+
+                                <View style={styles.dayTitleCenter}>
+                                    <Text
+                                        style={[
+                                            styles.activeDayTitle,
+                                            tokens.typography.crispPixelText,
+                                        ]}
+                                        numberOfLines={1}
+                                    >
+                                        {activeDayLabel}
+                                    </Text>
+                                    <Text style={styles.activeDayTag} numberOfLines={1}>
+                                        {assignedRoutine ? "Training Day" : "Recovery Day"}
+                                    </Text>
+                                </View>
+
+                                <Pressable
+                                    onPress={() => selectDay(activeDayIndex + 1)}
+                                    accessibilityRole="button"
+                                    accessibilityLabel="Next day"
+                                    style={({ pressed }) => [
+                                        styles.stepperBtn,
+                                        pressed && styles.stepperBtnPressed,
+                                    ]}
+                                >
+                                    <PixelIcon
+                                        name="chevron"
+                                        color={tokens.colors.text.onDark}
+                                        pixelSize={2}
+                                    />
+                                </Pressable>
+                            </View>
+
+                            <Pressable
+                                disabled={!activeDayEntry}
+                                onPress={() => {
+                                    if (activeDayEntry) {
+                                        setAssignmentError(null);
+                                        setSelectedDayForAssignment(activeDayEntry);
+                                    }
+                                }}
                                 accessibilityRole="button"
-                                accessibilityLabel={`View ${DAYS_OF_WEEK[idx]}`}
+                                accessibilityLabel={`Assign routine to ${activeDayLabel}`}
+                                style={({ pressed }) => [
+                                    styles.assignBtn,
+                                    pressed && styles.assignBtnPressed,
+                                ]}
                             >
                                 <Text
                                     style={[
-                                        styles.weekdayPillText,
-                                        isSelected && styles.weekdayPillTextSelected,
+                                        styles.assignBtnText,
+                                        tokens.typography.crispPixelText,
                                     ]}
                                 >
-                                    {shortLabel}
+                                    Assign
                                 </Text>
-                                <View
-                                    style={[
-                                        styles.weekdayDot,
-                                        hasWorkout && styles.weekdayDotActive,
-                                        isSelected && hasWorkout && styles.weekdayDotOnSelected,
-                                    ]}
-                                />
-                            </TouchableOpacity>
-                        );
-                    })}
-                </View>
-            </View>
+                            </Pressable>
+                        </View>
 
-            {/* Swipeable Day Block Carousel (Rich Top Section) */}
-            <View style={styles.carouselWrapper}>
-                <ScrollView
-                    ref={dayScrollRef}
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    decelerationRate="fast"
-                    snapToInterval={dayCardWidth + dayCardGap}
-                    snapToAlignment="start"
-                    onLayout={() => {
-                        if (!hasInitializedScroll.current) {
-                            hasInitializedScroll.current = true;
-                            dayScrollRef.current?.scrollTo({
-                                x: activeDayIndex * (dayCardWidth + dayCardGap),
-                                animated: false,
-                            });
-                        }
-                    }}
-                    onScrollBeginDrag={() => {
-                        programmaticTargetRef.current = null;
-                    }}
-                    onScroll={handleDayCarouselScroll}
-                    scrollEventThrottle={16}
-                    onScrollEndDrag={handleDayCarouselScrollEnd}
-                    onMomentumScrollEnd={handleDayCarouselScrollEnd}
-                    contentContainerStyle={styles.dayCarouselContent}
-                >
-                    {DAYS_OF_WEEK.map((dayLabel, dayIdx) => {
-                        const dayEntry = scheduleDays.find((d) => d.dayOfWeek === dayIdx);
-                        const assignedRoutine =
-                            dayEntry && !dayEntry.isRest && dayEntry.routineId
-                                ? routines.find((r) => r.id === dayEntry.routineId) ?? null
-                                : null;
-                        const assignedVariant =
-                            assignedRoutine && dayEntry?.variantId
-                                ? assignedRoutine.routine_variants.find(
-                                      (v) => v.id === dayEntry.variantId
-                                  ) ?? null
-                                : null;
-                        const resolvedExercises = assignedRoutine
-                            ? resolveRoutineExercises(
-                                  assignedRoutine.planned_exercises,
-                                  assignedVariant?.routine_variant_overrides
-                              )
-                            : [];
-                        const totalSets = resolvedExercises.reduce(
-                            (sum, ex) => sum + ex.target_sets,
-                            0
-                        );
-                        const swappedCount = resolvedExercises.filter((ex) => ex.isSwapped).length;
-
-                        return (
-                            <View
-                                key={dayLabel}
-                                style={[styles.bevelHeroCard, { width: dayCardWidth }]}
-                            >
-                                {/* Hero Card Top Row */}
-                                <View style={styles.heroCardHeader}>
-                                    <View style={styles.heroDayNav}>
-                                        <TouchableOpacity
-                                            style={styles.miniArrowBtn}
-                                            onPress={() => scrollToDay(dayIdx - 1)}
-                                            accessibilityLabel="Previous day"
-                                        >
-                                            <Ionicons name="chevron-back" size={16} color="#475569" />
-                                        </TouchableOpacity>
-                                        <Text style={styles.heroDayTitle}>{dayLabel}</Text>
-                                        <TouchableOpacity
-                                            style={styles.miniArrowBtn}
-                                            onPress={() => scrollToDay(dayIdx + 1)}
-                                            accessibilityLabel="Next day"
-                                        >
-                                            <Ionicons name="chevron-forward" size={16} color="#475569" />
-                                        </TouchableOpacity>
-                                    </View>
-
-                                    <TouchableOpacity
-                                        style={styles.changeAssignPill}
-                                        disabled={!dayEntry}
-                                        onPress={() => {
-                                            if (dayEntry) {
-                                                setAssignmentError(null);
-                                                setSelectedDayForAssignment(dayEntry);
-                                            }
-                                        }}
-                                        accessibilityRole="button"
-                                        accessibilityLabel={`Change ${dayLabel} routine`}
-                                    >
-                                        <Text style={styles.changeAssignPillText}>Assign</Text>
-                                        <Ionicons name="chevron-down" size={14} color="#0f766e" />
-                                    </TouchableOpacity>
-                                </View>
-
-                                {/* 3-Column Bevel Metrics Strip */}
-                                {assignedRoutine ? (
-                                    <View style={styles.metricsStrip}>
-                                        <View style={styles.metricCol}>
-                                            <Text style={styles.metricBigValue}>
+                        {/* 3-Column Recessed Tactical Readout Strip OR Rest Day Box */}
+                        {assignedRoutine ? (
+                            <>
+                                <View style={styles.routineStatsStrip}>
+                                    <View style={styles.routineStatCell}>
+                                        <View style={styles.routineStatTop}>
+                                            <PixelIcon name="fist" pixelSize={1} />
+                                            <Text
+                                                style={[
+                                                    styles.routineStatValGreen,
+                                                    tokens.typography.crispPixelText,
+                                                ]}
+                                            >
                                                 {resolvedExercises.length}
                                             </Text>
-                                            <Text style={styles.metricCaption}>Exercises</Text>
                                         </View>
-                                        <View style={styles.metricDivider} />
-                                        <View style={styles.metricCol}>
-                                            <Text style={styles.metricBigValue}>{totalSets}</Text>
-                                            <Text style={styles.metricCaption}>Total Sets</Text>
+                                        <Text style={styles.routineStatLabel}>Lifts</Text>
+                                    </View>
+
+                                    <View style={styles.routineStatDivider} />
+
+                                    <View style={styles.routineStatCell}>
+                                        <View style={styles.routineStatTop}>
+                                            <PixelIcon name="bomb" pixelSize={1} />
+                                            <Text
+                                                style={[
+                                                    styles.routineStatValGold,
+                                                    tokens.typography.crispPixelText,
+                                                ]}
+                                            >
+                                                {totalSets}
+                                            </Text>
                                         </View>
-                                        <View style={styles.metricDivider} />
-                                        <View style={styles.metricCol}>
-                                            <Text style={styles.metricBigValue} numberOfLines={1}>
+                                        <Text style={styles.routineStatLabel}>Sets</Text>
+                                    </View>
+
+                                    <View style={styles.routineStatDivider} />
+
+                                    <View style={styles.routineStatCell}>
+                                        <View style={styles.routineStatTop}>
+                                            <PixelIcon
+                                                name="shield"
+                                                color={tokens.colors.semantic.pondBlueLight}
+                                                pixelSize={1}
+                                            />
+                                            <Text
+                                                style={[
+                                                    styles.routineStatValLight,
+                                                    tokens.typography.crispPixelText,
+                                                ]}
+                                                numberOfLines={1}
+                                            >
                                                 {assignedVariant ? assignedVariant.name : "Base"}
                                             </Text>
-                                            <Text style={styles.metricCaption}>
-                                                {swappedCount > 0
-                                                    ? `${swappedCount} swapped`
-                                                    : "Version"}
-                                            </Text>
                                         </View>
-                                    </View>
-                                ) : (
-                                    <View style={styles.restHeroBox}>
-                                        <View style={styles.restIconCircle}>
-                                            <Ionicons name="moon-outline" size={22} color="#64748b" />
-                                        </View>
-                                        <Text style={styles.restHeroTitle}>Rest Day</Text>
-                                        <Text style={styles.restHeroSubtitle}>
-                                            Recovery day — tap Assign to schedule a routine here.
+                                        <Text style={styles.routineStatLabel}>
+                                            {swappedCount > 0
+                                                ? `${swappedCount} swapped`
+                                                : "Version"}
                                         </Text>
                                     </View>
-                                )}
+                                </View>
 
-                                {/* Bottom Insight / Routine Exercise Preview */}
-                                {assignedRoutine ? (
-                                    <View style={styles.heroDetailsSection}>
-                                        <View style={styles.heroRoutineMetaRow}>
-                                            <View style={styles.heroRoutineTitleWrap}>
-                                                <Text style={styles.heroRoutineName}>
-                                                    {assignedRoutine.name}
-                                                </Text>
-                                                {assignedVariant ? (
-                                                    <View style={styles.variantChip}>
-                                                        <Text style={styles.variantChipText}>
-                                                            {assignedVariant.name}
-                                                        </Text>
-                                                    </View>
-                                                ) : null}
-                                            </View>
-                                            <TouchableOpacity
-                                                onPress={() => handleOpenEditRoutine(assignedRoutine)}
-                                            >
-                                                <Text style={styles.heroEditLink}>Edit routine</Text>
-                                            </TouchableOpacity>
-                                        </View>
-
-                                        {assignedRoutine.description ? (
-                                            <Text style={styles.heroRoutineDesc}>
-                                                {assignedRoutine.description}
+                                <View style={styles.dayLedgerBody}>
+                                    <View style={styles.routineSubHeader}>
+                                        <View style={styles.routineTitleCluster}>
+                                            <View
+                                                style={styles.routineEmeraldDot}
+                                                accessibilityElementsHidden
+                                            />
+                                            <Text style={styles.routineName} numberOfLines={1}>
+                                                {assignedRoutine.name}
                                             </Text>
-                                        ) : null}
+                                        </View>
 
-                                        <View style={styles.heroExerciseList}>
-                                            {resolvedExercises.length === 0 ? (
-                                                <Text style={styles.emptyExerciseText}>
-                                                    No exercises added to this routine yet.
-                                                </Text>
-                                            ) : (
-                                                resolvedExercises.map((exercise) => (
-                                                    <View
-                                                        key={exercise.id}
-                                                        style={styles.heroExerciseRow}
+                                        <Pressable
+                                            onPress={() => handleOpenEditRoutine(assignedRoutine)}
+                                            hitSlop={4}
+                                            accessibilityRole="button"
+                                            accessibilityLabel="Edit routine"
+                                            style={({ pressed }) => [
+                                                styles.editRoutineBtn,
+                                                pressed && styles.editRoutineBtnPressed,
+                                            ]}
+                                        >
+                                            <Text style={styles.editRoutineText}>Edit routine</Text>
+                                        </Pressable>
+                                    </View>
+
+                                    {assignedRoutine.description ? (
+                                        <Text style={styles.dossierRoutineDesc}>
+                                            {assignedRoutine.description}
+                                        </Text>
+                                    ) : null}
+
+                                    <View style={styles.exerciseTable}>
+                                        {resolvedExercises.length === 0 ? (
+                                            <Text style={styles.dossierEmptyExText}>
+                                                No exercises added to this routine yet.
+                                            </Text>
+                                        ) : (
+                                            resolvedExercises.map((exercise, idx) => (
+                                                <View
+                                                    key={exercise.id}
+                                                    style={[
+                                                        styles.dossierExerciseRow,
+                                                        idx > 0 && styles.exerciseRowBorder,
+                                                        idx % 2 === 1 && styles.exerciseRowAlt,
+                                                    ]}
+                                                >
+                                                    <Text
+                                                        style={[
+                                                            styles.exerciseIndex,
+                                                            tokens.typography.crispPixelText,
+                                                        ]}
                                                     >
-                                                        <View style={styles.heroExerciseNameWrap}>
-                                                            <Text style={styles.exerciseName}>
-                                                                {exercise.exercise_name}
+                                                        {String(idx + 1).padStart(2, "0")}
+                                                    </Text>
+                                                    <View style={styles.dossierExerciseNameCol}>
+                                                        <Text
+                                                            style={styles.dossierExerciseName}
+                                                            numberOfLines={1}
+                                                        >
+                                                            {exercise.exercise_name}
+                                                        </Text>
+                                                        {exercise.isSwapped ? (
+                                                            <Text style={styles.swappedInlineTag}>
+                                                                Swapped
                                                             </Text>
-                                                            {exercise.isSwapped ? (
-                                                                <View style={styles.swappedBadge}>
-                                                                    <Text style={styles.swappedBadgeText}>
-                                                                        Swapped
-                                                                    </Text>
-                                                                </View>
-                                                            ) : null}
-                                                        </View>
-                                                        <Text style={styles.exerciseTargets}>
-                                                            {exercise.target_sets} × {exercise.min_reps}–
-                                                            {exercise.max_reps}
+                                                        ) : null}
+                                                    </View>
+                                                    <View style={styles.exerciseRxTag}>
+                                                        <Text
+                                                            style={styles.exerciseRxText}
+                                                            numberOfLines={1}
+                                                        >
+                                                            {exercise.target_sets}×
+                                                            {exercise.min_reps}–{exercise.max_reps}
                                                         </Text>
                                                     </View>
-                                                ))
-                                            )}
-                                        </View>
+                                                </View>
+                                            ))
+                                        )}
                                     </View>
-                                ) : null}
-                            </View>
-                        );
-                    })}
-                </ScrollView>
-            </View>
-
-            {/* Collapsible / Hideable Workout Routines Section */}
-            <View style={styles.routinesSection}>
-                <View style={styles.bevelCollapsibleCard}>
-                    <TouchableOpacity
-                        style={styles.collapsibleHeader}
-                        activeOpacity={0.78}
-                        onPress={() => setIsRoutinesExpanded((prev) => !prev)}
-                        accessibilityRole="button"
-                    >
-                        <View style={styles.collapsibleLeft}>
-                            <Text style={styles.sectionTitle}>Workout Routines</Text>
-                            <Text style={styles.collapsibleSubtitle}>
-                                {routines.length} routine{routines.length === 1 ? "" : "s"} in{" "}
-                                {plan.name}
-                            </Text>
-                        </View>
-                        <View style={styles.collapsibleRight}>
-                            <TouchableOpacity
-                                style={styles.addRoutinePill}
-                                onPress={() => {
-                                    setRoutineError(null);
-                                    setIsRoutineModalOpen(true);
-                                }}
-                            >
-                                <Ionicons name="add" size={15} color="#ffffff" />
-                                <Text style={styles.addRoutineButtonText}>Add</Text>
-                            </TouchableOpacity>
-                            <View style={styles.moreTogglePill}>
-                                <Text style={styles.moreToggleText}>
-                                    {isRoutinesExpanded ? "Hide" : "More"}
+                                </View>
+                            </>
+                        ) : (
+                            <View style={styles.dossierRestBox}>
+                                <View style={styles.dossierRestIconWell}>
+                                    <PixelIcon
+                                        name="moon"
+                                        color={tokens.colors.semantic.gralatGoldLight}
+                                        pixelSize={2}
+                                    />
+                                </View>
+                                <Text
+                                    style={[
+                                        styles.dossierRestTitle,
+                                        tokens.typography.crispPixelText,
+                                    ]}
+                                >
+                                    Rest Day
                                 </Text>
-                                <Ionicons
-                                    name={isRoutinesExpanded ? "chevron-up" : "chevron-down"}
-                                    size={14}
-                                    color="#334155"
-                                />
+                                <Text style={styles.dossierRestSub}>
+                                    Recovery day. Tap Assign above to schedule a routine.
+                                </Text>
                             </View>
+                        )}
+                    </View>
+                </View>
+
+                {/* Workout Routines Roster Card */}
+                <View style={styles.routinesFooterCard}>
+                    <View style={styles.routinesFooterHeader}>
+                        <Text
+                            style={[
+                                styles.routinesFooterTitle,
+                                tokens.typography.crispPixelText,
+                            ]}
+                        >
+                            ROUTINES
+                        </Text>
+                        <Text style={styles.routinesFooterSub}>
+                            {routines.length} in {plan.name}
+                        </Text>
+                    </View>
+
+                    {routines.length > 0 ? (
+                        <View style={styles.routinePillsRow}>
+                            {routines.slice(0, 3).map((r) => {
+                                const isAssignedToday = assignedRoutine?.id === r.id;
+                                return (
+                                    <Pressable
+                                        key={r.id}
+                                        onPress={() => handleOpenEditRoutine(r)}
+                                        accessibilityRole="button"
+                                        accessibilityLabel={`Edit ${r.name}`}
+                                        style={({ pressed }) => [
+                                            styles.routineOverviewPill,
+                                            isAssignedToday && styles.routineOverviewPillActive,
+                                            pressed && styles.routineOverviewPillPressed,
+                                        ]}
+                                    >
+                                        <Text
+                                            style={[
+                                                styles.routinePillName,
+                                                isAssignedToday && styles.routinePillNameActive,
+                                            ]}
+                                            numberOfLines={1}
+                                        >
+                                            {r.name}
+                                        </Text>
+                                        <Text
+                                            style={[
+                                                styles.routinePillMeta,
+                                                isAssignedToday && styles.routinePillMetaActive,
+                                            ]}
+                                        >
+                                            {r.planned_exercises.length} lifts
+                                        </Text>
+                                    </Pressable>
+                                );
+                            })}
                         </View>
-                    </TouchableOpacity>
+                    ) : null}
+
+                    <View style={styles.routinesActionsRow}>
+                        <OakButton
+                            label="Add"
+                            variant="primary"
+                            onPress={() => {
+                                setRoutineError(null);
+                                setIsRoutineModalOpen(true);
+                            }}
+                            leftIcon={
+                                <PixelIcon
+                                    name="plus"
+                                    color={tokens.colors.text.onLight}
+                                    pixelSize={2}
+                                />
+                            }
+                            style={styles.footerActionBtn}
+                        />
+                        <OakButton
+                            label={isRoutinesExpanded ? "Hide" : "More"}
+                            variant="secondary"
+                            onPress={() => setIsRoutinesExpanded((prev) => !prev)}
+                            style={styles.footerActionBtn}
+                        />
+                    </View>
 
                     {isRoutinesExpanded ? (
-                        <View style={styles.collapsibleBody}>
+                        <View style={styles.dossierExpandedRoutines}>
                             {routines.length === 0 ? (
-                                <Text style={styles.stateMessage}>
+                                <Text style={styles.dossierEmptyExText}>
                                     No routines added to this plan yet.
                                 </Text>
                             ) : (
                                 routines.map((routine) => (
-                                    <View key={routine.id} style={styles.routineCard}>
-                                        <View style={styles.routineHeaderRow}>
-                                            <View style={styles.routineHeaderCopy}>
-                                                <View style={styles.routineTitleWrap}>
-                                                    <Text style={styles.routineTitle}>
-                                                        {routine.name}
-                                                    </Text>
-                                                    {routine.routine_variants.length > 0 ? (
-                                                        <View style={styles.variantCountBadge}>
-                                                            <Text style={styles.variantCountBadgeText}>
-                                                                {routine.routine_variants.length} variant
-                                                                {routine.routine_variants.length === 1
-                                                                    ? ""
-                                                                    : "s"}
-                                                            </Text>
-                                                        </View>
-                                                    ) : null}
-                                                </View>
-                                                {routine.description ? (
-                                                    <Text style={styles.routineDescription}>
-                                                        {routine.description}
+                                    <View key={routine.id} style={styles.dossierRoutineCard}>
+                                        <View style={styles.dossierRoutineHeader}>
+                                            <View style={styles.dossierRoutineHeaderCopy}>
+                                                <Text style={styles.dossierRoutineTitle}>
+                                                    {routine.name}
+                                                </Text>
+                                                {routine.routine_variants.length > 0 ? (
+                                                    <Text style={styles.dossierVariantCount}>
+                                                        {routine.routine_variants.length} variant
+                                                        {routine.routine_variants.length === 1
+                                                            ? ""
+                                                            : "s"}
                                                     </Text>
                                                 ) : null}
                                             </View>
-                                            <TouchableOpacity
-                                                style={styles.editRoutineButton}
+                                            <Pressable
+                                                style={styles.editRoutineBtn}
                                                 onPress={() => handleOpenEditRoutine(routine)}
+                                                accessibilityRole="button"
                                             >
-                                                <Text style={styles.editRoutineButtonText}>Edit</Text>
-                                            </TouchableOpacity>
+                                                <Text style={styles.editRoutineText}>Edit</Text>
+                                            </Pressable>
                                         </View>
 
-                                        <View style={styles.exerciseList}>
-                                            {routine.planned_exercises.length === 0 ? (
-                                                <Text style={styles.emptyExerciseText}>
-                                                    No exercises assigned yet.
-                                                </Text>
-                                            ) : (
-                                                routine.planned_exercises.map((exercise) => (
-                                                    <View
-                                                        key={exercise.id}
-                                                        style={styles.exerciseRow}
+                                        {routine.planned_exercises.length === 0 ? (
+                                            <Text style={styles.dossierEmptyExText}>
+                                                No exercises assigned yet.
+                                            </Text>
+                                        ) : (
+                                            routine.planned_exercises.map((exercise) => (
+                                                <View
+                                                    key={exercise.id}
+                                                    style={styles.dossierCompactExRow}
+                                                >
+                                                    <Text
+                                                        style={styles.dossierExerciseName}
+                                                        numberOfLines={1}
                                                     >
-                                                        <Text style={styles.exerciseName}>
-                                                            {exercise.exercise_name}
-                                                        </Text>
-                                                        <Text style={styles.exerciseTargets}>
-                                                            {exercise.target_sets} sets ×{" "}
-                                                            {exercise.min_reps}–{exercise.max_reps}{" "}
-                                                            reps
-                                                        </Text>
-                                                    </View>
-                                                ))
-                                            )}
-                                        </View>
+                                                        {exercise.exercise_name}
+                                                    </Text>
+                                                    <Text style={styles.dossierCompactRx}>
+                                                        {exercise.target_sets}×{exercise.min_reps}–
+                                                        {exercise.max_reps}
+                                                    </Text>
+                                                </View>
+                                            ))
+                                        )}
                                     </View>
                                 ))
                             )}
                         </View>
                     ) : null}
                 </View>
-            </View>
+            </DossierBookShell>
 
             <Modal
                 visible={isRoutineModalOpen}
@@ -2427,13 +2679,633 @@ export default function PlanDashBoard() {
                     </View>
                 </View>
             </Modal>
-        </ScrollView>
 
-
+            <MoreToolsModal
+                visible={isMoreToolsOpen}
+                toolOrder={toolOrder}
+                onClose={() => setIsMoreToolsOpen(false)}
+                onSelectTool={handleOpenTool}
+            />
+        </>
     );
 }
 
 const styles = StyleSheet.create({
+    dossierStateBox: {
+        alignItems: "center",
+        justifyContent: "center",
+        paddingVertical: tokens.spacing.xl,
+        gap: tokens.spacing.md,
+    },
+    dossierStateTitle: {
+        fontFamily: tokens.typography.fonts.body,
+        fontSize: tokens.typography.roles.cardTitle.fontSize,
+        lineHeight: tokens.typography.roles.cardTitle.lineHeight,
+        fontWeight: "700",
+        color: tokens.colors.text.onLight,
+        textAlign: "center",
+    },
+    dossierStateText: {
+        fontFamily: tokens.typography.fonts.body,
+        fontSize: tokens.typography.roles.bodySmall.fontSize,
+        lineHeight: tokens.typography.roles.bodySmall.lineHeight,
+        fontWeight: "500",
+        color: tokens.colors.text.mutedOnLight,
+        textAlign: "center",
+    },
+    daysStamp: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 5,
+        backgroundColor: tokens.colors.surfaces.hudDeep,
+        borderWidth: tokens.borders.frameThinWidth,
+        borderColor: tokens.colors.hardware.pixelInk,
+        borderRadius: tokens.radii.pixel,
+        paddingHorizontal: tokens.spacing.sm,
+        paddingVertical: tokens.spacing.xs,
+    },
+    daysStampText: {
+        fontFamily: tokens.typography.fonts.display,
+        fontSize: tokens.typography.roles.caption.fontSize,
+        lineHeight: tokens.typography.roles.caption.lineHeight,
+        fontWeight: "700",
+        color: tokens.colors.semantic.gralatGreenLight,
+        fontVariant: ["lining-nums", "tabular-nums"],
+    },
+    planBanner: {
+        position: "relative",
+        backgroundColor: tokens.colors.surfaces.hudBase,
+        borderWidth: tokens.borders.frameStandardWidth,
+        borderColor: tokens.colors.hardware.pixelInk,
+        borderRadius: tokens.radii.pixel,
+        paddingTop: tokens.spacing.sm + 4,
+        paddingBottom: tokens.spacing.sm,
+        paddingHorizontal: tokens.spacing.sm + 4,
+        gap: tokens.spacing.sm,
+        overflow: "hidden",
+        ...tokens.elevation.flat,
+    },
+    planBannerTopAccent: {
+        position: "absolute",
+        top: 0,
+        left: 0,
+        right: 0,
+        height: 3,
+        backgroundColor: tokens.colors.semantic.gralatGreen,
+    },
+    rivetDot: {
+        position: "absolute",
+        width: 3,
+        height: 3,
+        backgroundColor: tokens.colors.semantic.gralatGold,
+    },
+    rivetTL: { top: 6, left: 4 },
+    rivetTR: { top: 6, right: 4 },
+    rivetBL: { bottom: 4, left: 4 },
+    rivetBR: { bottom: 4, right: 4 },
+    planBannerRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: tokens.spacing.sm,
+    },
+    planBannerIcon: {
+        width: 38,
+        height: 38,
+        backgroundColor: tokens.colors.surfaces.hudDeep,
+        borderWidth: tokens.borders.frameThinWidth,
+        borderColor: tokens.colors.hardware.trimOak,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    planBannerInfo: {
+        flex: 1,
+        gap: 1,
+    },
+    planBannerName: {
+        fontFamily: tokens.typography.fonts.display,
+        fontSize: tokens.typography.roles.cardTitle.fontSize,
+        lineHeight: tokens.typography.roles.cardTitle.lineHeight,
+        fontWeight: "700",
+        color: tokens.colors.text.gralatGold,
+    },
+    planBannerSub: {
+        fontFamily: tokens.typography.fonts.body,
+        fontSize: tokens.typography.roles.bodySmall.fontSize,
+        lineHeight: tokens.typography.roles.bodySmall.lineHeight,
+        fontWeight: "500",
+        color: tokens.colors.text.mutedOnDark,
+    },
+    planDaysChip: {
+        backgroundColor: tokens.colors.surfaces.meadowDeep,
+        borderWidth: tokens.borders.frameThinWidth,
+        borderColor: tokens.colors.semantic.gralatGreen,
+        paddingHorizontal: tokens.spacing.xs + 3,
+        paddingVertical: 3,
+    },
+    planDaysChipText: {
+        fontFamily: tokens.typography.fonts.display,
+        fontSize: tokens.typography.roles.caption.fontSize,
+        lineHeight: tokens.typography.roles.caption.lineHeight,
+        fontWeight: "700",
+        color: tokens.colors.semantic.gralatGreenLight,
+    },
+    cadenceRow: {
+        flexDirection: "row",
+        gap: 4,
+        paddingTop: 2,
+    },
+    cadencePip: {
+        flex: 1,
+        height: 5,
+        backgroundColor: tokens.colors.surfaces.hudDeep,
+        borderWidth: 1,
+        borderColor: tokens.colors.hardware.pixelInk,
+    },
+    cadencePipActive: {
+        backgroundColor: tokens.colors.surfaces.meadowBase,
+    },
+    cadencePipSelected: {
+        backgroundColor: tokens.colors.semantic.gralatGold,
+    },
+    connectedLedgerWrap: {
+        gap: 0,
+    },
+    weekTabsRow: {
+        flexDirection: "row",
+        gap: 3,
+        zIndex: 4,
+    },
+    dayTabBtn: {
+        flex: 1,
+        minHeight: 48,
+        backgroundColor: tokens.colors.surfaces.cobbleBase,
+        borderWidth: tokens.borders.frameThinWidth,
+        borderBottomWidth: 0,
+        borderColor: tokens.colors.hardware.pixelInk,
+        borderRadius: tokens.radii.pixel,
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 5,
+        paddingVertical: tokens.spacing.xs,
+    },
+    dayTabBtnSelected: {
+        backgroundColor: tokens.colors.surfaces.meadowDeep,
+        borderWidth: tokens.borders.frameStandardWidth,
+        borderBottomWidth: 0,
+        borderColor: tokens.colors.hardware.pixelInk,
+        marginBottom: -2,
+        paddingBottom: tokens.spacing.xs + 2,
+    },
+    dayTabBtnPressed: {
+        backgroundColor: tokens.colors.surfaces.cobbleDark,
+    },
+    dayTabBtnPressedShift: {
+        transform: [{ translateY: 2 }],
+    },
+    dayTabBtnFocused: {
+        borderColor: tokens.colors.semantic.gralatGold,
+    },
+    dayTabText: {
+        fontFamily: tokens.typography.fonts.display,
+        fontSize: tokens.typography.roles.caption.fontSize,
+        lineHeight: tokens.typography.roles.caption.lineHeight,
+        fontWeight: "700",
+        color: tokens.colors.text.onLight,
+    },
+    dayTabTextSelected: {
+        color: tokens.colors.text.gralatGold,
+    },
+    dayTabTextRest: {
+        color: tokens.colors.text.mutedOnLight,
+    },
+    dayDot: {
+        width: 6,
+        height: 6,
+        borderWidth: 1,
+        borderColor: tokens.colors.hardware.pixelInk,
+    },
+    dayDotActive: {
+        backgroundColor: tokens.colors.semantic.gralatGreen,
+    },
+    dayDotSelected: {
+        backgroundColor: tokens.colors.semantic.gralatGold,
+    },
+    dayDotRest: {
+        backgroundColor: tokens.colors.surfaces.cobbleDark,
+        opacity: 0.45,
+    },
+    dayLedgerCard: {
+        backgroundColor: tokens.colors.surfaces.cobbleLight,
+        borderWidth: tokens.borders.frameStandardWidth,
+        borderColor: tokens.colors.hardware.pixelInk,
+        borderRadius: tokens.radii.pixel,
+        overflow: "hidden",
+        ...tokens.elevation.flat,
+    },
+    dayHeaderBand: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: tokens.spacing.xs,
+        backgroundColor: tokens.colors.surfaces.meadowDeep,
+        borderBottomWidth: tokens.borders.frameStandardWidth,
+        borderBottomColor: tokens.colors.hardware.pixelInk,
+        paddingHorizontal: tokens.spacing.sm,
+        paddingVertical: tokens.spacing.sm,
+    },
+    dayStepperRow: {
+        flex: 1,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: tokens.spacing.xs,
+    },
+    stepperBtn: {
+        width: 36,
+        height: 36,
+        backgroundColor: tokens.colors.surfaces.meadowBase,
+        borderWidth: tokens.borders.frameThinWidth,
+        borderColor: tokens.colors.hardware.pixelInk,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    stepperBtnPressed: {
+        backgroundColor: tokens.colors.surfaces.hudDeep,
+    },
+    chevronFlip: {
+        transform: [{ scaleX: -1 }],
+    },
+    dayTitleCenter: {
+        flex: 1,
+        alignItems: "center",
+    },
+    activeDayTitle: {
+        fontFamily: tokens.typography.fonts.display,
+        fontSize: tokens.typography.roles.cardTitle.fontSize,
+        lineHeight: tokens.typography.roles.cardTitle.lineHeight,
+        fontWeight: "700",
+        color: tokens.colors.text.onDark,
+    },
+    activeDayTag: {
+        fontFamily: tokens.typography.fonts.body,
+        fontSize: tokens.typography.roles.bodySmall.fontSize,
+        lineHeight: tokens.typography.roles.bodySmall.lineHeight,
+        fontWeight: "500",
+        color: tokens.colors.semantic.gralatGreenLight,
+    },
+    assignBtn: {
+        minHeight: 36,
+        backgroundColor: tokens.colors.surfaces.hudDeep,
+        borderWidth: tokens.borders.frameThinWidth,
+        borderColor: tokens.colors.semantic.gralatGold,
+        paddingHorizontal: tokens.spacing.sm,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    assignBtnPressed: {
+        backgroundColor: tokens.colors.surfaces.hudRaised,
+    },
+    assignBtnText: {
+        fontFamily: tokens.typography.fonts.display,
+        fontSize: tokens.typography.roles.caption.fontSize,
+        lineHeight: tokens.typography.roles.caption.lineHeight,
+        fontWeight: "700",
+        color: tokens.colors.text.gralatGold,
+    },
+    routineStatsStrip: {
+        flexDirection: "row",
+        alignItems: "stretch",
+        backgroundColor: tokens.colors.surfaces.hudDeep,
+        borderBottomWidth: tokens.borders.frameStandardWidth,
+        borderBottomColor: tokens.colors.hardware.pixelInk,
+    },
+    routineStatCell: {
+        flex: 1,
+        alignItems: "center",
+        paddingVertical: tokens.spacing.xs + 3,
+        gap: 2,
+    },
+    routineStatTop: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 4,
+    },
+    routineStatDivider: {
+        width: 1,
+        backgroundColor: tokens.colors.surfaces.hudRaised,
+    },
+    routineStatValGreen: {
+        fontFamily: tokens.typography.fonts.display,
+        fontSize: tokens.typography.roles.caption.fontSize,
+        lineHeight: tokens.typography.roles.caption.lineHeight,
+        fontWeight: "700",
+        color: tokens.colors.semantic.gralatGreenLight,
+        fontVariant: ["lining-nums", "tabular-nums"],
+    },
+    routineStatValGold: {
+        fontFamily: tokens.typography.fonts.display,
+        fontSize: tokens.typography.roles.caption.fontSize,
+        lineHeight: tokens.typography.roles.caption.lineHeight,
+        fontWeight: "700",
+        color: tokens.colors.semantic.gralatGoldLight,
+        fontVariant: ["lining-nums", "tabular-nums"],
+    },
+    routineStatValLight: {
+        fontFamily: tokens.typography.fonts.display,
+        fontSize: tokens.typography.roles.caption.fontSize,
+        lineHeight: tokens.typography.roles.caption.lineHeight,
+        fontWeight: "700",
+        color: tokens.colors.text.onDark,
+    },
+    routineStatLabel: {
+        fontFamily: tokens.typography.fonts.body,
+        fontSize: tokens.typography.roles.bodySmall.fontSize,
+        lineHeight: tokens.typography.roles.bodySmall.lineHeight,
+        fontWeight: "500",
+        color: tokens.colors.text.mutedOnDark,
+    },
+    dayLedgerBody: {
+        padding: tokens.spacing.sm + 2,
+        gap: tokens.spacing.sm,
+    },
+    routineSubHeader: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: tokens.spacing.sm,
+    },
+    routineTitleCluster: {
+        flex: 1,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: tokens.spacing.xs + 2,
+    },
+    routineEmeraldDot: {
+        width: 8,
+        height: 8,
+        backgroundColor: tokens.colors.surfaces.meadowBase,
+        borderWidth: 1,
+        borderColor: tokens.colors.hardware.pixelInk,
+    },
+    routineName: {
+        flex: 1,
+        fontFamily: tokens.typography.fonts.body,
+        fontSize: tokens.typography.roles.body.fontSize,
+        lineHeight: tokens.typography.roles.body.lineHeight,
+        fontWeight: "700",
+        color: tokens.colors.text.onLight,
+    },
+    dossierRoutineDesc: {
+        fontFamily: tokens.typography.fonts.body,
+        fontSize: tokens.typography.roles.bodySmall.fontSize,
+        lineHeight: tokens.typography.roles.bodySmall.lineHeight,
+        fontWeight: "500",
+        color: tokens.colors.text.mutedOnLight,
+    },
+    editRoutineBtn: {
+        minHeight: 34,
+        justifyContent: "center",
+        backgroundColor: tokens.colors.surfaces.cobbleBase,
+        borderWidth: tokens.borders.frameThinWidth,
+        borderColor: tokens.colors.hardware.pixelInk,
+        paddingHorizontal: tokens.spacing.sm,
+    },
+    editRoutineBtnPressed: {
+        backgroundColor: tokens.colors.surfaces.cobbleDark,
+    },
+    editRoutineText: {
+        fontFamily: tokens.typography.fonts.body,
+        fontSize: tokens.typography.roles.bodySmall.fontSize,
+        lineHeight: tokens.typography.roles.bodySmall.lineHeight,
+        fontWeight: "700",
+        color: tokens.colors.surfaces.meadowDeep,
+    },
+    exerciseTable: {
+        borderWidth: 1,
+        borderColor: tokens.colors.surfaces.cobbleDark,
+        backgroundColor: tokens.colors.surfaces.cobbleLight,
+    },
+    dossierExerciseRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: tokens.spacing.xs + 2,
+        paddingVertical: 6,
+        paddingHorizontal: tokens.spacing.xs + 2,
+    },
+    exerciseRowBorder: {
+        borderTopWidth: 1,
+        borderTopColor: tokens.colors.surfaces.cobbleDark,
+    },
+    exerciseRowAlt: {
+        backgroundColor: tokens.colors.surfaces.cobbleBase,
+    },
+    exerciseIndex: {
+        width: 22,
+        fontFamily: tokens.typography.fonts.display,
+        fontSize: tokens.typography.roles.caption.fontSize,
+        lineHeight: tokens.typography.roles.caption.lineHeight,
+        fontWeight: "700",
+        color: tokens.colors.surfaces.oakDark,
+        fontVariant: ["lining-nums", "tabular-nums"],
+    },
+    dossierExerciseNameCol: {
+        flex: 1,
+    },
+    dossierExerciseName: {
+        fontFamily: tokens.typography.fonts.body,
+        fontSize: tokens.typography.roles.bodySmall.fontSize,
+        lineHeight: tokens.typography.roles.bodySmall.lineHeight,
+        fontWeight: "700",
+        color: tokens.colors.text.onLight,
+    },
+    swappedInlineTag: {
+        fontFamily: tokens.typography.fonts.body,
+        fontSize: tokens.typography.roles.caption.fontSize,
+        lineHeight: tokens.typography.roles.caption.lineHeight,
+        fontWeight: "700",
+        color: tokens.colors.surfaces.meadowDeep,
+    },
+    exerciseRxTag: {
+        flexShrink: 0,
+        backgroundColor: tokens.colors.surfaces.hudDeep,
+        borderWidth: 1,
+        borderColor: tokens.colors.hardware.pixelInk,
+        paddingHorizontal: 6,
+        paddingVertical: 2,
+    },
+    exerciseRxText: {
+        fontFamily: tokens.typography.fonts.body,
+        fontSize: tokens.typography.roles.bodySmall.fontSize,
+        lineHeight: tokens.typography.roles.bodySmall.lineHeight,
+        fontWeight: "700",
+        color: tokens.colors.semantic.gralatGoldLight,
+        fontVariant: ["lining-nums", "tabular-nums"],
+    },
+    dossierEmptyExText: {
+        padding: tokens.spacing.sm,
+        fontFamily: tokens.typography.fonts.body,
+        fontSize: tokens.typography.roles.bodySmall.fontSize,
+        lineHeight: tokens.typography.roles.bodySmall.lineHeight,
+        fontWeight: "500",
+        color: tokens.colors.text.mutedOnLight,
+        textAlign: "center",
+    },
+    dossierRestBox: {
+        alignItems: "center",
+        paddingVertical: tokens.spacing.lg,
+        paddingHorizontal: tokens.spacing.md,
+        gap: tokens.spacing.xs + 2,
+    },
+    dossierRestIconWell: {
+        width: 44,
+        height: 44,
+        backgroundColor: tokens.colors.surfaces.hudDeep,
+        borderWidth: tokens.borders.frameStandardWidth,
+        borderColor: tokens.colors.hardware.pixelInk,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    dossierRestTitle: {
+        fontFamily: tokens.typography.fonts.display,
+        fontSize: tokens.typography.roles.cardTitle.fontSize,
+        lineHeight: tokens.typography.roles.cardTitle.lineHeight,
+        fontWeight: "700",
+        color: tokens.colors.text.onLight,
+    },
+    dossierRestSub: {
+        fontFamily: tokens.typography.fonts.body,
+        fontSize: tokens.typography.roles.bodySmall.fontSize,
+        lineHeight: tokens.typography.roles.bodySmall.lineHeight,
+        fontWeight: "500",
+        color: tokens.colors.text.mutedOnLight,
+        textAlign: "center",
+    },
+    routinesFooterCard: {
+        backgroundColor: tokens.colors.surfaces.cobbleLight,
+        borderWidth: tokens.borders.frameStandardWidth,
+        borderColor: tokens.colors.hardware.pixelInk,
+        borderRadius: tokens.radii.pixel,
+        padding: tokens.spacing.sm + 2,
+        gap: tokens.spacing.sm,
+    },
+    routinesFooterHeader: {
+        flexDirection: "row",
+        alignItems: "baseline",
+        justifyContent: "space-between",
+    },
+    routinesFooterTitle: {
+        fontFamily: tokens.typography.fonts.display,
+        fontSize: tokens.typography.roles.caption.fontSize,
+        lineHeight: tokens.typography.roles.caption.lineHeight,
+        fontWeight: "700",
+        color: tokens.colors.text.onLight,
+    },
+    routinesFooterSub: {
+        fontFamily: tokens.typography.fonts.body,
+        fontSize: tokens.typography.roles.bodySmall.fontSize,
+        lineHeight: tokens.typography.roles.bodySmall.lineHeight,
+        fontWeight: "500",
+        color: tokens.colors.text.mutedOnLight,
+    },
+    routinePillsRow: {
+        flexDirection: "row",
+        gap: tokens.spacing.xs + 2,
+    },
+    routineOverviewPill: {
+        flex: 1,
+        backgroundColor: tokens.colors.surfaces.cobbleBase,
+        borderWidth: tokens.borders.frameThinWidth,
+        borderColor: tokens.colors.hardware.pixelInk,
+        paddingVertical: tokens.spacing.xs + 2,
+        paddingHorizontal: tokens.spacing.xs + 2,
+        alignItems: "center",
+        gap: 1,
+    },
+    routineOverviewPillActive: {
+        backgroundColor: tokens.colors.surfaces.meadowDeep,
+        borderColor: tokens.colors.semantic.gralatGreen,
+    },
+    routineOverviewPillPressed: {
+        opacity: 0.85,
+    },
+    routinePillName: {
+        fontFamily: tokens.typography.fonts.body,
+        fontSize: tokens.typography.roles.bodySmall.fontSize,
+        lineHeight: tokens.typography.roles.bodySmall.lineHeight,
+        fontWeight: "700",
+        color: tokens.colors.text.onLight,
+    },
+    routinePillNameActive: {
+        color: tokens.colors.text.onDark,
+    },
+    routinePillMeta: {
+        fontFamily: tokens.typography.fonts.body,
+        fontSize: tokens.typography.roles.bodySmall.fontSize,
+        lineHeight: tokens.typography.roles.bodySmall.lineHeight,
+        fontWeight: "500",
+        color: tokens.colors.text.mutedOnLight,
+    },
+    routinePillMetaActive: {
+        color: tokens.colors.semantic.gralatGreenLight,
+    },
+    routinesActionsRow: {
+        flexDirection: "row",
+        gap: tokens.spacing.sm,
+    },
+    footerActionBtn: {
+        flex: 1,
+    },
+    dossierExpandedRoutines: {
+        gap: tokens.spacing.sm,
+        borderTopWidth: 2,
+        borderTopColor: tokens.colors.hardware.pixelInk,
+        paddingTop: tokens.spacing.sm,
+    },
+    dossierRoutineCard: {
+        backgroundColor: tokens.colors.surfaces.cobbleBase,
+        borderWidth: tokens.borders.frameThinWidth,
+        borderColor: tokens.colors.hardware.pixelInk,
+        padding: tokens.spacing.sm,
+        gap: tokens.spacing.xs,
+    },
+    dossierRoutineHeader: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: tokens.spacing.sm,
+    },
+    dossierRoutineHeaderCopy: {
+        flex: 1,
+    },
+    dossierRoutineTitle: {
+        fontFamily: tokens.typography.fonts.body,
+        fontSize: tokens.typography.roles.body.fontSize,
+        lineHeight: tokens.typography.roles.body.lineHeight,
+        fontWeight: "700",
+        color: tokens.colors.text.onLight,
+    },
+    dossierVariantCount: {
+        fontFamily: tokens.typography.fonts.body,
+        fontSize: tokens.typography.roles.caption.fontSize,
+        lineHeight: tokens.typography.roles.caption.lineHeight,
+        fontWeight: "700",
+        color: tokens.colors.surfaces.meadowDeep,
+    },
+    dossierCompactExRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: tokens.spacing.sm,
+        paddingTop: 3,
+        borderTopWidth: 1,
+        borderTopColor: tokens.colors.surfaces.cobbleDark,
+    },
+    dossierCompactRx: {
+        fontFamily: tokens.typography.fonts.body,
+        fontSize: tokens.typography.roles.bodySmall.fontSize,
+        lineHeight: tokens.typography.roles.bodySmall.lineHeight,
+        fontWeight: "500",
+        color: tokens.colors.text.mutedOnLight,
+    },
     container: {
         flex: 1,
         backgroundColor: theme.colors.bg,

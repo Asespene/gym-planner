@@ -1,68 +1,69 @@
-import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
-import { PropsWithChildren, useState } from "react";
+import { Stack, useRouter } from "expo-router";
+import { useState } from "react";
 import {
   Alert,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
-  View
+  View,
 } from "react-native";
+import { useReducedMotion } from "react-native-reanimated";
+import { SafeAreaView } from "react-native-safe-area-context";
 
-import { useAuth } from "../src/context/AuthContext";
-
+import { OakButton } from "../components/graal/GraalControls";
+import { PixelGralat, PixelIcon } from "../components/graal/PixelArt";
 import { createCharacter } from "../lib/supabase/characters";
+import { useAuth } from "../src/context/AuthContext";
+import { tokens } from "../src/theme/tokens";
 
-interface QuestionContainerProps extends PropsWithChildren {
-  badge?: string;
-  icon?: keyof typeof Ionicons.glyphMap;
-  title: string;
-  subtitle?: string;
-}
-
-export function QuestionContainerCard({
-  badge,
-  icon = "sparkles-outline",
-  title,
-  subtitle,
-  children,
-}: QuestionContainerProps) {
-  return (
-    <View style={styles.questionCard}>
-      <View style={styles.cardAccent} />
-      {badge ? <Text style={styles.questionBadge}>{badge}</Text> : null}
-
-      <View style={styles.questionIcon}>
-        <Ionicons name={icon} color="#0f766e" size={26} />
-      </View>
-      <Text style={styles.questionTitle}>{title}</Text>
-      {subtitle ? <Text style={styles.questionSubtitle}>{subtitle}</Text> : null}
-      <View style={styles.questionBody}>{children}</View>
-    </View>
-  );
-}
-
+const STEP_META = [
+  {
+    step: 1,
+    short: "Name",
+    icon: "person" as const,
+    title: "Name your character",
+    subtitle: "Choose a name for this training profile.",
+    label: "Character Name",
+    placeholder: "e.g. Saitama",
+  },
+  {
+    step: 2,
+    short: "Goal",
+    icon: "trophy" as const,
+    title: "Set your goal",
+    subtitle: "What are you training toward?",
+    label: "Training Goal",
+    placeholder: "e.g. Lean strength, Hypertrophy",
+  },
+  {
+    step: 3,
+    short: "Days",
+    icon: "calendar" as const,
+    title: "Training days",
+    subtitle: "How many days per week will you lift?",
+    label: "Days per week (1–7)",
+    placeholder: "e.g. 5",
+  },
+] as const;
 
 export default function CreateUserPlan() {
   const router = useRouter();
   const { user } = useAuth();
+  const reducedMotion = useReducedMotion();
+
   const [currentStep, setCurrentStep] = useState(1);
-
-
- // Variable For The Question Values
   const [name, setName] = useState("");
   const [goal, setGoal] = useState("");
   const [trainingDays, setTrainingDays] = useState<number | null>(3);
-
-  // var for waiting on the update to supabase after finishing onbaording
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isInputFocused, setIsInputFocused] = useState(false);
 
   const TOTAL_QUESTIONS = 3;
-  const progressPercent = `${(currentStep / TOTAL_QUESTIONS) * 100}%` as `${number}%`;
+  const meta = STEP_META[currentStep - 1];
 
   const showAlert = (title: string, message: string) => {
     if (Platform.OS === "web") {
@@ -70,129 +71,6 @@ export default function CreateUserPlan() {
       return;
     }
     Alert.alert(title, message);
-  }
-
-  const handleNext =  async () => {
-    if (currentStep === 1 && !name.trim()) {
-      showAlert("Name required", "Enter a name to continue.");
-      return;
-    }
-
-    if (currentStep === 2 && !goal.trim()) {
-      showAlert("Goal required", "Enter a training goal to continue.");
-      return;
-    }
-
-    if (currentStep === 3 && (trainingDays === null || trainingDays < 1 || trainingDays > 7)) {
-      showAlert("Invalid schedule", "Choose between 1 and 7 training days per week.");
-      return;
-    }
-
-
-    if (currentStep < TOTAL_QUESTIONS) {
-      setCurrentStep((prev) => prev + 1);
-    }
-    else {
-      await handleCreateCharacter();
-    }
-  };
-
-  const handleBack = () => {
-    if (currentStep > 1) {
-      setCurrentStep((prev) => prev - 1)
-    }
-    else {
-      router.back();
-    }
-  }
-
-  const renderQuestionNumber = () => {
-    switch (currentStep) {
-      case 1:
-        return (
-            <View style={styles.content}>
-              <QuestionContainerCard
-                badge="Step 1"
-                icon="person-outline"
-                title="Name your character"
-                subtitle="Choose a name for this training profile."
-              >
-                <Text style={styles.inputLabel}>Name</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="e.g. Saitama"
-                  placeholderTextColor={"#94a3b8"}
-                  value={name}
-                  onChangeText={setName}
-                  autoFocus
-                  returnKeyType="next"
-                  onSubmitEditing={handleNext}
-                />
-
-              </QuestionContainerCard>
-            </View>
-        );
-
-      case 2: 
-        return (
-          <View style={styles.content}>
-            <QuestionContainerCard
-              badge="Step 2"
-              icon="flag-outline"
-              title="Set your goal"
-              subtitle="What are you training toward?"
-            >
-              <Text style={styles.inputLabel}>Goal</Text>
-              <TextInput 
-                style={styles.input}
-                placeholder="e.g. Lean strength, Hypertrophy"
-                placeholderTextColor={"#94a3b8"}
-                value={goal}
-                onChangeText={setGoal}
-                autoFocus
-                returnKeyType="next"
-                onSubmitEditing={handleNext}
-              />
-      
-            </QuestionContainerCard>
-          </View>
-        );
-
-      case 3:
-        return (
-          <View style={styles.content}>
-            <QuestionContainerCard
-              badge="Step 3"
-              icon="calendar-outline"
-              title="Training days"
-              subtitle="How many days per week will you lift?"
-            >
-              <Text style={styles.inputLabel}>Days per week (1–7)</Text>
-              <TextInput 
-                style={styles.input}
-                placeholder="e.g. 3"
-                keyboardType="number-pad"
-                placeholderTextColor={"#94a3b8"}
-                value={trainingDays !== null ? String(trainingDays) : ""}
-                onChangeText={(text) => {
-                  const num = parseInt(text.replace(/[^0-9]/g, ""), 10);
-                  setTrainingDays(isNaN(num) ? null : num);
-                }}
-                autoFocus
-                returnKeyType="done"
-                onSubmitEditing={handleNext}
-              />
-
-            </QuestionContainerCard>
-          </View>
-        );
-      
-      default: 
-        return null;
-
-    };
-
-   
   };
 
   const handleCreateCharacter = async () => {
@@ -201,17 +79,17 @@ export default function CreateUserPlan() {
     }
 
     if (!user) {
-      showAlert("Error", "User does not exist!");
+      showAlert("Error", "User does not exist.");
       return;
     }
 
     if (!name.trim()) {
-      showAlert("Error", "Name input field missing");
+      showAlert("Error", "Name input field is missing.");
       return;
     }
 
     if (trainingDays === null) {
-      showAlert("Error", "Training days input field is missing");
+      showAlert("Error", "Training days input field is missing.");
       return;
     }
 
@@ -229,363 +107,616 @@ export default function CreateUserPlan() {
         pathname: "/characters/create_workout_plan",
         params: { characterId: created.id },
       });
-
     } catch (error) {
       console.error("Error, could not create the character", error);
-      showAlert("Error", "could not create a character");
+      showAlert("Error", "Could not create a character.");
     } finally {
       setIsSubmitting(false);
     }
-  }
+  };
+
+  const handleNext = async () => {
+    if (currentStep === 1 && !name.trim()) {
+      showAlert("Name required", "Enter a name to continue.");
+      return;
+    }
+
+    if (currentStep === 2 && !goal.trim()) {
+      showAlert("Goal required", "Enter a training goal to continue.");
+      return;
+    }
+
+    if (
+      currentStep === 3 &&
+      (trainingDays === null || trainingDays < 1 || trainingDays > 7)
+    ) {
+      showAlert("Invalid schedule", "Choose between 1 and 7 training days per week.");
+      return;
+    }
+
+    if (currentStep < TOTAL_QUESTIONS) {
+      setCurrentStep((prev) => prev + 1);
+    } else {
+      await handleCreateCharacter();
+    }
+  };
+
+  const handleBack = () => {
+    if (currentStep > 1) {
+      setCurrentStep((prev) => prev - 1);
+    } else {
+      router.back();
+    }
+  };
+
+  const currentValue =
+    currentStep === 1
+      ? name
+      : currentStep === 2
+        ? goal
+        : trainingDays !== null
+          ? String(trainingDays)
+          : "";
+
+  const handleChangeValue = (text: string) => {
+    if (currentStep === 1) {
+      setName(text);
+    } else if (currentStep === 2) {
+      setGoal(text);
+    } else {
+      const num = parseInt(text.replace(/[^0-9]/g, ""), 10);
+      setTrainingDays(isNaN(num) ? null : num);
+    }
+  };
 
   return (
-    <View style={styles.container}>
-      
+    <SafeAreaView style={styles.meadowScreen} edges={["top", "bottom"]}>
+      <Stack.Screen options={{ headerShown: false }} />
+
       <KeyboardAvoidingView
         style={styles.keyboardView}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
-
-        <ScrollView contentContainerStyle={styles.scrollContent}>
-          <View style={styles.header}>
-            <View style={styles.brandMark}>
-              <Text style={styles.brandMarkText}>GP</Text>
+        {/* Top Navigation Bar */}
+        <View style={styles.topNavBar}>
+          <Pressable
+            onPress={handleBack}
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+            style={({ pressed }) => [
+              styles.backBtn,
+              pressed && styles.backBtnPressed,
+              pressed && !reducedMotion && styles.backBtnShift,
+            ]}
+          >
+            <View style={styles.chevronFlip}>
+              <PixelIcon
+                name="chevron"
+                color={tokens.colors.text.onLight}
+                pixelSize={2}
+              />
             </View>
-            <Text style={styles.kicker}>New character</Text>
-            <Text style={styles.headerTitle}>Create a character</Text>
-            <Text style={styles.headerSubtitle}>
-              Set your name, goal, and weekly training days.
+          </Pressable>
+
+          <View style={styles.topNavTitleCol}>
+            <Text style={[styles.topNavTitle, tokens.typography.crispPixelText]}>
+              NEW CHARACTER
+            </Text>
+            <Text style={styles.topNavSub}>Guild Recruitment Charter</Text>
+          </View>
+
+          <View style={styles.stepStamp}>
+            <Text style={[styles.stepStampText, tokens.typography.crispPixelText]}>
+              {currentStep}/{TOTAL_QUESTIONS}
             </Text>
           </View>
+        </View>
 
-          <View style={styles.progressShell}>
-            <View style={styles.progressHeader}>
-              <Text style={styles.progressLabel}>Step {currentStep}</Text>
-              <Text style={styles.progressTotal}>{TOTAL_QUESTIONS} total</Text>
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          {/* Hero Crest + Intro */}
+          <View style={styles.crestRow}>
+            <View style={styles.brandSeal}>
+              <PixelGralat color="gold" pixelSize={2} />
             </View>
-            <View style={styles.progressTrack}>
-              <View style={[styles.progressFill, { width: progressPercent }]} />
+            <View style={styles.crestCopy}>
+              <Text style={[styles.heroTitle, tokens.typography.crispPixelText]}>
+                Create a Character
+              </Text>
+              <Text style={styles.heroSubtitle}>
+                Set your name, goal, and weekly training days.
+              </Text>
             </View>
           </View>
 
-          {renderQuestionNumber()}
-        </ScrollView>
-        
-
-
-
-        <View style={styles.footer}>
-          <View style={styles.footerAction}>
-              {currentStep > 1  ? 
-              <TouchableOpacity
-                activeOpacity={0.84}
-                onPress={handleBack}
-                style={styles.secondaryButton}
-              >
-                <Ionicons name="chevron-back" color="#0f766e" size={18} />
-                <Text style={styles.secondaryButtonText}>Back</Text>
-              </TouchableOpacity>
-              :
-              null
-            }
+          {/* 3-Step Segmented Quest Progress Track */}
+          <View style={styles.progressPanel}>
+            <View style={styles.progressTrackRow}>
+              {STEP_META.map((item) => {
+                const isDone = item.step < currentStep;
+                const isCurrent = item.step === currentStep;
+                return (
+                  <View key={item.step} style={styles.progressStepCol}>
+                    <View
+                      style={[
+                        styles.progressBlock,
+                        (isDone || isCurrent) && styles.progressBlockFilled,
+                        isCurrent && styles.progressBlockCurrent,
+                      ]}
+                    >
+                      {isDone || isCurrent ? (
+                        <View style={styles.progressBlockShine} />
+                      ) : null}
+                    </View>
+                    <Text
+                      style={[
+                        styles.progressStepLabel,
+                        tokens.typography.crispPixelText,
+                        isCurrent && styles.progressStepLabelCurrent,
+                      ]}
+                    >
+                      {item.step}. {item.short}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
           </View>
 
-          <View style={styles.progressPill}>
-            <Text style={styles.progressText}>
-              Step {currentStep} of {TOTAL_QUESTIONS}
-            </Text>
-          </View>
+          {/* Parchment Charter Question Card */}
+          <View style={styles.charterCard}>
+            <View style={styles.charterTopRoller} accessibilityElementsHidden>
+              <View style={styles.rollerHighlight} />
+            </View>
 
-          <View style={styles.footerAction}>
-              <TouchableOpacity
-                activeOpacity={0.84}
-                onPress={handleNext}
-                style={styles.primaryButton}
-              >
-                <Text style={styles.primaryButtonText}>
-                  {currentStep === TOTAL_QUESTIONS ? "Finish" : "Next"}
+            <View style={styles.charterBody}>
+              <View style={styles.charterHeaderRow}>
+                <View style={styles.stepPill}>
+                  <Text style={[styles.stepPillText, tokens.typography.crispPixelText]}>
+                    Step {meta.step}
+                  </Text>
+                </View>
+                <View style={styles.charterIconWell}>
+                  <PixelIcon
+                    name={meta.icon}
+                    color={tokens.colors.semantic.gralatGoldLight}
+                    pixelSize={2}
+                  />
+                </View>
+              </View>
+
+              <View style={styles.questionCopy}>
+                <Text style={[styles.questionTitle, tokens.typography.crispPixelText]}>
+                  {meta.title}
                 </Text>
-                <Ionicons
-                  name={currentStep === TOTAL_QUESTIONS ? "checkmark" : "chevron-forward"}
-                  color="#ffffff"
-                  size={18}
-                />
-              </TouchableOpacity>
+                <Text style={styles.questionSubtitle}>{meta.subtitle}</Text>
+              </View>
+
+              <View style={styles.inputGroup}>
+                <Text style={styles.inputLabel}>{meta.label}</Text>
+                <View
+                  style={[
+                    styles.inputTrough,
+                    isInputFocused && styles.inputTroughFocused,
+                  ]}
+                >
+                  <TextInput
+                    style={[
+                      styles.textInput,
+                      Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null,
+                    ]}
+                    placeholder={meta.placeholder}
+                    placeholderTextColor={tokens.colors.text.mutedOnDark}
+                    value={currentValue}
+                    onChangeText={handleChangeValue}
+                    keyboardType={currentStep === 3 ? "number-pad" : "default"}
+                    returnKeyType={currentStep === 3 ? "done" : "next"}
+                    onSubmitEditing={() => void handleNext()}
+                    onFocus={() => setIsInputFocused(true)}
+                    onBlur={() => setIsInputFocused(false)}
+                    autoFocus
+                  />
+                </View>
+              </View>
+
+              {currentStep === 3 ? (
+                <View style={styles.dayPresetsRow}>
+                  {[3, 4, 5, 6].map((preset) => {
+                    const isSelected = trainingDays === preset;
+                    return (
+                      <Pressable
+                        key={preset}
+                        onPress={() => setTrainingDays(preset)}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: isSelected }}
+                        accessibilityLabel={`${preset} days per week`}
+                        style={[
+                          styles.dayPresetBtn,
+                          isSelected && styles.dayPresetBtnSelected,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.dayPresetText,
+                            tokens.typography.crispPixelText,
+                            isSelected && styles.dayPresetTextSelected,
+                          ]}
+                        >
+                          {preset}d
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              ) : null}
+            </View>
+
+            <View style={styles.charterBottomRoller} accessibilityElementsHidden>
+              <View style={styles.rollerHighlight} />
+            </View>
+          </View>
+        </ScrollView>
+
+        {/* Pinned Oak Footer Dock */}
+        <View style={styles.footerDock}>
+          <View style={styles.footerSlot}>
+            {currentStep > 1 ? (
+              <OakButton
+                label="Back"
+                variant="secondary"
+                disabled={isSubmitting}
+                onPress={handleBack}
+              />
+            ) : null}
+          </View>
+
+          <View style={styles.footerCenterPill}>
+            <Text style={[styles.footerCenterText, tokens.typography.crispPixelText]}>
+              {currentStep} of {TOTAL_QUESTIONS}
+            </Text>
+          </View>
+
+          <View style={styles.footerSlot}>
+            <OakButton
+              label={
+                isSubmitting
+                  ? "Saving..."
+                  : currentStep === TOTAL_QUESTIONS
+                    ? "Finish"
+                    : "Next"
+              }
+              variant="primary"
+              disabled={isSubmitting}
+              onPress={() => void handleNext()}
+            />
           </View>
         </View>
       </KeyboardAvoidingView>
-    </View>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  meadowScreen: {
     flex: 1,
-    backgroundColor: "#f6f8fb",
+    backgroundColor: tokens.colors.surfaces.meadowDeep,
   },
   keyboardView: {
     flex: 1,
   },
-  scrollContent: {
-    flexGrow: 1,
-    paddingHorizontal: 20,
-    paddingTop: 28,
-    paddingBottom: 30,
-  },
-  header: {
-    width: "100%",
-    maxWidth: 420,
-    alignSelf: "center",
-    marginBottom: 18,
-  },
-  brandMark: {
-    width: 54,
-    height: 54,
-    borderRadius: 8,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 16,
-    backgroundColor: "#0f766e",
-    boxShadow: "0px 10px 18px rgba(15, 118, 110, 0.2)",
-    elevation: 6,
-  },
-  brandMarkText: {
-    color: "#ffffff",
-    fontSize: 19,
-    fontWeight: "900",
-    lineHeight: 24,
-  },
-  kicker: {
-    color: "#0f766e",
-    fontSize: 13,
-    fontWeight: "800",
-    lineHeight: 18,
-    textTransform: "uppercase",
-  },
-  headerTitle: {
-    marginTop: 6,
-    color: "#172033",
-    fontSize: 34,
-    fontWeight: "900",
-    lineHeight: 40,
-  },
-  headerSubtitle: {
-    maxWidth: 360,
-    marginTop: 8,
-    color: "#64748b",
-    fontSize: 16,
-    fontWeight: "600",
-    lineHeight: 24,
-  },
-  progressShell: {
-    width: "100%",
-    maxWidth: 420,
-    alignSelf: "center",
-    marginBottom: 16,
-    padding: 14,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "#dbe4ee",
-    backgroundColor: "#ffffff",
-  },
-  progressHeader: {
+  topNavBar: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 10,
+    gap: tokens.spacing.sm,
+    backgroundColor: tokens.colors.surfaces.hudBase,
+    borderBottomWidth: tokens.borders.frameStandardWidth,
+    borderBottomColor: tokens.colors.hardware.pixelInk,
+    paddingHorizontal: tokens.spacing.md,
+    paddingVertical: tokens.spacing.sm,
   },
-  progressLabel: {
-    color: "#172033",
-    fontSize: 14,
-    fontWeight: "900",
-    lineHeight: 18,
-  },
-  progressTotal: {
-    color: "#64748b",
-    fontSize: 13,
-    fontWeight: "700",
-    lineHeight: 18,
-  },
-  progressTrack: {
-    height: 9,
-    overflow: "hidden",
-    borderRadius: 999,
-    backgroundColor: "#e2e8f0",
-  },
-  progressFill: {
-    height: "100%",
-    borderRadius: 999,
-    backgroundColor: "#0f766e",
-  },
-  content: {
+  backBtn: {
+    width: 48,
+    height: 48,
+    backgroundColor: tokens.colors.surfaces.cobbleLight,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    borderRadius: tokens.radii.pixel,
     alignItems: "center",
     justifyContent: "center",
-    width: "100%",
   },
-  questionCard: {
+  backBtnPressed: {
+    backgroundColor: tokens.colors.surfaces.cobbleDark,
+  },
+  backBtnShift: {
+    transform: [{ translateY: 2 }],
+  },
+  chevronFlip: {
+    transform: [{ scaleX: -1 }],
+  },
+  topNavTitleCol: {
+    flex: 1,
+    alignItems: "center",
+  },
+  topNavTitle: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.cardTitle.fontSize,
+    lineHeight: tokens.typography.roles.cardTitle.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.gralatGold,
+  },
+  topNavSub: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
+    lineHeight: tokens.typography.roles.bodySmall.lineHeight,
+    fontWeight: "500",
+    color: tokens.colors.text.mutedOnDark,
+  },
+  stepStamp: {
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    borderWidth: tokens.borders.frameThinWidth,
+    borderColor: tokens.colors.surfaces.oakBase,
+    paddingHorizontal: tokens.spacing.sm,
+    paddingVertical: tokens.spacing.xs,
+  },
+  stepStampText: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.caption.fontSize,
+    lineHeight: tokens.typography.roles.caption.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.semantic.gralatGreenLight,
+  },
+  scroll: {
+    flex: 1,
+  },
+  scrollContent: {
+    flexGrow: 1,
+    padding: tokens.spacing.md,
+    gap: tokens.spacing.md,
+  },
+  crestRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: tokens.spacing.sm + 2,
+  },
+  brandSeal: {
+    width: 52,
+    height: 52,
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.semantic.gralatGold,
+    alignItems: "center",
+    justifyContent: "center",
+    ...tokens.elevation.raised1,
+  },
+  crestCopy: {
+    flex: 1,
+    gap: 2,
+  },
+  heroTitle: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.sectionTitle.fontSize,
+    lineHeight: tokens.typography.roles.sectionTitle.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.onDark,
+    ...tokens.typography.textShadows.onDark,
+  },
+  heroSubtitle: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
+    lineHeight: tokens.typography.roles.bodySmall.lineHeight,
+    fontWeight: "500",
+    color: tokens.colors.text.mutedOnDark,
+  },
+  progressPanel: {
+    backgroundColor: tokens.colors.surfaces.hudBase,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    borderRadius: tokens.radii.pixel,
+    padding: tokens.spacing.sm + 2,
+  },
+  progressTrackRow: {
+    flexDirection: "row",
+    gap: tokens.spacing.sm,
+  },
+  progressStepCol: {
+    flex: 1,
+    gap: 5,
+    alignItems: "center",
+  },
+  progressBlock: {
     width: "100%",
-    maxWidth: 420,
-    minHeight: 330,
-    overflow: "hidden",
-    paddingHorizontal: 22,
-    paddingTop: 24,
-    paddingBottom: 22,
-    borderRadius: 8,
+    height: 10,
+    backgroundColor: tokens.colors.surfaces.hudDeep,
     borderWidth: 1,
-    borderColor: "#dbe4ee",
-    backgroundColor: "#ffffff",
-    boxShadow: "0px 12px 24px rgba(16, 24, 40, 0.1)",
-    elevation: 6,
+    borderColor: tokens.colors.hardware.pixelInk,
+    position: "relative",
   },
-  cardAccent: {
+  progressBlockFilled: {
+    backgroundColor: tokens.colors.semantic.gralatGreen,
+  },
+  progressBlockCurrent: {
+    borderColor: tokens.colors.semantic.gralatGold,
+  },
+  progressBlockShine: {
     position: "absolute",
     top: 0,
     left: 0,
     right: 0,
-    height: 5,
-    backgroundColor: "#0f766e",
+    height: 3,
+    backgroundColor: tokens.colors.semantic.gralatGreenLight,
   },
-  questionBadge: {
-    alignSelf: "flex-start",
-    marginBottom: 18,
+  progressStepLabel: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.caption.fontSize,
+    lineHeight: tokens.typography.roles.caption.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.mutedOnDark,
+  },
+  progressStepLabelCurrent: {
+    color: tokens.colors.text.gralatGold,
+  },
+  charterCard: {
+    backgroundColor: tokens.colors.surfaces.cobbleBase,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    borderRadius: tokens.radii.pixel,
     overflow: "hidden",
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    backgroundColor: "#ecfdf5",
-    borderWidth: 1,
-    borderColor: "#99f6e4",
-    color: "#0f766e",
-    fontSize: 13,
-    fontWeight: "800",
-    lineHeight: 18,
-    textTransform: "uppercase",
+    ...tokens.elevation.raised1,
   },
-  questionIcon: {
-    width: 58,
-    height: 58,
-    borderRadius: 8,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 18,
-    backgroundColor: "#f0fdfa",
-    borderWidth: 1,
-    borderColor: "#99f6e4",
+  charterTopRoller: {
+    height: 10,
+    backgroundColor: tokens.colors.surfaces.oakBase,
+    borderBottomWidth: tokens.borders.frameStandardWidth,
+    borderBottomColor: tokens.colors.hardware.pixelInk,
   },
-  questionTitle: {
-    color: "#172033",
-    fontSize: 30,
-    fontWeight: "900",
-    lineHeight: 36,
+  charterBottomRoller: {
+    height: 10,
+    backgroundColor: tokens.colors.surfaces.oakBase,
+    borderTopWidth: tokens.borders.frameStandardWidth,
+    borderTopColor: tokens.colors.hardware.pixelInk,
   },
-  questionSubtitle: {
-    maxWidth: 320,
-    marginTop: 10,
-    color: "#64748b",
-    fontSize: 16,
-    fontWeight: "600",
-    lineHeight: 24,
+  rollerHighlight: {
+    height: 3,
+    backgroundColor: tokens.colors.surfaces.oakLight,
   },
-  questionBody: {
-    width: "100%",
-    marginTop: 24,
-    gap: 8,
+  charterBody: {
+    padding: tokens.spacing.md + 2,
+    gap: tokens.spacing.md,
   },
-  inputLabel: {
-    color: "#334155",
-    fontSize: 13,
-    fontWeight: "800",
-    lineHeight: 18,
-    textTransform: "uppercase",
-  },
-  footer: {
-    width: "100%",
-    minHeight: 84,
+  charterHeaderRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: 12,
-    paddingHorizontal: 20,
-    paddingTop: 14,
-    paddingBottom: 22,
-    borderTopWidth: 1,
-    borderTopColor: "#dbe4ee",
-    backgroundColor: "#ffffff",
-    boxShadow: "0px -6px 16px rgba(16, 24, 40, 0.08)",
-    elevation: 8,
   },
-  footerAction: {
-    minWidth: 96,
-    alignItems: "center",
+  stepPill: {
+    backgroundColor: tokens.colors.surfaces.meadowDeep,
+    borderWidth: tokens.borders.frameThinWidth,
+    borderColor: tokens.colors.semantic.gralatGreen,
+    paddingHorizontal: tokens.spacing.sm,
+    paddingVertical: tokens.spacing.xs,
   },
-  progressPill: {
-    minWidth: 108,
-    alignItems: "center",
-    borderRadius: 999,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    backgroundColor: "#ecfdf5",
-    borderWidth: 1,
-    borderColor: "#ccfbf1",
-  },
-  progressText: {
-    color: "#0f766e",
-    fontSize: 13,
-    fontWeight: "800",
-  },
-  primaryButton: {
-    minHeight: 48,
-    minWidth: 96,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    borderRadius: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: "#0f766e",
-    boxShadow: "0px 8px 16px rgba(15, 118, 110, 0.22)",
-    elevation: 5,
-  },
-  primaryButtonText: {
-    color: "#ffffff",
-    fontSize: 15,
-    fontWeight: "900",
-    lineHeight: 20,
-  },
-  secondaryButton: {
-    minHeight: 48,
-    minWidth: 96,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 4,
-    borderRadius: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    backgroundColor: "#f0fdfa",
-    borderWidth: 1,
-    borderColor: "#99f6e4",
-  },
-  secondaryButtonText: {
-    color: "#0f766e",
-    fontSize: 15,
-    fontWeight: "900",
-    lineHeight: 20,
-  },
-
-  input: {
-    width: "100%",
-    height: 54,
-    borderWidth: 1.5,
-    borderColor: "#e2e8f0",
-    borderRadius: 8,
-    paddingHorizontal: 16,
-    fontSize: 16,
+  stepPillText: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.caption.fontSize,
+    lineHeight: tokens.typography.roles.caption.lineHeight,
     fontWeight: "700",
-    color: "#172033",
-    backgroundColor: "#ffffff",
-    boxShadow: "0px 1px 2px rgba(15, 23, 42, 0.05)",
-    elevation: 1,
+    color: tokens.colors.semantic.gralatGreenLight,
+  },
+  charterIconWell: {
+    width: 48,
+    height: 48,
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.surfaces.oakDark,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  questionCopy: {
+    gap: 4,
+  },
+  questionTitle: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.sectionTitle.fontSize,
+    lineHeight: tokens.typography.roles.sectionTitle.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.onLight,
+    ...tokens.typography.textShadows.onLight,
+  },
+  questionSubtitle: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
+    lineHeight: tokens.typography.roles.bodySmall.lineHeight,
+    fontWeight: "500",
+    color: tokens.colors.text.mutedOnLight,
+  },
+  inputGroup: {
+    gap: tokens.spacing.xs + 2,
+  },
+  inputLabel: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
+    lineHeight: tokens.typography.roles.bodySmall.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.onLight,
+  },
+  inputTrough: {
+    minHeight: 52,
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    borderRadius: tokens.radii.pixel,
+    paddingHorizontal: tokens.spacing.md,
+    justifyContent: "center",
+    ...tokens.elevation.inset1,
+  },
+  inputTroughFocused: {
+    borderColor: tokens.colors.semantic.gralatGold,
+  },
+  textInput: {
+    minHeight: 46,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.body.fontSize,
+    lineHeight: tokens.typography.roles.body.lineHeight,
+    color: tokens.colors.text.onDark,
+  },
+  dayPresetsRow: {
+    flexDirection: "row",
+    gap: tokens.spacing.xs + 2,
+  },
+  dayPresetBtn: {
+    flex: 1,
+    minHeight: 44,
+    backgroundColor: tokens.colors.surfaces.cobbleLight,
+    borderWidth: tokens.borders.frameThinWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  dayPresetBtnSelected: {
+    backgroundColor: tokens.colors.surfaces.meadowDeep,
+    borderColor: tokens.colors.semantic.gralatGold,
+  },
+  dayPresetText: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.caption.fontSize,
+    lineHeight: tokens.typography.roles.caption.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.onLight,
+  },
+  dayPresetTextSelected: {
+    color: tokens.colors.text.gralatGold,
+  },
+  footerDock: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: tokens.spacing.sm,
+    backgroundColor: tokens.colors.surfaces.hudBase,
+    borderTopWidth: tokens.borders.frameStandardWidth,
+    borderTopColor: tokens.colors.surfaces.oakBase,
+    paddingHorizontal: tokens.spacing.md,
+    paddingVertical: tokens.spacing.sm + 2,
+  },
+  footerSlot: {
+    minWidth: 96,
+  },
+  footerCenterPill: {
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    borderWidth: tokens.borders.frameThinWidth,
+    borderColor: tokens.colors.hardware.trimOak,
+    paddingHorizontal: tokens.spacing.sm + 2,
+    paddingVertical: tokens.spacing.xs + 2,
+  },
+  footerCenterText: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.caption.fontSize,
+    lineHeight: tokens.typography.roles.caption.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.mutedOnDark,
   },
 });

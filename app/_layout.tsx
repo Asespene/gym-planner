@@ -74,10 +74,80 @@ function RouteGuard() {
         />
 
         <Stack.Screen
+          name="dev/character-preview"
+          options={{
+            headerShown: false,
+          }}
+        />
+
+        <Stack.Screen
+          name="dev/progress-preview"
+          options={{
+            headerShown: false,
+          }}
+        />
+
+        <Stack.Screen
+          name="dev/history-preview"
+          options={{
+            headerShown: false,
+          }}
+        />
+
+        <Stack.Screen
+          name="dev/plan-preview"
+          options={{
+            headerShown: false,
+          }}
+        />
+
+        <Stack.Screen
+          name="dev/tools-preview"
+          options={{
+            headerShown: false,
+          }}
+        />
+
+        <Stack.Screen
+          name="dev/profile-preview"
+          options={{
+            headerShown: false,
+          }}
+        />
+
+        <Stack.Screen
+          name="dev/create-plan-preview"
+          options={{
+            headerShown: false,
+          }}
+        />
+
+        <Stack.Screen
+          name="dev/stats-options-preview"
+          options={{
+            headerShown: false,
+          }}
+        />
+
+        <Stack.Screen
+          name="dev/active-workout-preview"
+          options={{
+            headerShown: false,
+          }}
+        />
+
+        <Stack.Screen
+          name="dev/sprites-preview"
+          options={{
+            headerShown: false,
+          }}
+        />
+
+        <Stack.Screen
           name="create-user-plan"
           options={{
             title: "Create your plan",
-            headerShown: true,
+            headerShown: false,
           }}
         />
 
@@ -85,7 +155,7 @@ function RouteGuard() {
           name="characters/[id]"
           options={{
             title: "Character Details",
-            headerShown: true,
+            headerShown: false,
           }}
       />
 
@@ -93,8 +163,7 @@ function RouteGuard() {
           name="characters/[id]/plan"
           options={{
             title: "Workout Plan",
-            headerShown: true,
-            headerBackTitle: "Back",
+            headerShown: false,
           }}
         />
 
@@ -102,8 +171,7 @@ function RouteGuard() {
           name="characters/[id]/history"
           options={{
             title: "Workout History",
-            headerShown: true,
-            headerBackTitle: "Back",
+            headerShown: false,
           }}
         />
 
@@ -111,8 +179,7 @@ function RouteGuard() {
           name="characters/[id]/progress"
           options={{
             title: "Progress & PRs",
-            headerShown: true,
-            headerBackTitle: "Back",
+            headerShown: false,
           }}
         />
 
@@ -137,7 +204,7 @@ function RouteGuard() {
         <Stack.Screen
           name="sessions/active"
           options={{
-            headerShown: true,
+            headerShown: false,
             title: "Live Workout",
             headerBackVisible: false,
             gestureEnabled: false,

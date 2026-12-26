@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { AdventurerGuildCard } from "../../components/graal/AdventurerGuildCard";
 import { OakButton } from "../../components/graal/GraalControls";
 import { GraalDivider } from "../../components/graal/GraalSurfaces";
 import { PixelIcon, type PixelIconName } from "../../components/graal/PixelArt";
@@ -163,7 +164,7 @@ export default function DevPreviewScreen() {
             UI Preview Workbench
           </Text>
           <Text style={styles.workbenchSub}>
-            Live production QuestBoard &amp; WeeklyRealmMap at 360dp
+            Live production Guild Card, Quest Board &amp; Realm Map at 360dp
           </Text>
 
           <View style={styles.stateRow}>
@@ -183,6 +184,24 @@ export default function DevPreviewScreen() {
         </View>
 
         <GraalDivider gem />
+
+        <View testID="preview-card-guild-id-card" style={styles.captureFrame}>
+          <AdventurerGuildCard
+            name="ANIME MO"
+            initials="AM"
+            planName="GODLY PPL"
+            level={6}
+            streak={2}
+            totalWorkouts={6}
+            totalSets={110}
+            xpIntoLevel={430}
+            xpForNextLevel={650}
+            levelProgress={430 / 650}
+            onPress={() => {}}
+          />
+        </View>
+
+        <GraalDivider />
 
         <View testID="preview-card-weekly-world-map" style={styles.captureFrame}>
           <WeeklyRealmMap trainingDays={5} stops={SAMPLE_REALM_STOPS} />

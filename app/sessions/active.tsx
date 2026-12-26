@@ -1,4 +1,3 @@
-import { Ionicons } from "@expo/vector-icons";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -7,15 +6,19 @@ import {
   KeyboardAvoidingView,
   Modal,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   Vibration,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+
+import { AdventureRunnerBanner } from "../../components/graal/AdventureRunnerBanner";
+import { OakButton } from "../../components/graal/GraalControls";
+import { PixelIcon } from "../../components/graal/PixelArt";
 import { supabase } from "../../lib/supabase/client";
 import {
   fetchVariantOverrides,
@@ -37,7 +40,10 @@ import {
   updateWorkoutSet,
 } from "../../lib/supabase/workout_sessions";
 import { useWeightUnitStore } from "../../src/modules/settings/useWeightUnitStore";
-import { theme } from "../../src/theme/theme";
+import { tokens } from "../../src/theme/tokens";
+
+const SLIP_TILTS = ["-1.2deg", "1.1deg", "-0.7deg", "0.9deg"] as const;
+const SLIP_PIN_OFFSETS = [0, -18, 22, -10] as const;
 
 interface LoggedSetData {
   id?: string;
@@ -56,15 +62,6 @@ interface EditingSetTarget {
   exerciseName: string;
   setIndex: number;
   set: LoggedSetData;
-}
-
-function formatElapsedTime(totalSeconds: number): string {
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = totalSeconds % 60;
-  return hours > 0
-    ? `${hours}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`
-    : `${minutes}:${String(seconds).padStart(2, "0")}`;
 }
 
 function formatHeroTimer(totalSeconds: number): { hours: number; minutes: string; seconds: string } {
@@ -265,10 +262,6 @@ export default function ActiveSessionScreen() {
       sum + Math.max(0, exercise.target_sets - (loggedHistory[exercise.id]?.length ?? 0)),
     0
   );
-  const completionPercent =
-    totalPlannedSetsCount > 0
-      ? Math.min(100, Math.round((totalLoggedSetsCount / totalPlannedSetsCount) * 100))
-      : 0;
   const doneExercisesCount = exercises.filter(
     (ex) => (loggedHistory[ex.id]?.length ?? 0) >= ex.target_sets
   ).length;
@@ -284,6 +277,10 @@ export default function ActiveSessionScreen() {
     return true;
   });
   const heroTime = formatHeroTimer(elapsedSeconds);
+  const elapsedLabel =
+    heroTime.hours > 0
+      ? `${heroTime.hours}h ${heroTime.minutes}m ${heroTime.seconds}s`
+      : `${heroTime.minutes}m ${heroTime.seconds}s`;
 
   // Elapsed workout timer
   useEffect(() => {
@@ -892,169 +889,47 @@ export default function ActiveSessionScreen() {
 
       {isLoading ? (
         <View style={styles.centerContainer}>
-          <ActivityIndicator size="large" color={theme.colors.accent} />
-          <Text style={styles.emptyText}>Loading workout...</Text>
+          <ActivityIndicator size="large" color={tokens.colors.semantic.gralatGold} />
+          <Text style={styles.loadingText}>Loading workout...</Text>
         </View>
       ) : loadError ? (
         <View style={styles.centerContainer}>
           <View style={styles.emptyCard}>
             <Text style={styles.emptyText}>{loadError}</Text>
-            <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
-              <Text style={styles.backButtonText}>Go Back</Text>
-            </TouchableOpacity>
+            <OakButton
+              label="Go Back"
+              variant="primary"
+              onPress={() => router.back()}
+              style={styles.emptyActionBtn}
+            />
           </View>
         </View>
       ) : (
         <View style={styles.splitContainer}>
-          {/* Top Hero Stage (Timer + Routine + Rest Timer) */}
-          <View style={styles.heroStage}>
-            <View style={styles.heroGlow} />
+          {/* TOP: Looping Side-Scrolling Adventure Runner + Timer + Rest Timer */}
+          <AdventureRunnerBanner
+            routineName={activeRoutineName || "Active Workout"}
+            elapsedLabel={workoutStartedAt ? elapsedLabel : "00m 00s"}
+            completedSets={totalLoggedSetsCount}
+            totalSets={totalPlannedSetsCount}
+            restSecondsLeft={restSecondsLeft}
+            restJustFinished={restJustFinished}
+            onStartRest={startRestTimer}
+            onAdjustRest={adjustRestTimer}
+            onSkipRest={skipRestTimer}
+            onDismissRestDone={() => setRestJustFinished(false)}
+          />
 
-            <View style={styles.heroTopMeta}>
-              <Text style={styles.heroEyebrow}>You&apos;re training</Text>
-              <Text style={styles.heroRoutineTitle} numberOfLines={1}>
-                {activeRoutineName || "Active Workout"}
-              </Text>
-            </View>
-
-            {workoutStartedAt ? (
-              <View style={styles.heroTimerBlock}>
-                <Text style={styles.heroTimerValue}>
-                  {heroTime.hours > 0 ? (
-                    <>
-                      {heroTime.hours}
-                      <Text style={styles.heroTimerUnit}>hr </Text>
-                    </>
-                  ) : null}
-                  {heroTime.minutes}
-                  <Text style={styles.heroTimerUnit}>m </Text>
-                  {heroTime.seconds}
-                  <Text style={styles.heroTimerUnit}>s</Text>
-                </Text>
-
-                <Text style={styles.heroProgressText}>
-                  {totalLoggedSetsCount} of {totalPlannedSetsCount} sets · {completionPercent}% done
-                </Text>
-
-                <View style={styles.heroProgressTrack}>
-                  <View
-                    style={[styles.heroProgressFill, { width: `${completionPercent}%` }]}
-                  />
-                </View>
-              </View>
-            ) : null}
-
-            {/* Integrated Rest Timer Pill */}
-            <View
-              style={[
-                styles.heroRestPill,
-                restSecondsLeft > 0 && styles.heroRestPillActive,
-                restJustFinished && restSecondsLeft === 0 && styles.heroRestPillDone,
-              ]}
-            >
-              {restSecondsLeft > 0 ? (
-                <View style={styles.heroRestActiveRow}>
-                  <View style={styles.heroRestTimeGroup}>
-                    <Ionicons name="timer-outline" size={16} color={theme.colors.accentDark} />
-                    <Text style={styles.heroRestActiveText}>
-                      Rest {formatElapsedTime(restSecondsLeft)}
-                    </Text>
-                  </View>
-                  <View style={styles.restTimerControls}>
-                    <TouchableOpacity
-                      style={styles.heroRestAdjustBtn}
-                      onPress={() => adjustRestTimer(-15)}
-                    >
-                      <Text style={styles.heroRestAdjustText}>-15s</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={styles.heroRestAdjustBtn}
-                      onPress={() => adjustRestTimer(15)}
-                    >
-                      <Text style={styles.heroRestAdjustText}>+15s</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={styles.heroRestSkipBtn}
-                      onPress={skipRestTimer}
-                    >
-                      <Text style={styles.heroRestSkipText}>Skip</Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              ) : restJustFinished ? (
-                <TouchableOpacity
-                  style={styles.heroRestDoneRow}
-                  activeOpacity={0.85}
-                  onPress={() => setRestJustFinished(false)}
-                >
-                  <View style={styles.heroRestTimeGroup}>
-                    <Ionicons name="checkmark-circle" size={18} color={theme.colors.success} />
-                    <Text style={styles.heroRestDoneText}>Rest complete! Next set ready</Text>
-                  </View>
-                  <Text style={styles.heroRestDismissText}>Dismiss</Text>
-                </TouchableOpacity>
-              ) : (
-                <View style={styles.heroRestIdleRow}>
-                  <View style={styles.heroRestTimeGroup}>
-                    <Ionicons name="timer-outline" size={15} color="#ccfbf1" />
-                    <Text style={styles.heroRestIdleLabel}>Rest timer</Text>
-                  </View>
-                  <View style={styles.restTimerControls}>
-                    {[60, 90, 120].map((sec) => (
-                      <TouchableOpacity
-                        key={sec}
-                        style={styles.heroRestPresetBtn}
-                        onPress={() => startRestTimer(sec)}
-                      >
-                        <Text style={styles.heroRestPresetText}>{sec}s</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                </View>
-              )}
-            </View>
-          </View>
-
-          {/* Bottom Scrollable White Sheet */}
-          <View style={styles.sheetPanel}>
-            <View style={styles.sheetHandle} />
-
-            <View style={styles.sheetHeader}>
-              <View style={styles.sheetTitleRow}>
-                <Ionicons name="barbell-outline" size={18} color={theme.colors.textPrimary} />
-                <Text style={styles.sheetTitle}>Your Exercises</Text>
-              </View>
-
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.filterPillsRow}
-              >
-                {(
-                  [
-                    { key: "all", label: `All (${exercises.length})` },
-                    { key: "remaining", label: `Remaining (${remainingExercisesCount})` },
-                    { key: "done", label: `Done (${doneExercisesCount})` },
-                  ] as const
-                ).map((tab) => {
-                  const isActive = exerciseFilter === tab.key;
-                  return (
-                    <TouchableOpacity
-                      key={tab.key}
-                      style={[styles.filterPill, isActive && styles.filterPillActive]}
-                      onPress={() => setExerciseFilter(tab.key)}
-                      accessibilityRole="button"
-                    >
-                      <Text
-                        style={[styles.filterPillText, isActive && styles.filterPillTextActive]}
-                      >
-                        {tab.label}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-            </View>
+          {/* LOWER: Dark Oak Board with Tilted Thumbtack-Pinned Parchment Slips */}
+          <View style={styles.woodBoardBody}>
+            {[1, 2, 3, 4, 5, 6, 7].map((plank) => (
+              <View
+                key={plank}
+                style={[styles.woodPlankSeam, { top: plank * 86 }]}
+                accessibilityElementsHidden
+              />
+            ))}
+            <View style={styles.boardBrassRail} accessibilityElementsHidden />
 
             <ScrollView
               style={styles.sheetScroll}
@@ -1062,6 +937,53 @@ export default function ActiveSessionScreen() {
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
             >
+              {/* Board Header + Filter Tabs */}
+              <View style={styles.exercisesHeader}>
+                <View style={styles.headerTitleCluster}>
+                  <PixelIcon name="fist" pixelSize={2} />
+                  <Text style={[styles.sectionTitle, tokens.typography.crispPixelText]}>
+                    Your Exercises
+                  </Text>
+                </View>
+                <Text style={styles.boardSubtitle}>Today&apos;s Log</Text>
+              </View>
+
+              <View style={styles.filterTabsRow}>
+                {(
+                  [
+                    { key: "all", label: `All (${exercises.length})` },
+                    { key: "remaining", label: `Left (${remainingExercisesCount})` },
+                    { key: "done", label: `Done (${doneExercisesCount})` },
+                  ] as const
+                ).map((tab) => {
+                  const isActive = exerciseFilter === tab.key;
+                  return (
+                    <Pressable
+                      key={tab.key}
+                      onPress={() => setExerciseFilter(tab.key)}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: isActive }}
+                      style={({ pressed }) => [
+                        styles.filterTabBtn,
+                        isActive && styles.filterTabBtnActive,
+                        pressed && styles.pressedState,
+                        Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.filterTabText,
+                          tokens.typography.crispPixelText,
+                          isActive && styles.filterTabTextActive,
+                        ]}
+                      >
+                        {tab.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
               {exercises.length === 0 ? (
                 <View style={styles.emptyCard}>
                   <Text style={styles.emptyText}>
@@ -1077,196 +999,332 @@ export default function ActiveSessionScreen() {
                   </Text>
                 </View>
               ) : (
-                visibleExercises.map((exercise) => {
-              const history = loggedHistory[exercise.id] ?? [];
-              const currentSetNumber = history.length + 1;
-              const isAllSetsCompleted = history.length >= exercise.target_sets;
-              const activeWeight = currentInputs[exercise.id]?.weight ?? "";
-              const activeReps = currentInputs[exercise.id]?.reps ?? String(exercise.min_reps);
-              const baseline = baselines[exercise.id];
-              const previousSet = baseline?.sets.find(
-                (set) => set.set_number === currentSetNumber
-              );
-              const baselineDate = baseline?.completedAt
-                ? new Date(baseline.completedAt).toLocaleDateString(undefined, {
-                    month: "short",
-                    day: "numeric",
-                  })
-                : null;
+                <View style={styles.slipsList}>
+                  {visibleExercises.map((exercise, idx) => {
+                    const history = loggedHistory[exercise.id] ?? [];
+                    const currentSetNumber = history.length + 1;
+                    const isAllSetsCompleted = history.length >= exercise.target_sets;
+                    const activeWeight = currentInputs[exercise.id]?.weight ?? "";
+                    const activeReps =
+                      currentInputs[exercise.id]?.reps ?? String(exercise.min_reps);
+                    const baseline = baselines[exercise.id];
+                    const previousSet = baseline?.sets.find(
+                      (set) => set.set_number === currentSetNumber
+                    );
+                    const baselineDate = baseline?.completedAt
+                      ? new Date(baseline.completedAt).toLocaleDateString(undefined, {
+                          month: "short",
+                          day: "numeric",
+                        })
+                      : null;
 
-              return (
-                <View key={exercise.id} style={styles.exerciseCard}>
-                  <View style={styles.exerciseHeader}>
-                    <View style={styles.exerciseDetails}>
-                      <View style={styles.exerciseTitleRow}>
-                        <Text style={styles.exerciseName}>{exercise.exercise_name}</Text>
-                        {exercise.isSwapped ? (
-                          <View style={styles.swappedBadge}>
-                            <Text style={styles.swappedBadgeText}>Swapped</Text>
-                          </View>
-                        ) : null}
-                      </View>
-                      <Text style={styles.targetReps}>
-                        Target: {exercise.target_sets} sets × {exercise.min_reps}–{exercise.max_reps} reps
-                      </Text>
-                    </View>
-                    <Text
-                      style={[
-                        styles.progressBadge,
-                        isAllSetsCompleted && styles.progressBadgeDone,
-                      ]}
-                    >
-                      {isAllSetsCompleted
-                        ? "Completed ✓"
-                        : `Set ${currentSetNumber} of ${exercise.target_sets}`}
-                    </Text>
-                  </View>
+                    const tiltDeg = SLIP_TILTS[idx % SLIP_TILTS.length];
+                    const pinOffset = SLIP_PIN_OFFSETS[idx % SLIP_PIN_OFFSETS.length];
+                    const tearSide = idx % 2 === 0 ? "right" : "left";
 
-                  {history.length > 0 ? (
-                    <View style={styles.historyChipsWrap}>
-                      <View style={styles.historyChipsRow}>
-                        {history.map((set, index) => (
-                          <TouchableOpacity
-                            key={set.id ?? `${exercise.id}-${index}`}
-                            style={styles.historyChip}
-                            onPress={() => handleOpenEditSet(exercise, index, set)}
-                            activeOpacity={0.75}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Edit set ${index + 1} of ${exercise.exercise_name}`}
-                          >
-                            <Text style={styles.historyChipText}>
-                              Set {index + 1}: {set.weight} {weightUnit} × {set.reps} ✎
-                            </Text>
-                          </TouchableOpacity>
-                        ))}
-                      </View>
-                      <Text style={styles.editHintText}>Tap any logged set to edit or delete</Text>
-                    </View>
-                  ) : null}
+                    return (
+                      <View
+                        key={exercise.id}
+                        style={[
+                          styles.questSlipWrap,
+                          { transform: [{ rotate: tiltDeg }] },
+                        ]}
+                      >
+                        {/* Pixel Thumbtack Pin */}
+                        <View
+                          style={[styles.thumbtackPinPos, { marginLeft: pinOffset }]}
+                          accessibilityElementsHidden
+                        >
+                          <View style={styles.pinCastShadow} />
+                          <PixelIcon name="thumbtack" pixelSize={2} />
+                        </View>
 
-                  {!isAllSetsCompleted ? (
-                    <>
-                      <View style={styles.baselineRow} accessibilityLiveRegion="polite">
-                        <Text style={styles.baselineLabel}>Last Time:</Text>
-                        {baselineLoading[exercise.id] ? (
-                          <Text style={styles.baselineValueMuted}>Loading baseline...</Text>
-                        ) : baselineErrors[exercise.id] ? (
-                          <Text style={styles.baselineValueError}>Baseline unavailable</Text>
-                        ) : !baseline ? (
-                          <Text style={styles.baselineValueMuted}>No previous workout</Text>
-                        ) : previousSet ? (
-                          <Text style={styles.baselineValueHighlight}>
-                            {previousSet.weight_used} {weightUnit} × {previousSet.reps_completed} reps
-                            {baselineDate ? ` (${baselineDate})` : ""}
-                          </Text>
-                        ) : (
-                          <Text style={styles.baselineValueMuted}>
-                            No prior Set {currentSetNumber}
-                          </Text>
-                        )}
-                      </View>
-
-                      <View style={styles.stepperContainer}>
-                        <View style={styles.stepperInputsRow}>
-                          <View style={styles.inputGroup}>
-                            <Text style={styles.inputMiniLabel}>Weight ({weightUnit})</Text>
-                            <TextInput
-                              style={styles.stepperInput}
-                              placeholder="0"
-                              placeholderTextColor="#94a3b8"
-                              keyboardType="numeric"
-                              value={activeWeight}
-                              onChangeText={(weight) =>
-                                setCurrentInputs((previous) => ({
-                                  ...previous,
-                                  [exercise.id]: {
-                                    weight,
-                                    reps: previous[exercise.id]?.reps ?? String(exercise.min_reps),
-                                  },
-                                }))
-                              }
-                              accessibilityLabel={`Weight for set ${currentSetNumber} of ${exercise.exercise_name}`}
-                            />
-                          </View>
-
-                          <View style={styles.inputGroup}>
-                            <Text style={styles.inputMiniLabel}>Reps</Text>
-                            <TextInput
-                              style={styles.stepperInput}
-                              placeholder={String(exercise.min_reps)}
-                              placeholderTextColor="#94a3b8"
-                              keyboardType="numeric"
-                              value={activeReps}
-                              onChangeText={(reps) =>
-                                setCurrentInputs((previous) => ({
-                                  ...previous,
-                                  [exercise.id]: {
-                                    weight: previous[exercise.id]?.weight ?? "",
-                                    reps,
-                                  },
-                                }))
-                              }
-                              accessibilityLabel={`Reps for set ${currentSetNumber} of ${exercise.exercise_name}`}
-                            />
-                          </View>
-
-                          <TouchableOpacity
+                        {/* Weathered Aged-Edge Parchment Slip */}
+                        <View style={styles.questSlipPaper}>
+                          <View
+                            style={styles.agedEdgeBorder}
+                            pointerEvents="none"
+                            accessibilityElementsHidden
+                          />
+                          <View
+                            style={[styles.filigreeTick, styles.filigreeTL]}
+                            accessibilityElementsHidden
+                          />
+                          <View
+                            style={[styles.filigreeTick, styles.filigreeTR]}
+                            accessibilityElementsHidden
+                          />
+                          <View
+                            style={[styles.filigreeTick, styles.filigreeBL]}
+                            accessibilityElementsHidden
+                          />
+                          <View
+                            style={[styles.filigreeTick, styles.filigreeBR]}
+                            accessibilityElementsHidden
+                          />
+                          <View
                             style={[
-                              styles.completeSetButton,
-                              savingExerciseId === exercise.id && styles.disabledButton,
+                              styles.slipTearBite,
+                              tearSide === "right" ? styles.tearRight : styles.tearLeft,
                             ]}
-                            onPress={() => void handleCompleteSet(exercise)}
-                            disabled={savingExerciseId !== null}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Log set ${currentSetNumber} of ${exercise.exercise_name}`}
-                          >
-                            <Text style={styles.completeSetButtonText}>
-                              Log Set {currentSetNumber}
-                            </Text>
-                          </TouchableOpacity>
+                            accessibilityElementsHidden
+                          />
+
+                          {/* Framed Exercise Title Banner */}
+                          <View style={styles.slipTitleBanner}>
+                            <View style={styles.exerciseTitleCluster}>
+                              <Text style={styles.exerciseName} numberOfLines={2}>
+                                {exercise.exercise_name}
+                              </Text>
+                              {exercise.isSwapped ? (
+                                <View style={styles.swappedBadge}>
+                                  <Text
+                                    style={[
+                                      styles.swappedBadgeText,
+                                      tokens.typography.crispPixelText,
+                                    ]}
+                                  >
+                                    Swapped
+                                  </Text>
+                                </View>
+                              ) : null}
+                            </View>
+
+                            <View
+                              style={[
+                                styles.setBadge,
+                                isAllSetsCompleted && styles.setBadgeDone,
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.setBadgeText,
+                                  tokens.typography.crispPixelText,
+                                  isAllSetsCompleted && styles.setBadgeTextDone,
+                                ]}
+                              >
+                                {isAllSetsCompleted
+                                  ? "Done"
+                                  : `Set ${currentSetNumber}/${exercise.target_sets}`}
+                              </Text>
+                            </View>
+                          </View>
+
+                          <Text style={styles.exerciseTarget}>
+                            Target: {exercise.target_sets} sets × {exercise.min_reps}–
+                            {exercise.max_reps} reps
+                          </Text>
+
+                          {/* Logged Sets Chips (Tap to Edit or Delete) */}
+                          {history.length > 0 ? (
+                            <View style={styles.historyChipsWrap}>
+                              <View style={styles.historyChipsRow}>
+                                {history.map((set, index) => (
+                                  <Pressable
+                                    key={set.id ?? `${exercise.id}-${index}`}
+                                    style={({ pressed }) => [
+                                      styles.historyChip,
+                                      pressed && styles.pressedState,
+                                      Platform.OS === "web"
+                                        ? ({ outlineStyle: "none" } as object)
+                                        : null,
+                                    ]}
+                                    onPress={() => handleOpenEditSet(exercise, index, set)}
+                                    accessibilityRole="button"
+                                    accessibilityLabel={`Edit set ${index + 1} of ${exercise.exercise_name}`}
+                                  >
+                                    <Text style={styles.historyChipText}>
+                                      #{index + 1}: {set.weight} {weightUnit} × {set.reps}
+                                    </Text>
+                                  </Pressable>
+                                ))}
+                              </View>
+                              <Text style={styles.editHintText}>
+                                Tap any logged set to edit or delete
+                              </Text>
+                            </View>
+                          ) : null}
+
+                          {!isAllSetsCompleted ? (
+                            <>
+                              {/* Last Time Baseline */}
+                              <View
+                                style={styles.lastTimeStrip}
+                                accessibilityLiveRegion="polite"
+                              >
+                                <Text style={styles.lastTimeLabel}>Last:</Text>
+                                {baselineLoading[exercise.id] ? (
+                                  <Text style={styles.baselineValueMuted}>
+                                    Loading baseline...
+                                  </Text>
+                                ) : baselineErrors[exercise.id] ? (
+                                  <Text style={styles.baselineValueError}>
+                                    Baseline unavailable
+                                  </Text>
+                                ) : !baseline ? (
+                                  <Text style={styles.baselineValueMuted}>
+                                    No previous workout
+                                  </Text>
+                                ) : previousSet ? (
+                                  <Text style={styles.lastTimeVal}>
+                                    {previousSet.weight_used} {weightUnit} ×{" "}
+                                    {previousSet.reps_completed} reps
+                                    {baselineDate ? ` (${baselineDate})` : ""}
+                                  </Text>
+                                ) : (
+                                  <Text style={styles.baselineValueMuted}>
+                                    No prior Set {currentSetNumber}
+                                  </Text>
+                                )}
+                              </View>
+
+                              {/* Recessed Weight & Reps Inputs + Log Button */}
+                              <View style={styles.logInputsRow}>
+                                <View style={styles.inputCol}>
+                                  <Text style={styles.inputFieldLabel}>
+                                    Weight ({weightUnit})
+                                  </Text>
+                                  <View style={styles.darkInputTrough}>
+                                    <TextInput
+                                      style={[
+                                        styles.darkTextInput,
+                                        Platform.OS === "web"
+                                          ? ({ outlineStyle: "none" } as object)
+                                          : null,
+                                      ]}
+                                      placeholder="0"
+                                      placeholderTextColor={tokens.colors.text.mutedOnDark}
+                                      keyboardType="numeric"
+                                      value={activeWeight}
+                                      onChangeText={(weight) =>
+                                        setCurrentInputs((previous) => ({
+                                          ...previous,
+                                          [exercise.id]: {
+                                            weight,
+                                            reps:
+                                              previous[exercise.id]?.reps ??
+                                              String(exercise.min_reps),
+                                          },
+                                        }))
+                                      }
+                                      accessibilityLabel={`Weight for set ${currentSetNumber} of ${exercise.exercise_name}`}
+                                    />
+                                  </View>
+                                </View>
+
+                                <View style={styles.inputCol}>
+                                  <Text style={styles.inputFieldLabel}>Reps</Text>
+                                  <View style={styles.darkInputTrough}>
+                                    <TextInput
+                                      style={[
+                                        styles.darkTextInput,
+                                        Platform.OS === "web"
+                                          ? ({ outlineStyle: "none" } as object)
+                                          : null,
+                                      ]}
+                                      placeholder={String(exercise.min_reps)}
+                                      placeholderTextColor={tokens.colors.text.mutedOnDark}
+                                      keyboardType="numeric"
+                                      value={activeReps}
+                                      onChangeText={(reps) =>
+                                        setCurrentInputs((previous) => ({
+                                          ...previous,
+                                          [exercise.id]: {
+                                            weight: previous[exercise.id]?.weight ?? "",
+                                            reps,
+                                          },
+                                        }))
+                                      }
+                                      accessibilityLabel={`Reps for set ${currentSetNumber} of ${exercise.exercise_name}`}
+                                    />
+                                  </View>
+                                </View>
+
+                                <View style={styles.logBtnCol}>
+                                  <OakButton
+                                    label={`Log #${currentSetNumber}`}
+                                    variant="primary"
+                                    onPress={() => void handleCompleteSet(exercise)}
+                                    disabled={savingExerciseId !== null}
+                                    style={styles.logSetBtn}
+                                  />
+                                </View>
+                              </View>
+                            </>
+                          ) : (
+                            <View style={styles.doneBannerRow}>
+                              <View style={styles.doneBannerLeft}>
+                                <PixelIcon
+                                  name="check"
+                                  color={tokens.colors.surfaces.meadowDeep}
+                                  pixelSize={1}
+                                />
+                                <Text style={styles.doneBannerText}>
+                                  All target sets finished
+                                </Text>
+                              </View>
+                              <Pressable
+                                style={({ pressed }) => [
+                                  styles.extraSetButton,
+                                  pressed && styles.pressedState,
+                                  Platform.OS === "web"
+                                    ? ({ outlineStyle: "none" } as object)
+                                    : null,
+                                ]}
+                                onPress={() => handleAddExtraSet(exercise.id)}
+                                accessibilityRole="button"
+                                accessibilityLabel={`Add extra set for ${exercise.exercise_name}`}
+                              >
+                                <Text
+                                  style={[
+                                    styles.extraSetButtonText,
+                                    tokens.typography.crispPixelText,
+                                  ]}
+                                >
+                                  + Extra Set
+                                </Text>
+                              </Pressable>
+                            </View>
+                          )}
                         </View>
                       </View>
-                    </>
-                  ) : (
-                    <View style={styles.doneBannerRow}>
-                      <Text style={styles.doneBannerText}>All target sets finished</Text>
-                      <TouchableOpacity
-                        style={styles.extraSetButton}
-                        onPress={() => handleAddExtraSet(exercise.id)}
-                        accessibilityRole="button"
-                      >
-                        <Text style={styles.extraSetButtonText}>+ Extra Set</Text>
-                      </TouchableOpacity>
-                    </View>
-                  )}
+                    );
+                  })}
                 </View>
-              );
-            })
-          )}
+              )}
 
               {/* Add Ad-hoc Exercise Button */}
-              <TouchableOpacity
-                style={styles.addExerciseButton}
+              <Pressable
+                style={({ pressed }) => [
+                  styles.addExerciseButton,
+                  pressed && styles.pressedState,
+                  Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null,
+                ]}
                 onPress={() => setIsAddExerciseOpen(true)}
                 accessibilityRole="button"
               >
-                <Text style={styles.addExerciseButtonText}>+ Add Exercise to This Workout</Text>
-              </TouchableOpacity>
+                <Text
+                  style={[
+                    styles.addExerciseButtonText,
+                    tokens.typography.crispPixelText,
+                  ]}
+                >
+                  + Add Exercise to This Workout
+                </Text>
+              </Pressable>
             </ScrollView>
 
             {/* Sticky Bottom Finish Action */}
             {workoutStartedAt ? (
-              <View style={styles.sheetFooter}>
-                <TouchableOpacity
-                  style={[styles.finishButton, isSubmittingWorkout && styles.disabledButton]}
+              <View style={styles.footerDock}>
+                <OakButton
+                  label={isSubmittingWorkout ? "Saving Workout..." : "Finish Workout"}
+                  variant="primary"
                   onPress={handlePromptFinishWorkout}
                   disabled={isSubmittingWorkout || isDiscardingWorkout}
-                  accessibilityRole="button"
-                >
-                  <Text style={styles.finishButtonText}>
-                    {isSubmittingWorkout ? "Saving Workout..." : "Finish Workout"}
-                  </Text>
-                </TouchableOpacity>
+                  leftIcon={<PixelIcon name="check" pixelSize={2} />}
+                  style={styles.finishBtn}
+                />
               </View>
             ) : null}
           </View>
@@ -1289,62 +1347,71 @@ export default function ActiveSessionScreen() {
           style={styles.confirmModalOverlay}
         >
           <View style={styles.confirmModalCard}>
-            <Text style={styles.confirmModalTitle}>
+            <Text style={[styles.confirmModalTitle, tokens.typography.crispPixelText]}>
               Edit Set {editingSet ? editingSet.setIndex + 1 : ""}
             </Text>
             <Text style={styles.confirmModalMessage}>{editingSet?.exerciseName}</Text>
 
-            <View style={styles.stepperInputsRow}>
-              <View style={styles.inputGroup}>
-                <Text style={styles.inputMiniLabel}>Weight ({weightUnit})</Text>
-                <TextInput
-                  style={styles.stepperInput}
-                  keyboardType="numeric"
-                  value={editWeight}
-                  onChangeText={setEditWeight}
-                />
+            <View style={styles.logInputsRow}>
+              <View style={styles.inputCol}>
+                <Text style={styles.inputFieldLabel}>Weight ({weightUnit})</Text>
+                <View style={styles.darkInputTrough}>
+                  <TextInput
+                    style={[
+                      styles.darkTextInput,
+                      Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null,
+                    ]}
+                    keyboardType="numeric"
+                    value={editWeight}
+                    onChangeText={setEditWeight}
+                  />
+                </View>
               </View>
-              <View style={styles.inputGroup}>
-                <Text style={styles.inputMiniLabel}>Reps</Text>
-                <TextInput
-                  style={styles.stepperInput}
-                  keyboardType="numeric"
-                  value={editReps}
-                  onChangeText={setEditReps}
-                />
+              <View style={styles.inputCol}>
+                <Text style={styles.inputFieldLabel}>Reps</Text>
+                <View style={styles.darkInputTrough}>
+                  <TextInput
+                    style={[
+                      styles.darkTextInput,
+                      Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null,
+                    ]}
+                    keyboardType="numeric"
+                    value={editReps}
+                    onChangeText={setEditReps}
+                  />
+                </View>
               </View>
             </View>
 
             <View style={styles.confirmModalActions}>
-              <TouchableOpacity
-                style={[styles.confirmButton, styles.confirmCancelBtn]}
+              <OakButton
+                label="Cancel"
+                variant="secondary"
                 onPress={() => setEditingSet(null)}
                 disabled={isUpdatingSet}
-              >
-                <Text style={styles.confirmCancelText}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[
-                  styles.confirmButton,
-                  styles.confirmFinishBtn,
-                  isUpdatingSet && styles.disabledButton,
-                ]}
+                style={styles.modalActionFlex}
+              />
+              <OakButton
+                label={isUpdatingSet ? "Saving..." : "Save"}
+                variant="primary"
                 onPress={() => void handleSaveEditedSet()}
                 disabled={isUpdatingSet}
-              >
-                <Text style={styles.confirmFinishText}>
-                  {isUpdatingSet ? "Saving..." : "Save"}
-                </Text>
-              </TouchableOpacity>
+                style={styles.modalActionFlex}
+              />
             </View>
 
-            <TouchableOpacity
-              style={[styles.deleteSetLink, isUpdatingSet && styles.disabledButton]}
+            <Pressable
+              style={({ pressed }) => [
+                styles.deleteSetLink,
+                pressed && styles.pressedState,
+                isUpdatingSet && styles.disabledButton,
+              ]}
               onPress={() => void handleDeleteEditedSet()}
               disabled={isUpdatingSet}
+              accessibilityRole="button"
             >
               <Text style={styles.deleteSetLinkText}>Delete This Set</Text>
-            </TouchableOpacity>
+            </Pressable>
           </View>
         </KeyboardAvoidingView>
       </Modal>
@@ -1361,63 +1428,85 @@ export default function ActiveSessionScreen() {
           style={styles.confirmModalOverlay}
         >
           <View style={styles.confirmModalCard}>
-            <Text style={styles.confirmModalTitle}>Add Exercise</Text>
+            <Text style={[styles.confirmModalTitle, tokens.typography.crispPixelText]}>
+              Add Exercise
+            </Text>
             <Text style={styles.confirmModalMessage}>
               Log an extra movement in this session without changing your saved plan.
             </Text>
 
-            <TextInput
-              style={styles.modalInput}
-              placeholder="Exercise name (e.g. Cable Fly)"
-              placeholderTextColor="#94a3b8"
-              value={newExerciseName}
-              onChangeText={setNewExerciseName}
-              autoFocus
-            />
+            <View style={styles.darkInputTrough}>
+              <TextInput
+                style={[
+                  styles.darkTextInputLeft,
+                  Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null,
+                ]}
+                placeholder="Exercise name (e.g. Cable Fly)"
+                placeholderTextColor={tokens.colors.text.mutedOnDark}
+                value={newExerciseName}
+                onChangeText={setNewExerciseName}
+                autoFocus
+              />
+            </View>
 
-            <View style={styles.stepperInputsRow}>
-              <View style={styles.inputGroup}>
-                <Text style={styles.inputMiniLabel}>Sets</Text>
-                <TextInput
-                  style={styles.stepperInput}
-                  keyboardType="number-pad"
-                  value={newExerciseSets}
-                  onChangeText={setNewExerciseSets}
-                />
+            <View style={styles.logInputsRow}>
+              <View style={styles.inputCol}>
+                <Text style={styles.inputFieldLabel}>Sets</Text>
+                <View style={styles.darkInputTrough}>
+                  <TextInput
+                    style={[
+                      styles.darkTextInput,
+                      Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null,
+                    ]}
+                    keyboardType="number-pad"
+                    value={newExerciseSets}
+                    onChangeText={setNewExerciseSets}
+                  />
+                </View>
               </View>
-              <View style={styles.inputGroup}>
-                <Text style={styles.inputMiniLabel}>Min Reps</Text>
-                <TextInput
-                  style={styles.stepperInput}
-                  keyboardType="number-pad"
-                  value={newExerciseMinReps}
-                  onChangeText={setNewExerciseMinReps}
-                />
+              <View style={styles.inputCol}>
+                <Text style={styles.inputFieldLabel}>Min Reps</Text>
+                <View style={styles.darkInputTrough}>
+                  <TextInput
+                    style={[
+                      styles.darkTextInput,
+                      Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null,
+                    ]}
+                    keyboardType="number-pad"
+                    value={newExerciseMinReps}
+                    onChangeText={setNewExerciseMinReps}
+                  />
+                </View>
               </View>
-              <View style={styles.inputGroup}>
-                <Text style={styles.inputMiniLabel}>Max Reps</Text>
-                <TextInput
-                  style={styles.stepperInput}
-                  keyboardType="number-pad"
-                  value={newExerciseMaxReps}
-                  onChangeText={setNewExerciseMaxReps}
-                />
+              <View style={styles.inputCol}>
+                <Text style={styles.inputFieldLabel}>Max Reps</Text>
+                <View style={styles.darkInputTrough}>
+                  <TextInput
+                    style={[
+                      styles.darkTextInput,
+                      Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null,
+                    ]}
+                    keyboardType="number-pad"
+                    value={newExerciseMaxReps}
+                    onChangeText={setNewExerciseMaxReps}
+                  />
+                </View>
               </View>
             </View>
 
             <View style={styles.confirmModalActions}>
-              <TouchableOpacity
-                style={[styles.confirmButton, styles.confirmCancelBtn]}
+              <OakButton
+                label="Cancel"
+                variant="secondary"
                 onPress={() => setIsAddExerciseOpen(false)}
-              >
-                <Text style={styles.confirmCancelText}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.confirmButton, styles.confirmFinishBtn]}
+                style={styles.modalActionFlex}
+              />
+              <OakButton
+                label="Add"
+                variant="primary"
                 onPress={handleAddAdHocExercise}
-              >
-                <Text style={styles.confirmFinishText}>Add</Text>
-              </TouchableOpacity>
+                style={styles.modalActionFlex}
+              />
             </View>
           </View>
         </KeyboardAvoidingView>
@@ -1436,7 +1525,9 @@ export default function ActiveSessionScreen() {
       >
         <View style={styles.confirmModalOverlay}>
           <View style={styles.confirmModalCard}>
-            <Text style={styles.confirmModalTitle}>Finish Workout?</Text>
+            <Text style={[styles.confirmModalTitle, tokens.typography.crispPixelText]}>
+              Finish Workout?
+            </Text>
 
             <Text style={styles.confirmModalMessage}>
               {totalLoggedSetsCount === 0 ? (
@@ -1458,35 +1549,28 @@ export default function ActiveSessionScreen() {
             </Text>
 
             <View style={styles.confirmModalActions}>
-              <TouchableOpacity
-                style={[styles.confirmButton, styles.confirmCancelBtn]}
+              <OakButton
+                label="Keep Going"
+                variant="secondary"
                 onPress={() => setIsFinishConfirmOpen(false)}
                 disabled={isSubmittingWorkout}
-                activeOpacity={0.7}
-                accessibilityRole="button"
-              >
-                <Text style={styles.confirmCancelText}>Keep Going</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[
-                  styles.confirmButton,
-                  styles.confirmFinishBtn,
-                  (isSubmittingWorkout || totalLoggedSetsCount === 0) && styles.disabledButton,
-                ]}
+                style={styles.modalActionFlex}
+              />
+              <OakButton
+                label={isSubmittingWorkout ? "Saving..." : "Confirm Finish"}
+                variant="primary"
                 onPress={() => void handleConfirmFinishWorkout()}
                 disabled={isSubmittingWorkout || totalLoggedSetsCount === 0}
-                activeOpacity={0.7}
-                accessibilityRole="button"
-              >
-                <Text style={styles.confirmFinishText}>
-                  {isSubmittingWorkout ? "Saving..." : "Confirm Finish"}
-                </Text>
-              </TouchableOpacity>
+                style={styles.modalActionFlex}
+              />
             </View>
 
-            <TouchableOpacity
-              style={[styles.discardInlineLink, isSubmittingWorkout && styles.disabledButton]}
+            <Pressable
+              style={({ pressed }) => [
+                styles.discardInlineLink,
+                pressed && styles.pressedState,
+                isSubmittingWorkout && styles.disabledButton,
+              ]}
               onPress={() => {
                 setIsFinishConfirmOpen(false);
                 setIsDiscardConfirmOpen(true);
@@ -1498,7 +1582,7 @@ export default function ActiveSessionScreen() {
                 Started the wrong routine?{" "}
                 <Text style={styles.discardInlineLinkText}>Discard workout</Text>
               </Text>
-            </TouchableOpacity>
+            </Pressable>
           </View>
         </View>
       </Modal>
@@ -1516,31 +1600,27 @@ export default function ActiveSessionScreen() {
       >
         <View style={styles.confirmModalOverlay}>
           <View style={styles.confirmModalCard}>
-            <Text style={styles.confirmModalTitle}>Discard Workout?</Text>
+            <Text style={[styles.confirmModalTitle, tokens.typography.crispPixelText]}>
+              Discard Workout?
+            </Text>
             <Text style={styles.confirmModalMessage}>
               This will permanently delete this in-progress session and any sets logged so far.
             </Text>
             <View style={styles.confirmModalActions}>
-              <TouchableOpacity
-                style={[styles.confirmButton, styles.confirmCancelBtn]}
+              <OakButton
+                label="Cancel"
+                variant="secondary"
                 onPress={() => setIsDiscardConfirmOpen(false)}
                 disabled={isDiscardingWorkout}
-              >
-                <Text style={styles.confirmCancelText}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[
-                  styles.confirmButton,
-                  styles.confirmDiscardBtn,
-                  isDiscardingWorkout && styles.disabledButton,
-                ]}
+                style={styles.modalActionFlex}
+              />
+              <OakButton
+                label={isDiscardingWorkout ? "Discarding..." : "Discard"}
+                variant="destructive"
                 onPress={() => void handleConfirmDiscardWorkout()}
                 disabled={isDiscardingWorkout}
-              >
-                <Text style={styles.confirmFinishText}>
-                  {isDiscardingWorkout ? "Discarding..." : "Discard"}
-                </Text>
-              </TouchableOpacity>
+                style={styles.modalActionFlex}
+              />
             </View>
           </View>
         </View>
@@ -1552,408 +1632,255 @@ export default function ActiveSessionScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: theme.colors.accentDark,
+    backgroundColor: tokens.colors.surfaces.hudDeep,
   },
   splitContainer: {
     flex: 1,
-    backgroundColor: theme.colors.accentDark,
-  },
-  heroStage: {
-    paddingHorizontal: 20,
-    paddingTop: 14,
-    paddingBottom: 20,
-    gap: 12,
-    overflow: "hidden",
-  },
-  heroGlow: {
-    position: "absolute",
-    top: -40,
-    right: -40,
-    width: 220,
-    height: 220,
-    borderRadius: 110,
-    backgroundColor: "rgba(94, 234, 212, 0.16)",
-  },
-  heroTopMeta: {
-    gap: 2,
-  },
-  heroEyebrow: {
-    color: "#ccfbf1",
-    fontSize: 13,
-    fontWeight: "600",
-  },
-  heroRoutineTitle: {
-    color: theme.colors.white,
-    fontSize: 22,
-    fontWeight: "800",
-    letterSpacing: -0.3,
-  },
-  heroTimerBlock: {
-    gap: 6,
-  },
-  heroTimerValue: {
-    color: theme.colors.white,
-    fontSize: 34,
-    fontWeight: "900",
-    letterSpacing: -0.5,
-    fontVariant: ["tabular-nums"],
-  },
-  heroTimerUnit: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: "#ccfbf1",
-  },
-  heroProgressText: {
-    color: "#ccfbf1",
-    fontSize: 13,
-    fontWeight: "600",
-  },
-  heroProgressTrack: {
-    height: 5,
-    borderRadius: theme.radii.pill,
-    backgroundColor: "rgba(255, 255, 255, 0.22)",
-    overflow: "hidden",
-    marginTop: 2,
-  },
-  heroProgressFill: {
-    height: "100%",
-    borderRadius: theme.radii.pill,
-    backgroundColor: "#5eead4",
-  },
-  heroRestPill: {
-    backgroundColor: "rgba(255, 255, 255, 0.14)",
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.22)",
-    borderRadius: theme.radii.pill,
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-  },
-  heroRestPillActive: {
-    backgroundColor: theme.colors.surface,
-    borderColor: theme.colors.surface,
-  },
-  heroRestPillDone: {
-    backgroundColor: theme.colors.successBg,
-    borderColor: theme.colors.successBg,
-  },
-  heroRestDoneRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-    paddingVertical: 2,
-  },
-  heroRestDoneText: {
-    color: theme.colors.success,
-    fontSize: 14,
-    fontWeight: "800",
-  },
-  heroRestDismissText: {
-    color: theme.colors.success,
-    fontSize: 12,
-    fontWeight: "700",
-  },
-  heroRestIdleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-  },
-  heroRestActiveRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-  },
-  heroRestTimeGroup: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  heroRestIdleLabel: {
-    color: theme.colors.white,
-    fontSize: 13,
-    fontWeight: "700",
-  },
-  heroRestActiveText: {
-    color: theme.colors.textPrimary,
-    fontSize: 15,
-    fontWeight: "800",
-    fontVariant: ["tabular-nums"],
-  },
-  heroRestPresetBtn: {
-    backgroundColor: "rgba(255, 255, 255, 0.2)",
-    borderRadius: theme.radii.pill,
-    paddingHorizontal: 11,
-    paddingVertical: 5,
-  },
-  heroRestPresetText: {
-    color: theme.colors.white,
-    fontSize: 12,
-    fontWeight: "800",
-  },
-  heroRestAdjustBtn: {
-    backgroundColor: theme.colors.surfaceMuted,
-    borderRadius: theme.radii.pill,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-  },
-  heroRestAdjustText: {
-    color: theme.colors.textPrimary,
-    fontSize: 12,
-    fontWeight: "700",
-  },
-  heroRestSkipBtn: {
-    backgroundColor: theme.colors.accent,
-    borderRadius: theme.radii.pill,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-  },
-  heroRestSkipText: {
-    color: theme.colors.white,
-    fontSize: 12,
-    fontWeight: "800",
-  },
-  sheetPanel: {
-    flex: 1,
-    backgroundColor: theme.colors.bg,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    overflow: "hidden",
-  },
-  sheetHandle: {
-    alignSelf: "center",
-    width: 40,
-    height: 4,
-    borderRadius: theme.radii.pill,
-    backgroundColor: "#cbd5e1",
-    marginTop: 10,
-    marginBottom: 8,
-  },
-  sheetHeader: {
-    paddingHorizontal: 18,
-    paddingBottom: 10,
-    gap: 10,
-  },
-  sheetTitleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 7,
-  },
-  sheetTitle: {
-    color: theme.colors.textPrimary,
-    fontSize: 18,
-    fontWeight: "800",
-    letterSpacing: -0.2,
-  },
-  filterPillsRow: {
-    flexDirection: "row",
-    gap: 8,
-  },
-  filterPill: {
-    backgroundColor: theme.colors.surface,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    borderRadius: theme.radii.pill,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-  },
-  filterPillActive: {
-    backgroundColor: theme.colors.textPrimary,
-    borderColor: theme.colors.textPrimary,
-  },
-  filterPillText: {
-    color: theme.colors.textSecondary,
-    fontSize: 12,
-    fontWeight: "700",
-  },
-  filterPillTextActive: {
-    color: theme.colors.white,
-  },
-  sheetScroll: {
-    flex: 1,
-  },
-  sheetFooter: {
-    paddingHorizontal: 16,
-    paddingTop: 10,
-    paddingBottom: 12,
-    backgroundColor: theme.colors.surface,
-    borderTopWidth: 1,
-    borderTopColor: theme.colors.divider,
+    backgroundColor: tokens.colors.surfaces.hudDeep,
   },
   centerContainer: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    padding: 20,
-    backgroundColor: theme.colors.bg,
+    padding: tokens.spacing.lg,
+    backgroundColor: tokens.colors.hardware.trimShadow,
+    gap: tokens.spacing.sm,
+  },
+  loadingText: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.body.fontSize,
+    fontWeight: "600",
+    color: tokens.colors.text.onDark,
+  },
+
+  /* Dark Oak Board Surface */
+  woodBoardBody: {
+    flex: 1,
+    position: "relative",
+    backgroundColor: tokens.colors.hardware.trimShadow,
+    overflow: "hidden",
+  },
+  woodPlankSeam: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    height: 2,
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    opacity: 0.45,
+  },
+  boardBrassRail: {
+    height: 4,
+    backgroundColor: tokens.colors.surfaces.oakBase,
+    borderBottomWidth: 2,
+    borderBottomColor: tokens.colors.hardware.pixelInk,
+  },
+  sheetScroll: {
+    flex: 1,
   },
   scrollContent: {
-    paddingHorizontal: 16,
-    paddingTop: 4,
-    gap: 14,
-    paddingBottom: 24,
+    paddingHorizontal: tokens.spacing.md,
+    paddingTop: tokens.spacing.md,
+    paddingBottom: tokens.spacing.xl,
+    gap: tokens.spacing.sm + 4,
   },
-  timerCard: {
+  exercisesHeader: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    justifyContent: "space-between",
+  },
+  headerTitleCluster: {
+    flexDirection: "row",
     alignItems: "center",
-    backgroundColor: theme.colors.surfaceTint,
-    borderRadius: theme.radii.card,
-    paddingVertical: 14,
-    gap: 2,
-    ...theme.shadows.card,
+    gap: tokens.spacing.sm,
   },
-  timerLabel: {
-    color: theme.colors.accentDark,
-    fontSize: 11,
+  sectionTitle: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.cardTitle.fontSize,
+    lineHeight: tokens.typography.roles.cardTitle.lineHeight,
     fontWeight: "700",
-    letterSpacing: 0.5,
+    color: tokens.colors.text.gralatGold,
+    ...tokens.typography.textShadows.onDark,
   },
-  timerValue: {
-    color: theme.colors.textPrimary,
-    fontSize: 24,
-    fontWeight: "800",
-    fontVariant: ["tabular-nums"],
+  boardSubtitle: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.caption.fontSize,
+    fontWeight: "600",
+    color: tokens.colors.text.mutedOnDark,
   },
-  restTimerCard: {
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.radii.card,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    ...theme.shadows.card,
-  },
-  restTimerActiveRow: {
+  filterTabsRow: {
     flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 10,
+    gap: tokens.spacing.xs + 2,
   },
-  restTimerIdleRow: {
-    flexDirection: "row",
+  filterTabBtn: {
+    flex: 1,
+    minHeight: 44,
+    backgroundColor: tokens.colors.surfaces.hudBase,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
     alignItems: "center",
-    justifyContent: "space-between",
-    gap: 10,
+    justifyContent: "center",
+    paddingHorizontal: 6,
   },
-  restTimerLabel: {
-    color: "#0f766e",
+  filterTabBtnActive: {
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    borderColor: tokens.colors.semantic.gralatGold,
+  },
+  filterTabText: {
+    fontFamily: tokens.typography.fonts.display,
     fontSize: 10,
-    fontWeight: "800",
-    letterSpacing: 0.5,
-  },
-  restTimerValue: {
-    color: "#172033",
-    fontSize: 20,
-    fontWeight: "900",
-    fontVariant: ["tabular-nums"],
-  },
-  restTimerIdleLabel: {
-    color: "#64748b",
-    fontSize: 13,
+    lineHeight: 12,
     fontWeight: "700",
+    color: tokens.colors.text.mutedOnDark,
   },
-  restTimerControls: {
+  filterTabTextActive: {
+    color: tokens.colors.text.gralatGold,
+  },
+  pressedState: {
+    opacity: 0.82,
+  },
+
+  /* Pinned Tilted Parchment Slips */
+  slipsList: {
+    gap: tokens.spacing.md + 4,
+    paddingTop: 6,
+    paddingHorizontal: 4,
+  },
+  questSlipWrap: {
+    position: "relative",
+    paddingTop: 8,
+  },
+  thumbtackPinPos: {
+    position: "absolute",
+    top: -4,
+    alignSelf: "center",
+    alignItems: "center",
+    zIndex: 12,
+  },
+  pinCastShadow: {
+    position: "absolute",
+    top: 12,
+    left: 4,
+    width: 14,
+    height: 6,
+    backgroundColor: tokens.colors.hardware.pixelInk,
+    opacity: 0.45,
+  },
+  questSlipPaper: {
+    position: "relative",
+    backgroundColor: tokens.colors.surfaces.cobbleBase,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    paddingTop: tokens.spacing.md,
+    paddingBottom: tokens.spacing.sm + 4,
+    paddingHorizontal: tokens.spacing.sm + 6,
+    gap: tokens.spacing.xs + 3,
+    ...tokens.elevation.raised1,
+  },
+  agedEdgeBorder: {
+    position: "absolute",
+    top: 2,
+    left: 2,
+    right: 2,
+    bottom: 2,
+    borderWidth: 2,
+    borderColor: tokens.colors.surfaces.oakBase,
+    opacity: 0.5,
+  },
+  filigreeTick: {
+    position: "absolute",
+    width: 8,
+    height: 8,
+    borderColor: tokens.colors.surfaces.oakDark,
+  },
+  filigreeTL: { top: 5, left: 5, borderTopWidth: 2, borderLeftWidth: 2 },
+  filigreeTR: { top: 5, right: 5, borderTopWidth: 2, borderRightWidth: 2 },
+  filigreeBL: { bottom: 5, left: 5, borderBottomWidth: 2, borderLeftWidth: 2 },
+  filigreeBR: { bottom: 5, right: 5, borderBottomWidth: 2, borderRightWidth: 2 },
+  slipTearBite: {
+    position: "absolute",
+    top: 52,
+    width: 6,
+    height: 10,
+    backgroundColor: tokens.colors.hardware.trimShadow,
+    borderColor: tokens.colors.hardware.pixelInk,
+    borderTopWidth: 2,
+    borderBottomWidth: 2,
+    zIndex: 4,
+  },
+  tearRight: {
+    right: -2,
+    borderLeftWidth: 2,
+  },
+  tearLeft: {
+    left: -2,
+    borderRightWidth: 2,
+  },
+  slipTitleBanner: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-  },
-  restAdjustBtn: {
-    backgroundColor: "#f1f5f9",
+    justifyContent: "space-between",
+    gap: tokens.spacing.sm,
+    backgroundColor: tokens.colors.surfaces.cobbleLight,
     borderWidth: 1,
-    borderColor: "#cbd5e1",
-    borderRadius: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  restAdjustBtnText: {
-    color: "#334155",
-    fontSize: 12,
-    fontWeight: "800",
-  },
-  restSkipBtn: {
-    backgroundColor: "#0f766e",
-    borderRadius: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  restSkipBtnText: {
-    color: "#ffffff",
-    fontSize: 12,
-    fontWeight: "800",
-  },
-  restPresetBtn: {
-    backgroundColor: "#f0fdfa",
-    borderWidth: 1,
-    borderColor: "#99f6e4",
-    borderRadius: 6,
-    paddingHorizontal: 10,
+    borderColor: tokens.colors.surfaces.oakDark,
+    paddingHorizontal: tokens.spacing.sm,
     paddingVertical: 5,
   },
-  restPresetBtnText: {
-    color: "#0f766e",
-    fontSize: 12,
-    fontWeight: "800",
-  },
-  exerciseCard: {
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.radii.card,
-    padding: 16,
-    gap: 10,
-    ...theme.shadows.card,
-  },
-  exerciseHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: "#f1f5f9",
-    paddingBottom: 8,
-  },
-  exerciseTitleRow: {
+  exerciseTitleCluster: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
     flexWrap: "wrap",
     gap: 6,
   },
   exerciseName: {
-    fontSize: 16,
-    fontWeight: "800",
-    color: "#172033",
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.body.fontSize,
+    lineHeight: tokens.typography.roles.body.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.onLight,
   },
   swappedBadge: {
-    backgroundColor: "#fef3c7",
+    backgroundColor: tokens.colors.surfaces.oakLight,
     borderWidth: 1,
-    borderColor: "#fde68a",
-    borderRadius: 4,
-    paddingHorizontal: 6,
+    borderColor: tokens.colors.surfaces.oakDark,
+    paddingHorizontal: 5,
     paddingVertical: 1,
   },
   swappedBadgeText: {
-    color: "#92400e",
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: 8,
+    lineHeight: 10,
+    fontWeight: "700",
+    color: tokens.colors.text.onLight,
+  },
+  setBadge: {
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    borderWidth: 1,
+    borderColor: tokens.colors.semantic.gralatGold,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  setBadgeDone: {
+    backgroundColor: tokens.colors.surfaces.meadowDeep,
+    borderColor: tokens.colors.semantic.gralatGreenLight,
+  },
+  setBadgeText: {
+    fontFamily: tokens.typography.fonts.display,
     fontSize: 10,
-    fontWeight: "800",
-    textTransform: "uppercase",
+    lineHeight: 12,
+    fontWeight: "700",
+    color: tokens.colors.text.gralatGold,
   },
-  targetReps: {
-    fontSize: 12,
+  setBadgeTextDone: {
+    color: tokens.colors.text.onDark,
+  },
+  exerciseTarget: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
+    lineHeight: tokens.typography.roles.bodySmall.lineHeight,
     fontWeight: "600",
-    color: "#64748b",
-  },
-  exerciseDetails: {
-    flex: 1,
-    gap: 4,
-  },
-  progressBadge: {
-    fontSize: 12,
-    fontWeight: "800",
-    color: "#0f766e",
-    backgroundColor: "#f0fdfa",
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-  },
-  progressBadgeDone: {
-    color: "#047857",
-    backgroundColor: "#d1fae5",
+    color: tokens.colors.text.mutedOnLight,
   },
   historyChipsWrap: {
     gap: 4,
@@ -1964,300 +1891,264 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   historyChip: {
-    backgroundColor: "#f1f5f9",
+    backgroundColor: tokens.colors.surfaces.cobbleLight,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
-    borderRadius: 6,
+    borderColor: tokens.colors.surfaces.oakDark,
     paddingHorizontal: 8,
     paddingVertical: 5,
+    minHeight: 32,
+    justifyContent: "center",
   },
   historyChipText: {
-    fontSize: 11,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.caption.fontSize,
     fontWeight: "700",
-    color: "#334155",
+    color: tokens.colors.text.onLight,
   },
   editHintText: {
+    fontFamily: tokens.typography.fonts.body,
     fontSize: 11,
-    color: "#94a3b8",
     fontWeight: "600",
+    color: tokens.colors.text.mutedOnLight,
   },
-  baselineRow: {
+  lastTimeStrip: {
     flexDirection: "row",
     alignItems: "center",
     flexWrap: "wrap",
     gap: 6,
-    paddingVertical: 2,
+    backgroundColor: tokens.colors.surfaces.cobbleLight,
+    borderWidth: 1,
+    borderColor: tokens.colors.surfaces.cobbleDark,
+    paddingHorizontal: tokens.spacing.sm,
+    paddingVertical: 4,
   },
-  baselineLabel: {
-    fontSize: 12,
-    fontWeight: "800",
-    color: "#64748b",
-    textTransform: "uppercase",
+  lastTimeLabel: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
+    fontWeight: "700",
+    color: tokens.colors.text.mutedOnLight,
   },
-  baselineValueHighlight: {
-    fontSize: 13,
-    fontWeight: "800",
-    color: "#0f766e",
+  lastTimeVal: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
+    fontWeight: "700",
+    color: tokens.colors.surfaces.meadowDeep,
   },
   baselineValueMuted: {
-    fontSize: 12,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.caption.fontSize,
     fontWeight: "600",
-    color: "#94a3b8",
-    fontStyle: "italic",
+    color: tokens.colors.text.mutedOnLight,
   },
   baselineValueError: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: "#e11d48",
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.caption.fontSize,
+    fontWeight: "700",
+    color: tokens.colors.rarity.redShade,
   },
-  stepperContainer: {
-    backgroundColor: "#f8fafc",
-    borderWidth: 1,
-    borderColor: "#e2e8f0",
-    borderRadius: 8,
-    padding: 10,
-  },
-  stepperInputsRow: {
+  logInputsRow: {
     flexDirection: "row",
     alignItems: "flex-end",
-    gap: 10,
+    gap: tokens.spacing.xs + 2,
   },
-  inputGroup: {
+  inputCol: {
     flex: 1,
-    gap: 4,
+    gap: 3,
   },
-  inputMiniLabel: {
+  inputFieldLabel: {
+    fontFamily: tokens.typography.fonts.body,
     fontSize: 11,
     fontWeight: "700",
-    color: "#64748b",
+    color: tokens.colors.text.mutedOnLight,
   },
-  stepperInput: {
-    backgroundColor: "#ffffff",
-    borderWidth: 1,
-    borderColor: "#cbd5e1",
-    borderRadius: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    fontSize: 15,
+  darkInputTrough: {
+    height: 48,
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    justifyContent: "center",
+    paddingHorizontal: tokens.spacing.sm,
+  },
+  darkTextInput: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.body.fontSize,
     fontWeight: "700",
-    color: "#172033",
+    color: tokens.colors.text.onDark,
     textAlign: "center",
   },
-  modalInput: {
-    backgroundColor: "#ffffff",
-    borderWidth: 1,
-    borderColor: "#cbd5e1",
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 15,
-    fontWeight: "600",
-    color: "#172033",
+  darkTextInputLeft: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.body.fontSize,
+    fontWeight: "700",
+    color: tokens.colors.text.onDark,
   },
-  completeSetButton: {
-    backgroundColor: "#0f766e",
-    borderRadius: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    justifyContent: "center",
-    alignItems: "center",
+  logBtnCol: {
+    minWidth: 92,
   },
-  completeSetButtonText: {
-    color: "#ffffff",
-    fontSize: 13,
-    fontWeight: "800",
+  logSetBtn: {
+    minHeight: 48,
   },
   doneBannerRow: {
-    backgroundColor: "#f0fdf4",
+    backgroundColor: tokens.colors.surfaces.cobbleLight,
     borderWidth: 1,
-    borderColor: "#bbf7d0",
-    borderRadius: 6,
+    borderColor: tokens.colors.surfaces.meadowDeep,
     paddingVertical: 8,
-    paddingHorizontal: 12,
+    paddingHorizontal: tokens.spacing.sm,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: 8,
+    gap: tokens.spacing.sm,
+  },
+  doneBannerLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    flex: 1,
   },
   doneBannerText: {
-    fontSize: 12,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
     fontWeight: "700",
-    color: "#16a34a",
+    color: tokens.colors.surfaces.meadowDeep,
   },
   extraSetButton: {
-    backgroundColor: "#ffffff",
-    borderWidth: 1,
-    borderColor: "#86efac",
-    borderRadius: 6,
+    minHeight: 38,
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    borderWidth: tokens.borders.frameThinWidth,
+    borderColor: tokens.colors.semantic.gralatGold,
     paddingHorizontal: 10,
-    paddingVertical: 5,
+    alignItems: "center",
+    justifyContent: "center",
   },
   extraSetButtonText: {
-    fontSize: 12,
-    fontWeight: "800",
-    color: "#0f766e",
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: 9,
+    lineHeight: 11,
+    fontWeight: "700",
+    color: tokens.colors.text.gralatGold,
   },
   addExerciseButton: {
-    backgroundColor: theme.colors.surfaceTint,
-    borderWidth: 1,
-    borderColor: theme.colors.accentBorder,
-    borderStyle: "dashed",
-    borderRadius: theme.radii.pill,
-    paddingVertical: 13,
+    minHeight: 48,
+    backgroundColor: tokens.colors.surfaces.hudBase,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.surfaces.oakBase,
     alignItems: "center",
-  },
-  addExerciseButtonText: {
-    color: theme.colors.accentDark,
-    fontSize: 14,
-    fontWeight: "700",
-  },
-  sessionFooterActions: {
-    gap: 10,
+    justifyContent: "center",
+    paddingHorizontal: tokens.spacing.md,
     marginTop: 4,
   },
-  finishButton: {
-    backgroundColor: theme.colors.accent,
-    borderRadius: theme.radii.pill,
-    paddingVertical: 15,
-    alignItems: "center",
-    ...theme.shadows.card,
+  addExerciseButtonText: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: 10,
+    lineHeight: 14,
+    fontWeight: "700",
+    color: tokens.colors.text.gralatGold,
   },
-  finishButtonText: {
-    color: "#ffffff",
-    fontSize: 16,
-    fontWeight: "800",
+  footerDock: {
+    backgroundColor: tokens.colors.surfaces.hudBase,
+    borderTopWidth: tokens.borders.frameStandardWidth,
+    borderTopColor: tokens.colors.surfaces.oakBase,
+    paddingHorizontal: tokens.spacing.md,
+    paddingVertical: tokens.spacing.sm + 2,
   },
-  discardButton: {
-    backgroundColor: "#fef2f2",
-    borderWidth: 1,
-    borderColor: "#fecaca",
-    borderRadius: 8,
-    paddingVertical: 12,
-    alignItems: "center",
-  },
-  discardButtonText: {
-    color: "#b91c1c",
-    fontSize: 14,
-    fontWeight: "800",
+  finishBtn: {
+    width: "100%",
   },
   disabledButton: {
     opacity: 0.5,
   },
+
+  /* Graal-Classic Parchment Modals */
   confirmModalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.55)",
+    backgroundColor: tokens.colors.surfaces.modalScrim,
     justifyContent: "center",
     alignItems: "center",
-    padding: 24,
+    padding: tokens.spacing.lg,
   },
   confirmModalCard: {
     width: "100%",
     maxWidth: 360,
-    backgroundColor: "#ffffff",
-    borderRadius: 14,
-    padding: 22,
-    gap: 12,
-    boxShadow: "0px 4px 10px rgba(0, 0, 0, 0.15)",
-    elevation: 6,
+    backgroundColor: tokens.colors.surfaces.cobbleBase,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    padding: tokens.spacing.lg,
+    gap: tokens.spacing.sm + 4,
+    ...tokens.elevation.raised1,
   },
   confirmModalTitle: {
-    fontSize: 20,
-    fontWeight: "800",
-    color: "#172033",
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.cardTitle.fontSize,
+    lineHeight: tokens.typography.roles.cardTitle.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.onLight,
     textAlign: "center",
   },
   confirmModalMessage: {
-    fontSize: 14,
-    color: "#64748b",
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
+    color: tokens.colors.text.mutedOnLight,
     textAlign: "center",
     lineHeight: 20,
   },
   boldText: {
     fontWeight: "700",
-    color: "#0f766e",
+    color: tokens.colors.surfaces.meadowDeep,
   },
   confirmModalActions: {
     flexDirection: "row",
-    gap: 12,
+    gap: tokens.spacing.sm,
     marginTop: 4,
   },
-  confirmButton: {
+  modalActionFlex: {
     flex: 1,
-    paddingVertical: 12,
-    borderRadius: 8,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  confirmCancelBtn: {
-    backgroundColor: "#f1f5f9",
-    borderWidth: 1,
-    borderColor: "#cbd5e1",
-  },
-  confirmCancelText: {
-    color: "#475569",
-    fontSize: 15,
-    fontWeight: "700",
-  },
-  confirmFinishBtn: {
-    backgroundColor: "#0f766e",
-  },
-  confirmDiscardBtn: {
-    backgroundColor: "#dc2626",
-  },
-  confirmFinishText: {
-    color: "#ffffff",
-    fontSize: 15,
-    fontWeight: "700",
   },
   deleteSetLink: {
     alignItems: "center",
-    paddingVertical: 8,
+    justifyContent: "center",
+    minHeight: 44,
   },
   deleteSetLinkText: {
-    color: "#dc2626",
-    fontSize: 14,
+    fontFamily: tokens.typography.fonts.body,
+    color: tokens.colors.rarity.redShade,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
     fontWeight: "700",
   },
   discardInlineLink: {
     alignItems: "center",
-    paddingTop: 6,
-    paddingBottom: 2,
+    justifyContent: "center",
+    minHeight: 44,
+    paddingTop: 4,
   },
   discardInlineLinkPrompt: {
-    color: "#64748b",
-    fontSize: 13,
+    fontFamily: tokens.typography.fonts.body,
+    color: tokens.colors.text.mutedOnLight,
+    fontSize: tokens.typography.roles.caption.fontSize,
     fontWeight: "600",
     textAlign: "center",
   },
   discardInlineLinkText: {
-    color: "#dc2626",
-    fontWeight: "800",
+    color: tokens.colors.rarity.redShade,
+    fontWeight: "700",
   },
   emptyCard: {
     width: "100%",
     maxWidth: 420,
-    padding: 24,
-    backgroundColor: "#ffffff",
-    borderWidth: 1,
-    borderColor: "#dbe4ee",
-    borderRadius: 8,
+    padding: tokens.spacing.lg,
+    backgroundColor: tokens.colors.surfaces.cobbleBase,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
     alignItems: "center",
-    gap: 12,
+    gap: tokens.spacing.md,
   },
   emptyText: {
-    color: "#64748b",
-    fontSize: 14,
+    fontFamily: tokens.typography.fonts.body,
+    color: tokens.colors.text.onLight,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
+    fontWeight: "600",
     textAlign: "center",
   },
-  backButton: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    backgroundColor: "#0f766e",
-    borderRadius: 6,
-  },
-  backButtonText: {
-    color: "#ffffff",
-    fontWeight: "700",
-    fontSize: 13,
+  emptyActionBtn: {
+    minWidth: 140,
   },
 });

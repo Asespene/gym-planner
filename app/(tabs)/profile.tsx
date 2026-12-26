@@ -1,27 +1,25 @@
-import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
   Image,
+  Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from "react-native";
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withTiming,
-} from "react-native-reanimated";
+import { useReducedMotion } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { uploadProfileImage } from "@/lib/supabase/storage";
 import BottomSheetComponent from "../../components/BottomSheet";
-import { TactilePressable } from "../../components/TactilePressable";
+import {
+  PixelGralat,
+  PixelIcon,
+  PixelSprite,
+} from "../../components/graal/PixelArt";
 import { fetchAllCharacters } from "../../lib/supabase/characters";
 import { fetchCharacterProgressData } from "../../lib/supabase/workout_sessions";
 import { useAuth } from "../../src/context/AuthContext";
@@ -30,10 +28,55 @@ import {
   useWeightUnitStore,
   WeightUnit,
 } from "../../src/modules/settings/useWeightUnitStore";
-import { theme } from "../../src/theme/theme";
+import { tokens } from "../../src/theme/tokens";
 
-const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
-const SEGMENT_WIDTH = 44;
+const PORTRAIT_RING_ROWS: readonly string[] = [
+  "...............KKKKKK...............",
+  "...........KKKKKKKKKKKKKK...........",
+  ".........KKKLLLLLLLLLLLGKKK.........",
+  "........KKLLLLLLLLLLLLGGGGKK........",
+  "......KKKLLLLKKKKKKKKKKGGGGKKK......",
+  ".....KKLLLLKKKDDDDDDDDKKKGGGGKK.....",
+  "....KKLLLLKKDDDDDDDDDDDDKKGGGBKK....",
+  "....KLLLKKDDDDDDDDDDDDDDDDKKBBBK....",
+  "...KKLLKKDDDDDDDDDDDDDDDDDDKKBBKK...",
+  "..KKLLLKDDDDDDDDDDDDDDDDDDDDKBBBKK..",
+  "..KLLLKDDDDDDDDDDDDDDDDDDDDDDKBBBK..",
+  ".KKLLKKDDDDDDDDDDDDDDDDDDDDDDKKBBKK.",
+  ".KLLLKDDDDDDDDDDDDDDDDDDDDDDDDKBBSK.",
+  ".KLLKKDDDDDDDDDDDDDDDDDDDDDDDDKKSSK.",
+  ".KLLKDDDDDDDDDDDDDDDDDDDDDDDDDDKSSK.",
+  "KKLLKDDDDDDDDDDDDDDDDDDDDDDDDDDKSSKK",
+  "KKLLKDDDDDDDDDDDDDDDDDDDDDDDDDDKSSKK",
+  "KKLLKDDDDDDDDDDDDDDDDDDDDDDDDDDKGGKK",
+  "KKLLKDDDDDDDDDDDDDDDDDDDDDDDDDDKGGKK",
+  "KKLLKDDDDDDDDDDDDDDDDDDDDDDDDDDKSSKK",
+  "KKLLKDDDDDDDDDDDDDDDDDDDDDDDDDDKSSKK",
+  ".KLLKDDDDDDDDDDDDDDDDDDDDDDDDDDKSSK.",
+  ".KLGKKDDDDDDDDDDDDDDDDDDDDDDDDKKSSK.",
+  ".KGGGKDDDDDDDDDDDDDDDDDDDDDDDDKSSSK.",
+  ".KKGGKKDDDDDDDDDDDDDDDDDDDDDDKKSSKK.",
+  "..KGGGKDDDDDDDDDDDDDDDDDDDDDDKSSSK..",
+  "..KKGGGKDDDDDDDDDDDDDDDDDDDDKSSSKK..",
+  "...KKGGKKDDDDDDDDDDDDDDDDDDKKSSKK...",
+  "....KGGBKKDDDDDDDDDDDDDDDDKKSSSK....",
+  "....KKBBBBKKDDDDDDDDDDDDKKSSSSKK....",
+  ".....KKBBBBKKKDDDDDDDDKKKSSSSKK.....",
+  "......KKKBBBBKKKKKKKKKKSSSSKKK......",
+  "........KKBBBSSSSGGSSSSSSSKK........",
+  ".........KKKSSSSSGGSSSSSKKK.........",
+  "...........KKKKKKKKKKKKKK...........",
+  "...............KKKKKK...............",
+];
+
+const PORTRAIT_RING_PALETTE: Record<string, string> = {
+  K: tokens.colors.hardware.pixelInk,
+  L: tokens.colors.semantic.gralatGoldLight,
+  G: tokens.colors.semantic.gralatGold,
+  B: tokens.colors.surfaces.oakBase,
+  S: tokens.colors.surfaces.oakDark,
+  D: tokens.colors.surfaces.meadowDeep,
+};
 
 interface AccountSummary {
   characters: number;
@@ -57,29 +100,17 @@ export default function Profile() {
   const weightUnit = useWeightUnitStore((state) => state.unit);
   const setWeightUnit = useWeightUnitStore((state) => state.setUnit);
   const { takePhoto, pickImage } = useImagePicker();
+  const reducedMotion = useReducedMotion();
 
   const [profileImage, setProfileImage] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [isAvatarSheetOpen, setIsAvatarSheetOpen] = useState(false);
+  const [focusedId, setFocusedId] = useState<string | null>(null);
   const [accountSummary, setAccountSummary] = useState<AccountSummary>({
     characters: 0,
     workouts: 0,
     sets: 0,
   });
-
-  const reduceMotion = useReducedMotion();
-  const thumbX = useSharedValue(weightUnit === "kg" ? SEGMENT_WIDTH : 0);
-
-  useEffect(() => {
-    const targetX = weightUnit === "kg" ? SEGMENT_WIDTH : 0;
-    thumbX.value = reduceMotion
-      ? targetX
-      : withTiming(targetX, { duration: 170, easing: EASE_OUT });
-  }, [reduceMotion, thumbX, weightUnit]);
-
-  const thumbAnimatedStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: thumbX.value }],
-  }));
 
   useFocusEffect(
     useCallback(() => {
@@ -178,145 +209,230 @@ export default function Profile() {
   };
 
   return (
-    <SafeAreaView style={styles.container} edges={["top"]}>
+    <SafeAreaView style={styles.meadowScreen} edges={["top"]}>
+      {/* Subtle Meadow World Pixel Tufts */}
+      <View style={[styles.meadowTuft, { top: 64, left: 18 }]} accessibilityElementsHidden />
+      <View style={[styles.meadowTuft, { top: 140, right: 24 }]} accessibilityElementsHidden />
+      <View style={[styles.meadowTuft, { bottom: 130, left: 28 }]} accessibilityElementsHidden />
+
       <ScrollView
+        style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.header}>
-          <Text style={styles.title}>Profile</Text>
+        {/* Top Screen Header */}
+        <View style={styles.topHeaderRow}>
+          <Text style={[styles.screenTitle, tokens.typography.crispPixelText]}>
+            Profile
+          </Text>
+          <View style={styles.memberBadge}>
+            <PixelGralat color="green" pixelSize={1} />
+            <Text style={[styles.memberBadgeText, tokens.typography.crispPixelText]}>
+              Guild Pass
+            </Text>
+          </View>
         </View>
 
-        {/* Dark Identity Hero Card (matches Home Active Training surface) */}
+        {/* Brass-Riveted Guild Member Identity Card */}
         <View style={styles.heroCard}>
-          <View style={styles.avatarWrap}>
-            <TactilePressable
-              style={styles.profileImageButton}
-              pressedScale={0.95}
+          <View style={styles.heroTopTrim} accessibilityElementsHidden />
+          <View style={[styles.rivet, styles.rivetTL]} accessibilityElementsHidden />
+          <View style={[styles.rivet, styles.rivetTR]} accessibilityElementsHidden />
+          <View style={[styles.rivet, styles.rivetBL]} accessibilityElementsHidden />
+          <View style={[styles.rivet, styles.rivetBR]} accessibilityElementsHidden />
+
+          <View style={styles.avatarBlock}>
+            <Pressable
               onPress={() => setIsAvatarSheetOpen(true)}
+              onFocus={() => setFocusedId("avatar")}
+              onBlur={() => setFocusedId(null)}
               accessibilityRole="button"
               accessibilityLabel="Change profile photo"
+              style={({ pressed }) => [
+                styles.portraitButton,
+                pressed && !reducedMotion && styles.pressedScale,
+                focusedId === "avatar" && styles.focusedOutline,
+                Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null,
+              ]}
             >
-              {displayedProfileImage ? (
-                <Image
-                  source={{ uri: displayedProfileImage }}
-                  style={styles.profileImage}
-                />
-              ) : (
-                <View style={styles.avatarPlaceholder}>
-                  <Text style={styles.avatarInitials}>{getInitials(user?.name)}</Text>
-                </View>
-              )}
-
-              <View style={styles.editBadge}>
-                {isUploading ? (
-                  <ActivityIndicator size="small" color="#0f2926" />
+              <PixelSprite
+                rows={PORTRAIT_RING_ROWS}
+                palette={PORTRAIT_RING_PALETTE}
+                pixelSize={2}
+              />
+              <View style={styles.portraitInitialsWrap}>
+                {displayedProfileImage ? (
+                  <Image
+                    source={{ uri: displayedProfileImage }}
+                    style={styles.portraitPhoto}
+                    resizeMode="cover"
+                  />
                 ) : (
-                  <Ionicons name="camera" color="#0f2926" size={14} />
+                  <Text style={[styles.portraitInitials, tokens.typography.crispPixelText]}>
+                    {getInitials(user?.name)}
+                  </Text>
                 )}
               </View>
-            </TactilePressable>
+              <View style={styles.editCornerBadge}>
+                {isUploading ? (
+                  <ActivityIndicator size="small" color={tokens.colors.text.onLight} />
+                ) : (
+                  <PixelIcon
+                    name="plus"
+                    color={tokens.colors.text.onLight}
+                    pixelSize={1}
+                  />
+                )}
+              </View>
+            </Pressable>
 
-            <View style={styles.identity}>
-              <Text style={styles.name}>{user?.name || "Athlete"}</Text>
-              <Text style={styles.username}>
-                {user?.username ? `@${user.username}` : "Add a username"}
-              </Text>
-            </View>
+            <Text style={[styles.memberName, tokens.typography.crispPixelText]}>
+              {user?.name || "Athlete"}
+            </Text>
+            <Text style={styles.memberHandle}>
+              {user?.username ? `@${user.username}` : "Add a username"}
+            </Text>
           </View>
 
-          {/* Lifetime Account Stats Strip */}
+          {/* 3-Column Lifetime Account Stats Strip */}
           <View style={styles.statsStrip}>
             <View style={styles.statCell}>
-              <Text style={styles.statValue}>{accountSummary.characters}</Text>
+              <View style={styles.statTopRow}>
+                <PixelIcon
+                  name="person"
+                  color={tokens.colors.semantic.gralatGoldLight}
+                  pixelSize={1}
+                />
+                <Text style={[styles.statNum, tokens.typography.crispPixelText]}>
+                  {accountSummary.characters}
+                </Text>
+              </View>
               <Text style={styles.statLabel}>Characters</Text>
             </View>
+
             <View style={styles.statDivider} />
+
             <View style={styles.statCell}>
-              <Text style={styles.statValue}>{accountSummary.workouts}</Text>
+              <View style={styles.statTopRow}>
+                <PixelIcon name="fist" pixelSize={1} />
+                <Text style={[styles.statNum, tokens.typography.crispPixelText]}>
+                  {accountSummary.workouts}
+                </Text>
+              </View>
               <Text style={styles.statLabel}>Workouts</Text>
             </View>
+
             <View style={styles.statDivider} />
+
             <View style={styles.statCell}>
-              <Text style={styles.statValue}>{accountSummary.sets}</Text>
+              <View style={styles.statTopRow}>
+                <PixelIcon name="bomb" pixelSize={1} />
+                <Text style={[styles.statNum, tokens.typography.crispPixelText]}>
+                  {accountSummary.sets}
+                </Text>
+              </View>
               <Text style={styles.statLabel}>Sets Done</Text>
             </View>
           </View>
         </View>
 
-        {/* Grouped Account & Preferences Card */}
-        <View style={styles.section}>
-          <Text style={styles.sectionLabel}>Account &amp; preferences</Text>
-          <View style={styles.groupedCard}>
-            <View style={styles.groupedRow}>
-              <View style={styles.rowIcon}>
-                <Ionicons name="mail-outline" color="#0f766e" size={18} />
+        {/* Account & Preferences Parchment Panel */}
+        <View style={styles.sectionWrap}>
+          <Text style={[styles.sectionHeading, tokens.typography.crispPixelText]}>
+            Account & Preferences
+          </Text>
+
+          <View style={styles.parchmentCard}>
+            <View style={styles.prefRow}>
+              <View style={styles.prefIconWell}>
+                <PixelIcon name="lantern" pixelSize={1} />
               </View>
-              <View style={styles.rowCopy}>
-                <Text style={styles.rowLabel}>Email</Text>
-                <Text style={styles.rowValue} numberOfLines={1}>
+              <View style={styles.prefCopy}>
+                <Text style={styles.prefLabel}>Email</Text>
+                <Text style={styles.prefValue} numberOfLines={1}>
                   {user?.email || "Not available"}
                 </Text>
               </View>
             </View>
 
-            <View style={styles.groupedDivider} />
+            <View style={styles.prefDivider} />
 
-            <View style={styles.groupedRow}>
-              <View style={styles.rowIcon}>
-                <Ionicons name="barbell-outline" color="#0f766e" size={18} />
+            <View style={styles.prefRow}>
+              <View style={styles.prefIconWell}>
+                <PixelIcon name="fist" pixelSize={1} />
               </View>
-              <View style={styles.rowCopy}>
-                <Text style={styles.rowLabel}>Weight unit</Text>
-                <Text style={styles.rowValue}>
+              <View style={styles.prefCopy}>
+                <Text style={styles.prefLabel}>Weight unit</Text>
+                <Text style={styles.prefValue}>
                   {weightUnit === "lb" ? "Pounds (lb)" : "Kilograms (kg)"}
                 </Text>
               </View>
 
-              {/* Animated Segmented Control */}
-              <View style={styles.segmentedTrack}>
-                <Animated.View style={[styles.segmentedThumb, thumbAnimatedStyle]} />
-                {(["lb", "kg"] as WeightUnit[]).map((option) => (
-                  <TouchableOpacity
-                    key={option}
-                    style={styles.segmentedOption}
-                    onPress={() => setWeightUnit(option)}
-                    activeOpacity={0.8}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Use ${option}`}
-                  >
-                    <Text
-                      style={[
-                        styles.segmentedText,
-                        weightUnit === option && styles.segmentedTextActive,
+              {/* Crisp Pixel Segmented Unit Toggle */}
+              <View style={styles.unitToggleTrack}>
+                {(["lb", "kg"] as WeightUnit[]).map((opt) => {
+                  const isActive = weightUnit === opt;
+                  return (
+                    <Pressable
+                      key={opt}
+                      onPress={() => setWeightUnit(opt)}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: isActive }}
+                      accessibilityLabel={`Use ${opt}`}
+                      style={({ pressed }) => [
+                        styles.unitOptionBtn,
+                        isActive && styles.unitOptionBtnActive,
+                        pressed && !isActive && styles.unitOptionPressed,
                       ]}
                     >
-                      {option}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
+                      <Text
+                        style={[
+                          styles.unitOptionText,
+                          tokens.typography.crispPixelText,
+                          isActive && styles.unitOptionTextActive,
+                        ]}
+                      >
+                        {opt.toUpperCase()}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
               </View>
             </View>
           </View>
         </View>
 
-        {/* Separated Sign Out Card */}
-        <TactilePressable
-          style={styles.signOutCard}
-          pressedScale={0.98}
+        {/* Destructive Sign Out Wood Plaque */}
+        <Pressable
           onPress={handleSignOut}
+          disabled={isUploading}
+          onFocus={() => setFocusedId("signout")}
+          onBlur={() => setFocusedId(null)}
           accessibilityRole="button"
-          accessibilityLabel="Sign out"
+          accessibilityLabel="Sign out of this device"
+          style={({ pressed }) => [
+            styles.signOutPlaque,
+            pressed && styles.signOutPlaquePressed,
+            pressed && !reducedMotion && styles.signOutPressedShift,
+            focusedId === "signout" && styles.focusedOutline,
+            Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null,
+          ]}
         >
-          <View style={styles.signOutIcon}>
-            <Ionicons name="log-out-outline" color="#dc2626" size={19} />
+          <View style={styles.signOutIconWell}>
+            <PixelIcon name="cross" pixelSize={2} />
           </View>
-          <View style={styles.rowCopy}>
-            <Text style={styles.signOutTitle}>Sign out</Text>
-            <Text style={styles.signOutSubtitle}>Sign out of this device</Text>
+          <View style={styles.prefCopy}>
+            <Text style={[styles.signOutTitle, tokens.typography.crispPixelText]}>
+              Sign out
+            </Text>
+            <Text style={styles.signOutSub}>Sign out of this device</Text>
           </View>
-          <Ionicons name="chevron-forward" color="#f87171" size={17} />
-        </TactilePressable>
+          <PixelIcon
+            name="chevron"
+            color={tokens.colors.semantic.heartRedLight}
+            pixelSize={2}
+          />
+        </Pressable>
       </ScrollView>
 
       <BottomSheetComponent
@@ -324,336 +440,418 @@ export default function Profile() {
         onDismiss={() => setIsAvatarSheetOpen(false)}
         title="Update profile picture"
       >
-        <TactilePressable
-          style={styles.sheetAction}
-          pressedScale={0.98}
+        <Pressable
+          style={({ pressed }) => [
+            styles.sheetAction,
+            pressed && styles.sheetActionPressed,
+          ]}
           onPress={handlePickImagePress}
+          accessibilityRole="button"
         >
           <View style={styles.sheetActionIcon}>
-            <Ionicons name="image-outline" color="#0f766e" size={21} />
+            <PixelIcon
+              name="person"
+              color={tokens.colors.semantic.gralatGreenLight}
+              pixelSize={2}
+            />
           </View>
           <View style={styles.sheetActionCopy}>
             <Text style={styles.sheetActionTitle}>Choose from library</Text>
             <Text style={styles.sheetActionSubtitle}>Upload an existing picture</Text>
           </View>
-          <Ionicons name="chevron-forward" color="#94a3b8" size={18} />
-        </TactilePressable>
+          <PixelIcon
+            name="chevron"
+            color={tokens.colors.text.mutedOnLight}
+            pixelSize={1}
+          />
+        </Pressable>
 
-        <TactilePressable
-          style={styles.sheetAction}
-          pressedScale={0.98}
+        <Pressable
+          style={({ pressed }) => [
+            styles.sheetAction,
+            pressed && styles.sheetActionPressed,
+          ]}
           onPress={handleTakePhotoPress}
+          accessibilityRole="button"
         >
           <View style={styles.sheetActionIcon}>
-            <Ionicons name="camera-outline" color="#0f766e" size={21} />
+            <PixelIcon
+              name="lantern"
+              pixelSize={2}
+            />
           </View>
           <View style={styles.sheetActionCopy}>
             <Text style={styles.sheetActionTitle}>Take a photo</Text>
             <Text style={styles.sheetActionSubtitle}>Use your camera now</Text>
           </View>
-          <Ionicons name="chevron-forward" color="#94a3b8" size={18} />
-        </TactilePressable>
+          <PixelIcon
+            name="chevron"
+            color={tokens.colors.text.mutedOnLight}
+            pixelSize={1}
+          />
+        </Pressable>
       </BottomSheetComponent>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  meadowScreen: {
     flex: 1,
-    backgroundColor: theme.colors.bg,
+    position: "relative",
+    backgroundColor: tokens.colors.surfaces.meadowDeep,
+  },
+  meadowTuft: {
+    position: "absolute",
+    width: 10,
+    height: 4,
+    backgroundColor: tokens.colors.surfaces.meadowBase,
+    opacity: 0.55,
+  },
+  scroll: {
+    flex: 1,
   },
   scrollContent: {
-    flexGrow: 1,
-    paddingHorizontal: 20,
-    paddingTop: 14,
-    paddingBottom: 132,
-    gap: 20,
+    padding: tokens.spacing.md,
+    gap: tokens.spacing.md,
+    paddingBottom: 120,
   },
-  header: {
-    width: "100%",
-    maxWidth: 440,
-    alignSelf: "center",
-  },
-  title: {
-    color: theme.colors.textPrimary,
-    fontSize: 26,
-    fontWeight: "800",
-    letterSpacing: -0.4,
-  },
-
-  /* Dark Teal-Slate Profile Hero */
-  heroCard: {
-    width: "100%",
-    maxWidth: 440,
-    alignSelf: "center",
-    backgroundColor: "#0f2926",
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: "#1d4540",
-    padding: 20,
-    gap: 18,
-    boxShadow: "0px 10px 26px rgba(15, 41, 38, 0.2)",
-    elevation: 5,
-  },
-  avatarWrap: {
+  topHeaderRow: {
+    flexDirection: "row",
     alignItems: "center",
-    gap: 12,
+    justifyContent: "space-between",
+    gap: tokens.spacing.sm,
   },
-  profileImageButton: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(20, 184, 166, 0.16)",
-    borderWidth: 2,
-    borderColor: "rgba(94, 234, 212, 0.4)",
-  },
-  profileImage: {
-    width: "100%",
-    height: "100%",
-    borderRadius: 48,
-  },
-  avatarPlaceholder: {
-    width: "100%",
-    height: "100%",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  avatarInitials: {
-    color: "#ffffff",
-    fontSize: 30,
-    fontWeight: "900",
-    letterSpacing: -0.5,
-  },
-  editBadge: {
-    position: "absolute",
-    right: 0,
-    bottom: 2,
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#2dd4bf",
-    borderWidth: 2.5,
-    borderColor: "#0f2926",
-  },
-  identity: {
-    alignItems: "center",
-    gap: 2,
-  },
-  name: {
-    color: "#ffffff",
-    fontSize: 21,
-    fontWeight: "800",
-    letterSpacing: -0.3,
-  },
-  username: {
-    color: "#5eead4",
-    fontSize: 13,
+  screenTitle: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.display.fontSize,
+    lineHeight: tokens.typography.roles.display.lineHeight,
     fontWeight: "700",
+    color: tokens.colors.text.onDark,
+    ...tokens.typography.textShadows.onDark,
+  },
+  memberBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    borderRadius: tokens.radii.pixel,
+    paddingHorizontal: tokens.spacing.sm,
+    paddingVertical: tokens.spacing.xs,
+  },
+  memberBadgeText: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.caption.fontSize,
+    lineHeight: tokens.typography.roles.caption.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.gralatGold,
+  },
+  heroCard: {
+    position: "relative",
+    backgroundColor: tokens.colors.surfaces.hudBase,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    borderRadius: tokens.radii.pixel,
+    paddingTop: tokens.spacing.lg,
+    paddingBottom: tokens.spacing.md,
+    paddingHorizontal: tokens.spacing.md,
+    gap: tokens.spacing.md,
+    overflow: "hidden",
+    ...tokens.elevation.raised1,
+  },
+  heroTopTrim: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 4,
+    backgroundColor: tokens.colors.semantic.gralatGreen,
+  },
+  rivet: {
+    position: "absolute",
+    width: 4,
+    height: 4,
+    backgroundColor: tokens.colors.semantic.gralatGold,
+  },
+  rivetTL: { top: 8, left: 6 },
+  rivetTR: { top: 8, right: 6 },
+  rivetBL: { bottom: 6, left: 6 },
+  rivetBR: { bottom: 6, right: 6 },
+  avatarBlock: {
+    alignItems: "center",
+    gap: 4,
+  },
+  portraitButton: {
+    width: 76,
+    height: 76,
+    position: "relative",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 4,
+  },
+  pressedScale: {
+    transform: [{ scale: 0.96 }],
+  },
+  focusedOutline: {
+    borderColor: tokens.colors.semantic.gralatGold,
+  },
+  portraitInitialsWrap: {
+    position: "absolute",
+    inset: 0,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  portraitPhoto: {
+    width: 48,
+    height: 48,
+    borderWidth: 1,
+    borderColor: tokens.colors.hardware.pixelInk,
+  },
+  portraitInitials: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.display.fontSize,
+    lineHeight: tokens.typography.roles.display.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.onDark,
+    ...tokens.typography.textShadows.onDark,
+  },
+  editCornerBadge: {
+    position: "absolute",
+    bottom: 0,
+    right: 0,
+    width: 24,
+    height: 24,
+    backgroundColor: tokens.colors.semantic.gralatGold,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  memberName: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.sectionTitle.fontSize,
+    lineHeight: tokens.typography.roles.sectionTitle.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.onDark,
+  },
+  memberHandle: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
+    lineHeight: tokens.typography.roles.bodySmall.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.semantic.gralatGreenLight,
   },
   statsStrip: {
     flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "rgba(255, 255, 255, 0.07)",
-    borderRadius: 16,
-    paddingVertical: 12,
+    alignItems: "stretch",
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    borderRadius: tokens.radii.pixel,
   },
   statCell: {
     flex: 1,
     alignItems: "center",
+    paddingVertical: tokens.spacing.sm,
     gap: 2,
   },
-  statDivider: {
-    width: 1,
-    height: 26,
-    backgroundColor: "rgba(255, 255, 255, 0.12)",
+  statTopRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
   },
-  statValue: {
-    color: "#ffffff",
-    fontSize: 18,
-    fontWeight: "900",
-    letterSpacing: -0.3,
+  statDivider: {
+    width: 2,
+    backgroundColor: tokens.colors.surfaces.hudRaised,
+  },
+  statNum: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.cardTitle.fontSize,
+    lineHeight: tokens.typography.roles.cardTitle.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.onDark,
+    fontVariant: ["lining-nums", "tabular-nums"],
   },
   statLabel: {
-    color: "rgba(204, 251, 241, 0.72)",
-    fontSize: 11,
-    fontWeight: "600",
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.caption.fontSize,
+    lineHeight: tokens.typography.roles.caption.lineHeight,
+    fontWeight: "500",
+    color: tokens.colors.text.mutedOnDark,
   },
-
-  /* Grouped Settings Card */
-  section: {
-    width: "100%",
-    maxWidth: 440,
-    alignSelf: "center",
-    gap: 8,
+  sectionWrap: {
+    gap: tokens.spacing.xs + 2,
   },
-  sectionLabel: {
-    color: "#64748b",
-    fontSize: 12,
+  sectionHeading: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.caption.fontSize,
+    lineHeight: tokens.typography.roles.caption.lineHeight,
     fontWeight: "700",
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-    paddingHorizontal: 4,
+    color: tokens.colors.text.onDark,
+    ...tokens.typography.textShadows.onDark,
   },
-  groupedCard: {
-    backgroundColor: theme.colors.surface,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: "rgba(15, 23, 42, 0.06)",
-    overflow: "hidden",
-    boxShadow: "0px 4px 14px rgba(15, 23, 42, 0.04)",
-    elevation: 1,
+  parchmentCard: {
+    backgroundColor: tokens.colors.surfaces.cobbleBase,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    borderRadius: tokens.radii.pixel,
+    ...tokens.elevation.raised1,
   },
-  groupedRow: {
+  prefRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 14,
+    gap: tokens.spacing.sm + 2,
+    padding: tokens.spacing.md,
   },
-  groupedDivider: {
-    height: 1,
-    backgroundColor: "#f1f5f9",
-    marginLeft: 64,
+  prefDivider: {
+    height: 2,
+    backgroundColor: tokens.colors.surfaces.cobbleDark,
+    marginHorizontal: tokens.spacing.md,
   },
-  rowIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 11,
+  prefIconWell: {
+    width: 40,
+    height: 40,
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: theme.colors.surfaceTint,
   },
-  rowCopy: {
+  prefCopy: {
     flex: 1,
-    minWidth: 0,
     gap: 1,
   },
-  rowLabel: {
-    color: "#64748b",
-    fontSize: 11,
+  prefLabel: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.caption.fontSize,
+    lineHeight: tokens.typography.roles.caption.lineHeight,
     fontWeight: "700",
-    textTransform: "uppercase",
-    letterSpacing: 0.4,
+    color: tokens.colors.text.mutedOnLight,
   },
-  rowValue: {
-    color: theme.colors.textPrimary,
-    fontSize: 14,
+  prefValue: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.body.fontSize,
+    lineHeight: tokens.typography.roles.body.lineHeight,
     fontWeight: "700",
+    color: tokens.colors.text.onLight,
   },
-
-  /* Animated Segmented Control */
-  segmentedTrack: {
+  unitToggleTrack: {
     flexDirection: "row",
-    position: "relative",
-    width: SEGMENT_WIDTH * 2 + 6,
-    height: 34,
-    padding: 3,
-    borderRadius: 10,
-    backgroundColor: "#eef2f6",
-    borderWidth: 1,
-    borderColor: "rgba(15, 23, 42, 0.05)",
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    padding: 2,
+    gap: 2,
   },
-  segmentedThumb: {
-    position: "absolute",
-    top: 2,
-    left: 2,
-    width: SEGMENT_WIDTH,
-    height: 28,
-    borderRadius: 7,
-    backgroundColor: "#0f766e",
-    boxShadow: "0px 2px 6px rgba(15, 118, 110, 0.25)",
-  },
-  segmentedOption: {
-    width: SEGMENT_WIDTH,
-    height: 28,
+  unitOptionBtn: {
+    minWidth: 44,
+    minHeight: 40,
     alignItems: "center",
     justifyContent: "center",
-    zIndex: 1,
+    paddingHorizontal: tokens.spacing.sm,
   },
-  segmentedText: {
-    fontSize: 12,
-    fontWeight: "800",
-    color: "#475569",
-    textTransform: "uppercase",
+  unitOptionBtnActive: {
+    backgroundColor: tokens.colors.surfaces.meadowBase,
+    borderWidth: 1,
+    borderColor: tokens.colors.semantic.gralatGold,
   },
-  segmentedTextActive: {
-    color: "#ffffff",
+  unitOptionPressed: {
+    backgroundColor: tokens.colors.surfaces.hudRaised,
   },
-
-  /* Separated Sign Out Card */
-  signOutCard: {
-    width: "100%",
-    maxWidth: 440,
-    alignSelf: "center",
+  unitOptionText: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.caption.fontSize,
+    lineHeight: tokens.typography.roles.caption.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.mutedOnDark,
+  },
+  unitOptionTextActive: {
+    color: tokens.colors.text.onDark,
+  },
+  signOutPlaque: {
+    minHeight: 64,
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 14,
-    borderRadius: 20,
-    backgroundColor: theme.colors.surface,
-    borderWidth: 1,
-    borderColor: "rgba(220, 38, 38, 0.14)",
-    boxShadow: "0px 2px 10px rgba(15, 23, 42, 0.04)",
-    elevation: 1,
+    gap: tokens.spacing.sm + 2,
+    backgroundColor: tokens.colors.rarity.redDeep,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.semantic.heartRed,
+    borderRadius: tokens.radii.pixel,
+    paddingHorizontal: tokens.spacing.md,
+    paddingVertical: tokens.spacing.sm + 2,
+    ...tokens.elevation.raised1,
   },
-  signOutIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 11,
+  signOutPlaquePressed: {
+    backgroundColor: tokens.colors.rarity.redShade,
+  },
+  signOutPressedShift: {
+    transform: [{ translateY: 2 }],
+  },
+  signOutIconWell: {
+    width: 40,
+    height: 40,
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    borderWidth: tokens.borders.frameThinWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#fef2f2",
   },
   signOutTitle: {
-    color: "#dc2626",
-    fontSize: 15,
-    fontWeight: "800",
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.cardTitle.fontSize,
+    lineHeight: tokens.typography.roles.cardTitle.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.onDark,
   },
-  signOutSubtitle: {
-    color: "#64748b",
-    fontSize: 12,
+  signOutSub: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
+    lineHeight: tokens.typography.roles.bodySmall.lineHeight,
     fontWeight: "500",
+    color: tokens.colors.semantic.heartRedLight,
   },
-
-  /* Avatar Bottom Sheet Actions */
   sheetAction: {
+    minHeight: 56,
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 14,
-    borderRadius: 14,
-    backgroundColor: "#f8fafc",
-    borderWidth: 1,
-    borderColor: "#e2e8f0",
+    gap: tokens.spacing.sm + 2,
+    padding: tokens.spacing.sm + 2,
+    backgroundColor: tokens.colors.surfaces.cobbleLight,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    borderRadius: tokens.radii.pixel,
+    marginBottom: tokens.spacing.sm,
+  },
+  sheetActionPressed: {
+    backgroundColor: tokens.colors.surfaces.cobbleDark,
   },
   sheetActionIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 11,
+    width: 40,
+    height: 40,
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    borderWidth: tokens.borders.frameThinWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#ecfdf5",
   },
   sheetActionCopy: {
     flex: 1,
-    minWidth: 0,
+    gap: 1,
   },
   sheetActionTitle: {
-    color: "#172033",
-    fontSize: 15,
-    fontWeight: "800",
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.body.fontSize,
+    lineHeight: tokens.typography.roles.body.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.onLight,
   },
   sheetActionSubtitle: {
-    marginTop: 2,
-    color: "#64748b",
-    fontSize: 12,
-    fontWeight: "600",
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
+    lineHeight: tokens.typography.roles.bodySmall.lineHeight,
+    fontWeight: "500",
+    color: tokens.colors.text.mutedOnLight,
   },
 });

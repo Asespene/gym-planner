@@ -567,6 +567,92 @@ export const SPRITES = {
     },
     label: "Rainbow gralat crystal",
   },
+  thumbtack: {
+    rows: [
+      "..KKKKKK..",
+      ".KLLRRRRK.",
+      "KLWRRRRRRK",
+      "KRRRRRddRK",
+      ".KRRddddK.",
+      "..KKKKKK..",
+      "...KGGK...",
+      "....KK....",
+      "....KK....",
+    ],
+    palette: {
+      K: INK,
+      W: WHITE,
+      L: tokens.colors.semantic.heartRedLight,
+      R: RED,
+      d: tokens.colors.rarity.redDeep,
+      G: GOLD,
+    },
+    label: "Quest slip thumbtack pin",
+  },
+  hanger: {
+    rows: [
+      "....KKKK....",
+      "...KLGGGK...",
+      "...KK..KGK..",
+      ".....KKGK...",
+      "....KLLLK...",
+      "..KKLKKLKK..",
+      ".KLLK..KBBK.",
+      "KBBKKKKKKBBK",
+      "KBBBBBBBBBBK",
+      ".KKKKKKKKKK.",
+    ],
+    palette: {
+      K: INK,
+      L: tokens.colors.surfaces.oakLight,
+      B: tokens.colors.surfaces.oakBase,
+      G: GOLD,
+    },
+    label: "Wardrobe hanger",
+  },
+  stickRunner: {
+    rows: [
+      "....KKKK..",
+      "...KWWLLK.",
+      "...KWWLLK.",
+      "....KKKK..",
+      "..KKWLLKK.",
+      ".KWLKKWLLK",
+      "..KKWLLKK.",
+      "..KWLKKWLK",
+      ".KWLK.KWLK",
+      ".KKK...KKK",
+    ],
+    palette: {
+      K: INK,
+      W: WHITE,
+      L: tokens.colors.semantic.gralatGoldLight,
+    },
+    label: "Progress stick runner",
+  },
+  finishFlag: {
+    rows: [
+      ".KK.......",
+      "KGGKKKKKKK",
+      ".KPKWWDDWK",
+      ".KPKWWDDWK",
+      ".KPKDDWWDK",
+      ".KPKDDWWDK",
+      ".KPKWWDDWK",
+      ".KPKKKKKKK",
+      ".KPK......",
+      ".KPK......",
+      "KKKKK.....",
+    ],
+    palette: {
+      K: INK,
+      W: WHITE,
+      D: tokens.colors.surfaces.hudBase,
+      G: GOLD,
+      P: tokens.colors.surfaces.oakLight,
+    },
+    label: "Finish line flag",
+  },
   starGlint: {
     rows: [
       "...G...",
@@ -588,6 +674,122 @@ export const SPRITES = {
 
 export type SpriteName = keyof typeof SPRITES;
 
+export const SLIME_PALETTE: Record<string, string> = {
+  K: INK,
+  D: tokens.colors.rarity.blueDeep,
+  S: tokens.colors.rarity.blueShade,
+  B: tokens.colors.semantic.pondBlue,
+  L: tokens.colors.semantic.pondBlueLight,
+  W: WHITE,
+};
+
+export const SLIME_SPRITES = {
+  hopA: {
+    rows: [
+      "....................",
+      "....................",
+      "....................",
+      "....................",
+      "....................",
+      "....................",
+      "....................",
+      "......KKKKKKKK......",
+      "....KKLLLLLLLLKK....",
+      "...KLLWWLLLLLLLLK...",
+      "..KLLWWWLBBBBLLLLK..",
+      ".KLLWWLLBBWWBBLLLLK.",
+      ".KLLLLLBBBBBBBBLLLK.",
+      "KLLWLLBBBBBBBBBBLLLK",
+      "KLLLLBBBDBBBBBDBBLLK",
+      "KLLLBBBBBDBBBDBBBBLK",
+      "KLLBBBBBBBSBSBBBBBLK",
+      ".KLLSSSSSSSSSSSSLLK.",
+      "..KKSSSSSSSSSSSSKK..",
+      "....KKKKKKKKKKKK....",
+    ] as readonly string[],
+    palette: SLIME_PALETTE,
+    label: "Slime dummy hop frame A",
+  },
+  hopB: {
+    rows: [
+      "....................",
+      ".......KKKKKK.......",
+      ".....KKLLLLLLKK.....",
+      "....KLLWWLLLLLLK....",
+      "...KLLWWWLLLLLLLK...",
+      "..KLLWWLLBBBBLLLLK..",
+      "..KLLLLLBBWWBBLLLK..",
+      "..KLLWLLBBBBBBLLLK..",
+      "..KLLLLBBBBBBBBLLK..",
+      "..KLLLBBDBBBBDBBLK..",
+      "..KLLLBBBDBBDBBBLK..",
+      "..KLLBBBBBBBBBBBLK..",
+      "...KLLSSSSSSSSLLK...",
+      "....KKSSSSSSSSKK....",
+      "......KKKKKKKK......",
+      "....................",
+      "....................",
+      "....................",
+      "....................",
+      "....................",
+    ] as readonly string[],
+    palette: SLIME_PALETTE,
+    label: "Slime dummy hop frame B",
+  },
+  restA: {
+    rows: [
+      "....................",
+      "....................",
+      "....................",
+      "....................",
+      "....................",
+      "....................",
+      "....................",
+      "....................",
+      ".....KKKKKKKKKK.....",
+      "...KKLLLLLLLLLLKK...",
+      "..KLLWWLLLLLLLLLLK..",
+      ".KLLWWWLBBBBBBLLLLK.",
+      ".KLLLLLBBBBBBBBLLLK.",
+      "KLLWLLBBBBBBBBBBLLLK",
+      "KLLLLBBDDDBBBDDDBLLK",
+      "KLLLBBBBBBBBBBBBBBLK",
+      "KLLBBBBBBBBBBBBBBBLK",
+      ".KLLSSSSSSSSSSSSLLK.",
+      "..KKSSSSSSSSSSSSKK..",
+      "...KKKKKKKKKKKKKK...",
+    ] as readonly string[],
+    palette: SLIME_PALETTE,
+    label: "Slime dummy rest frame A",
+  },
+  restB: {
+    rows: [
+      "....................",
+      "....................",
+      "....................",
+      "....................",
+      "....................",
+      "...............KK...",
+      "..............KWWK..",
+      "...............KK...",
+      "....................",
+      "....KKKKKKKKKKKK....",
+      "..KKLLLLLLLLLLLLKK..",
+      ".KLLWWLLLLLLLLLLLLK.",
+      "KLLWWWLBBBBBBBBLLLLK",
+      "KLLLLLBBBBBBBBBBLLLK",
+      "KLLWLLBBDDDBBBDDDBLK",
+      "KLLLLBBBBBBBBBBBBBLK",
+      "KLLLBBBBBBBBBBBBBBLK",
+      "KLLSSSSSSSSSSSSSSLLK",
+      ".KKSSSSSSSSSSSSSSKK.",
+      "..KKKKKKKKKKKKKKKK..",
+    ] as readonly string[],
+    palette: SLIME_PALETTE,
+    label: "Slime dummy rest frame B",
+  },
+} as const;
+
 export type PixelIconName =
   | "shield"
   | "person"
@@ -608,4 +810,8 @@ export type PixelIconName =
   | "vineCluster"
   | "vineTrail"
   | "fist"
-  | "bomb";
+  | "bomb"
+  | "hanger"
+  | "thumbtack"
+  | "stickRunner"
+  | "finishFlag";

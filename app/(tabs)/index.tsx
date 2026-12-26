@@ -25,8 +25,8 @@ import Animated, {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import BottomSheetComponent from "../../components/BottomSheet";
+import { AdventurerGuildCard } from "../../components/graal/AdventurerGuildCard";
 import { HudActionButton, OakButton } from "../../components/graal/GraalControls";
-import { GraalXpBar } from "../../components/graal/GraalHudElements";
 import {
   CobblePanel,
   GraalDivider,
@@ -36,7 +36,6 @@ import {
   PixelGralat,
   PixelIcon,
   PixelStarGlint,
-  PixelYinYangOrb,
 } from "../../components/graal/PixelArt";
 import {
   computeWorkoutXpReward,
@@ -149,7 +148,6 @@ export default function Index() {
   const [searchQuery, setSearchQuery] = useState("");
   const [isSearchFocused, setIsSearchFocused] = useState(false);
   const [focusedRowId, setFocusedRowId] = useState<string | null>(null);
-  const [isHeroFocused, setIsHeroFocused] = useState(false);
   const [selectedCharacter, setSelectedCharacter] = useState<Character | null>(null);
   const [pendingStartItem, setPendingStartItem] = useState<CharacterLobbyItem | null>(null);
   const [isStartingWorkout, setIsStartingWorkout] = useState(false);
@@ -577,117 +575,31 @@ export default function Index() {
           </CobblePanel>
         ) : (
           <>
-            {/* 1. Hero Character Pixel HUD Vault */}
-            <HudTrough style={styles.heroVault} deep>
-              <Pressable
-                onPress={() =>
-                  router.push({
-                    pathname: "/characters/[id]",
-                    params: { id: featuredItem.character.id },
-                  })
-                }
-                onLongPress={() => setSelectedCharacter(featuredItem.character)}
-                delayLongPress={500}
-                onFocus={() => setIsHeroFocused(true)}
-                onBlur={() => setIsHeroFocused(false)}
-                accessibilityRole="button"
-                accessibilityLabel={`Open ${featuredItem.character.name} character sheet`}
-                style={({ pressed }) => [
-                  styles.heroTopRow,
-                  pressed && styles.heroPressed,
-                  isHeroFocused && styles.focusRing,
-                  Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null,
-                ]}
-              >
-                <View style={styles.portraitCluster}>
-                  <View style={styles.portraitPixelFrame}>
-                    {featuredItem.character.image_url ? (
-                      <Image
-                        source={{ uri: featuredItem.character.image_url }}
-                        style={styles.portraitImg}
-                      />
-                    ) : (
-                      <Text
-                        style={[styles.portraitInitials, tokens.typography.crispPixelText]}
-                      >
-                        {getInitials(featuredItem.character.name)}
-                      </Text>
-                    )}
-                  </View>
-
-                  {/* Iconic Graal crimson A/S/D-style Pixel Level Plate */}
-                  <View style={styles.levelBadge}>
-                    <Text style={[styles.levelBadgeText, tokens.typography.crispPixelText]}>
-                      Lv.{featuredItem.progression.level}
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={styles.heroIdentity}>
-                  <Text
-                    style={[styles.heroName, tokens.typography.crispPixelText]}
-                    numberOfLines={1}
-                  >
-                    {featuredItem.character.name}
-                  </Text>
-                  <Text style={styles.heroRank} numberOfLines={1}>
-                    {featuredItem.progression.title}
-                  </Text>
-                  <Text style={styles.heroPlanMeta} numberOfLines={1}>
-                    {featuredItem.activePlan
-                      ? featuredItem.activePlan.name
-                      : "No plan assigned"}
-                  </Text>
-                </View>
-
-                <PixelIcon
-                  name="chevron"
-                  color={tokens.colors.semantic.gralatGold}
-                  pixelSize={2}
-                />
-              </Pressable>
-
-              {/* 3 Authentic 16-bit Pixel Sprite Stat Counters */}
-              <View style={styles.statChipsRow}>
-                <View style={styles.statChip}>
-                  <View style={styles.statChipTop}>
-                    <PixelYinYangOrb tone="heart" pixelSize={2} />
-                    <Text style={[styles.statChipNum, tokens.typography.crispPixelText]}>
-                      {featuredItem.progress?.currentStreak ?? 0}
-                    </Text>
-                  </View>
-                  <Text style={styles.statChipLabel}>Streak</Text>
-                </View>
-
-                <View style={styles.statChip}>
-                  <View style={styles.statChipTop}>
-                    <PixelIcon name="fist" pixelSize={2} />
-                    <Text style={[styles.statChipNum, tokens.typography.crispPixelText]}>
-                      {featuredItem.progress?.totalWorkouts ?? 0}
-                    </Text>
-                  </View>
-                  <Text style={styles.statChipLabel}>Workouts</Text>
-                </View>
-
-                <View style={styles.statChip}>
-                  <View style={styles.statChipTop}>
-                    <PixelIcon name="bomb" pixelSize={2} />
-                    <Text style={[styles.statChipNum, tokens.typography.crispPixelText]}>
-                      {featuredItem.progress?.totalSets ?? 0}
-                    </Text>
-                  </View>
-                  <Text style={styles.statChipLabel}>Sets</Text>
-                </View>
-              </View>
-
-              {/* Signature Moment: 16-Segment Pixel XP Bar (scales Green -> Blue -> Yellow -> Red -> Black -> Rainbow) */}
-              <GraalXpBar
-                level={featuredItem.progression.level}
-                label={`Level ${featuredItem.progression.level}`}
-                valueLabel={`${featuredItem.progression.xpIntoLevel} / ${featuredItem.progression.xpForNextLevel} XP`}
-                progress={featuredItem.progression.levelProgress}
-              />
-            </HudTrough>
+            {/* 1. Adventurer Guild ID Card */}
+            <AdventurerGuildCard
+              name={featuredItem.character.name}
+              initials={getInitials(featuredItem.character.name)}
+              imageUrl={featuredItem.character.image_url}
+              planName={
+                featuredItem.activePlan
+                  ? featuredItem.activePlan.name
+                  : "No plan assigned"
+              }
+              level={featuredItem.progression.level}
+              streak={featuredItem.progress?.currentStreak ?? 0}
+              totalWorkouts={featuredItem.progress?.totalWorkouts ?? 0}
+              totalSets={featuredItem.progress?.totalSets ?? 0}
+              xpIntoLevel={featuredItem.progression.xpIntoLevel}
+              xpForNextLevel={featuredItem.progression.xpForNextLevel}
+              levelProgress={featuredItem.progression.levelProgress}
+              onPress={() =>
+                router.push({
+                  pathname: "/characters/[id]",
+                  params: { id: featuredItem.character.id },
+                })
+              }
+              onLongPress={() => setSelectedCharacter(featuredItem.character)}
+            />
 
             <GraalDivider gem />
 

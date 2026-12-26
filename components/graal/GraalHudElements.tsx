@@ -39,16 +39,16 @@ const RAINBOW_SPECTRUM: { fill: string; shine: string }[] = [
 ];
 
 /**
- * Graal-Classic Level-to-Gralat Tier Scale:
- * - Lv. 1–9:   Green Gralat
- * - Lv. 10–19: Blue Gralat
- * - Lv. 20–29: Yellow / Gold Gralat
- * - Lv. 30–39: Red Gralat
- * - Lv. 40–59: Black Obsidian Gralat
- * - Lv. 60+:   Rainbow Gralat
+ * Graal-Classic Level-to-Gralat Tier Scale (Lv. 1–100):
+ * - Lv. 1–14:  Green Gralat (Tier C)
+ * - Lv. 15–29: Blue Gralat (Tier B)
+ * - Lv. 30–49: Yellow / Gold Gralat (Tier A)
+ * - Lv. 50–69: Red Gralat (Tier S)
+ * - Lv. 70–89: Black Obsidian Gralat (Tier SS)
+ * - Lv. 90+:   Rainbow Gralat (Tier SSS)
  */
 export function getGralatTierForLevel(level: number): TierVisual {
-  if (level >= 60) {
+  if (level >= 90) {
     return {
       gem: "rainbow",
       bezel: tokens.colors.semantic.gralatGold,
@@ -57,7 +57,7 @@ export function getGralatTierForLevel(level: number): TierVisual {
       text: tokens.colors.semantic.gralatGoldLight,
     };
   }
-  if (level >= 40) {
+  if (level >= 70) {
     return {
       gem: "black",
       bezel: tokens.colors.rarity.blackLight,
@@ -66,7 +66,7 @@ export function getGralatTierForLevel(level: number): TierVisual {
       text: tokens.colors.text.onDark,
     };
   }
-  if (level >= 30) {
+  if (level >= 50) {
     return {
       gem: "red",
       bezel: tokens.colors.semantic.heartRed,
@@ -75,7 +75,7 @@ export function getGralatTierForLevel(level: number): TierVisual {
       text: tokens.colors.semantic.heartRedLight,
     };
   }
-  if (level >= 20) {
+  if (level >= 30) {
     return {
       gem: "gold",
       bezel: tokens.colors.semantic.gralatGold,
@@ -84,7 +84,7 @@ export function getGralatTierForLevel(level: number): TierVisual {
       text: tokens.colors.text.gralatGold,
     };
   }
-  if (level >= 10) {
+  if (level >= 15) {
     return {
       gem: "blue",
       bezel: tokens.colors.semantic.pondBlue,

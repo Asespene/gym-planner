@@ -368,7 +368,7 @@ export async function reopenCompletedWorkoutSession(sessionId: string): Promise<
 
   const { data: session, error: fetchError } = await supabase
     .from("workout_sessions")
-    .select("id, character_id")
+    .select("id, character_id, completed_at")
     .eq("id", sessionId)
     .eq("status", "completed")
     .maybeSingle();
@@ -379,6 +379,15 @@ export async function reopenCompletedWorkoutSession(sessionId: string): Promise<
   }
   if (!session) {
     throw new Error("This workout is no longer completed.");
+  }
+
+  // Anti-cheat lock: prevent editing sessions completed more than 24 hours ago.
+  if (session.completed_at) {
+    const completedMs = Date.parse(session.completed_at);
+    const LOCK_WINDOW_MS = 24 * 60 * 60 * 1000;
+    if (Number.isFinite(completedMs) && Date.now() - completedMs > LOCK_WINDOW_MS) {
+      throw new Error("Workouts older than 24 hours are locked and cannot be reopened.");
+    }
   }
 
   const openSession = await fetchOpenWorkoutSession(session.character_id);
@@ -604,7 +613,23 @@ export interface ExerciseProgressSummary {
   sessions: ExerciseSessionEntry[];
 }
 
-export interface CharacterProgressData {
+export interface RollingStatsSnapshot {
+  rolling8WeekHardSetsPerWeek: number;
+  rolling8WeekAvgDurationMin: number;
+  rolling8WeekAdherenceAvg: number; // 0..1
+  rolling8WeekMissedWeeks: number;
+  weeklyStreakWeeks: number;
+  rolling8WeekPrRatio: number; // 0..1
+  rolling8WeekPrCount: number;
+  rolling8WeekActiveLiftCount: number;
+  rolling8WeekVolumeTrendScore: number; // 0..100
+  recent90DayExercises: {
+    exerciseName: string;
+    bestConfirmed1RM: number;
+  }[];
+}
+
+export interface CharacterProgressData extends RollingStatsSnapshot {
   totalWorkouts: number;
   workoutsLast7Days: number;
   completedWeekDays: number[];
@@ -616,6 +641,10 @@ export interface CharacterProgressData {
   xpEligibleSets: number;
   avgVolumePerWorkoutLb: number;
   exercises: ExerciseProgressSummary[];
+  /** Monotonic base XP earned from immutable workout events */
+  earnedBaseXp: number;
+  /** Same rolling metrics evaluated 7 days ago for weekly stat deltas */
+  previousWeekSnapshot: RollingStatsSnapshot | null;
 }
 
 export function getCompletedWeekDayIndices(
@@ -702,8 +731,18 @@ function computeRestAwareStreak(
   return streak;
 }
 
-function estimateOneRepMax(weight: number, reps: number): number {
-  if (weight <= 0 || reps <= 0) {
+const MAX_VALID_REPS = 30;
+const MAX_EPLEY_REPS = 12;
+const MAX_SESSION_DURATION_MIN = 150;
+const IDLE_AUTO_CLOSE_MIN = 180;
+const OUTLIER_JUMP_THRESHOLD = 1.15;
+
+function isValidSet(weight: number, reps: number): boolean {
+  return weight > 0 && reps >= 1 && reps <= MAX_VALID_REPS;
+}
+
+function estimateOneRepMax(weight: number, reps: number, maxReps = MAX_EPLEY_REPS): number {
+  if (weight <= 0 || reps <= 0 || reps > maxReps) {
     return 0;
   }
   if (reps === 1) {
@@ -712,12 +751,269 @@ function estimateOneRepMax(weight: number, reps: number): number {
   return Math.round(weight * (1 + reps / 30));
 }
 
+function computeCappedSessionMinutes(
+  startedAtIso: string,
+  completedAtIso: string | null,
+  validSetCount: number
+): number {
+  if (validSetCount <= 0) {
+    return 0;
+  }
+  const startedMs = Date.parse(startedAtIso);
+  const completedMs = completedAtIso ? Date.parse(completedAtIso) : NaN;
+  if (!Number.isFinite(startedMs) || !Number.isFinite(completedMs) || completedMs <= startedMs) {
+    return Math.min(MAX_SESSION_DURATION_MIN, Math.max(10, validSetCount * 3));
+  }
+  const rawMinutes = Math.round((completedMs - startedMs) / 60000);
+  // Sessions left open past the 3-hour idle threshold lose idle time and normalize by valid sets
+  if (rawMinutes > IDLE_AUTO_CLOSE_MIN) {
+    return Math.min(MAX_SESSION_DURATION_MIN, Math.max(15, validSetCount * 3));
+  }
+  return Math.min(MAX_SESSION_DURATION_MIN, rawMinutes);
+}
+
+function toLocalStartOfWeekMs(date: Date): number {
+  const start = new Date(
+    date.getFullYear(),
+    date.getMonth(),
+    date.getDate() - date.getDay(),
+    0,
+    0,
+    0,
+    0
+  );
+  return start.getTime();
+}
+
+function computeRollingSnapshot(
+  chronologicalHistory: CompletedSessionSummary[],
+  safeTargetDays: number,
+  referenceDate: Date
+): RollingStatsSnapshot {
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const WEEK_MS = 7 * DAY_MS;
+  const refMs = referenceDate.getTime();
+  const eightWeeksAgo = refMs - 8 * WEEK_MS;
+  const ninetyDaysAgo = refMs - 90 * DAY_MS;
+
+  const confirmedBest1RMByEx = new Map<string, number>();
+  const pendingOutlier1RMByEx = new Map<string, number>();
+  const recent90dBest1RMByEx = new Map<string, number>();
+
+  let rolling8wValidSets = 0;
+  let rolling8wDurationSum = 0;
+  let rolling8wSessionCount = 0;
+  const activeLiftsLast8w = new Set<string>();
+  const prLiftsLast8w = new Set<string>();
+  const weeklyWorkoutsMap = new Map<number, Set<number>>();
+  const weeklyVolumeMap = new Map<number, number>();
+  let earliestSessionWeekMs: number | null = null;
+
+  for (const session of chronologicalHistory) {
+    const sessionTimestamp = Date.parse(session.completed_at ?? session.started_at);
+    if (!Number.isFinite(sessionTimestamp) || sessionTimestamp > refMs) {
+      continue;
+    }
+    const isLast8Weeks = sessionTimestamp >= eightWeeksAgo;
+    const isLast90Days = sessionTimestamp >= ninetyDaysAgo;
+
+    let sessionValidSets = 0;
+    let sessionValidVolume = 0;
+
+    for (const exercise of session.exercises) {
+      let sessionRaw1RM = 0;
+      let exerciseValidSets = 0;
+
+      for (const set of exercise.sets) {
+        if (!isValidSet(set.weight_used, set.reps_completed)) {
+          continue;
+        }
+        exerciseValidSets += 1;
+        sessionValidSets += 1;
+        sessionValidVolume += set.weight_used * set.reps_completed;
+        const est = estimateOneRepMax(set.weight_used, set.reps_completed, MAX_EPLEY_REPS);
+        if (est > sessionRaw1RM) {
+          sessionRaw1RM = est;
+        }
+      }
+
+      if (exerciseValidSets === 0) {
+        continue;
+      }
+
+      let effective1RM = sessionRaw1RM;
+      if (sessionRaw1RM > 0) {
+        const prevConfirmed = confirmedBest1RMByEx.get(exercise.name) ?? 0;
+        const prevPending = pendingOutlier1RMByEx.get(exercise.name) ?? 0;
+
+        if (prevConfirmed === 0) {
+          confirmedBest1RMByEx.set(exercise.name, sessionRaw1RM);
+          if (isLast8Weeks) {
+            prLiftsLast8w.add(exercise.name);
+          }
+        } else if (sessionRaw1RM > prevConfirmed) {
+          const isOutlierJump = sessionRaw1RM > prevConfirmed * OUTLIER_JUMP_THRESHOLD;
+          if (isOutlierJump && prevPending === 0) {
+            effective1RM = Math.round(prevConfirmed + (sessionRaw1RM - prevConfirmed) * 0.5);
+            pendingOutlier1RMByEx.set(exercise.name, sessionRaw1RM);
+          } else {
+            const newBest = Math.max(
+              sessionRaw1RM,
+              prevPending > 0 ? Math.min(sessionRaw1RM, prevPending) : sessionRaw1RM
+            );
+            confirmedBest1RMByEx.set(exercise.name, newBest);
+            pendingOutlier1RMByEx.delete(exercise.name);
+            if (isLast8Weeks) {
+              prLiftsLast8w.add(exercise.name);
+            }
+          }
+        }
+      }
+
+      if (isLast8Weeks) {
+        activeLiftsLast8w.add(exercise.name);
+      }
+      if (isLast90Days && effective1RM > 0) {
+        const curr90 = recent90dBest1RMByEx.get(exercise.name) ?? 0;
+        if (effective1RM > curr90) {
+          recent90dBest1RMByEx.set(exercise.name, effective1RM);
+        }
+      }
+    }
+
+    if (sessionValidSets > 0) {
+      const sessionMinutes = computeCappedSessionMinutes(
+        session.started_at,
+        session.completed_at,
+        sessionValidSets
+      );
+      const sessionDate = new Date(sessionTimestamp);
+      const dayKey = toLocalStartOfDayMs(sessionDate);
+      const weekKey = toLocalStartOfWeekMs(sessionDate);
+
+      if (earliestSessionWeekMs === null || weekKey < earliestSessionWeekMs) {
+        earliestSessionWeekMs = weekKey;
+      }
+
+      const weekDays = weeklyWorkoutsMap.get(weekKey) ?? new Set<number>();
+      weekDays.add(dayKey);
+      weeklyWorkoutsMap.set(weekKey, weekDays);
+      weeklyVolumeMap.set(weekKey, (weeklyVolumeMap.get(weekKey) ?? 0) + sessionValidVolume);
+
+      if (isLast8Weeks) {
+        rolling8wValidSets += sessionValidSets;
+        rolling8wDurationSum += sessionMinutes;
+        rolling8wSessionCount += 1;
+      }
+    }
+  }
+
+  const currentWeekStartMs = toLocalStartOfWeekMs(referenceDate);
+  // Only evaluate weeks since the character's first workout week (up to 8 weeks)
+  const weeksSinceStart =
+    earliestSessionWeekMs !== null
+      ? Math.max(1, Math.min(8, Math.round((currentWeekStartMs - earliestSessionWeekMs) / WEEK_MS) + 1))
+      : 1;
+
+  let adherenceSum = 0;
+  let rolling8WeekMissedWeeks = 0;
+  let weeklyStreakWeeks = 0;
+  let streakBroken = false;
+  const rollingWeekVolumes: number[] = [];
+
+  for (let wOffset = 0; wOffset < weeksSinceStart; wOffset += 1) {
+    const weekMs = currentWeekStartMs - wOffset * WEEK_MS;
+    const daysDone = weeklyWorkoutsMap.get(weekMs)?.size ?? 0;
+    const ratio = Math.min(1, daysDone / safeTargetDays);
+    adherenceSum += ratio;
+    rollingWeekVolumes.unshift(weeklyVolumeMap.get(weekMs) ?? 0);
+
+    // Only penalize completed past weeks AFTER the user began training
+    if (wOffset >= 1 && daysDone < safeTargetDays) {
+      rolling8WeekMissedWeeks += 1;
+    }
+
+    if (!streakBroken) {
+      if (daysDone >= safeTargetDays) {
+        weeklyStreakWeeks += 1;
+      } else if (wOffset >= 1) {
+        streakBroken = true;
+      }
+    }
+  }
+
+  const rolling8WeekAdherenceAvg = weeksSinceStart > 0 ? adherenceSum / weeksSinceStart : 0;
+
+  const nonZeroWeeks = rollingWeekVolumes.filter((v) => v > 0);
+  let rolling8WeekVolumeTrendScore = 0;
+  if (nonZeroWeeks.length >= 2) {
+    let cappedGrowthSum = 0;
+    let comparisons = 0;
+    for (let i = 1; i < nonZeroWeeks.length; i += 1) {
+      const prev = nonZeroWeeks[i - 1];
+      const curr = nonZeroWeeks[i];
+      if (prev > 0) {
+        const rawDelta = (curr - prev) / prev;
+        const cappedDelta = Math.max(-0.1, Math.min(0.1, rawDelta));
+        cappedGrowthSum += cappedDelta;
+        comparisons += 1;
+      }
+    }
+    const avgWeeklyGrowth = comparisons > 0 ? cappedGrowthSum / comparisons : 0;
+    rolling8WeekVolumeTrendScore = Math.max(
+      0,
+      Math.min(100, Math.round(50 + (avgWeeklyGrowth / 0.08) * 50))
+    );
+  } else if (nonZeroWeeks.length === 1) {
+    rolling8WeekVolumeTrendScore = 50;
+  }
+
+  const rolling8WeekPrCount = prLiftsLast8w.size;
+  const rolling8WeekActiveLiftCount = activeLiftsLast8w.size;
+  const rolling8WeekPrRatio =
+    rolling8WeekActiveLiftCount > 0
+      ? Math.min(1, rolling8WeekPrCount / rolling8WeekActiveLiftCount)
+      : 0;
+
+  const rolling8WeekHardSetsPerWeek =
+    Math.round((rolling8wValidSets / weeksSinceStart) * 10) / 10;
+  const rolling8WeekAvgDurationMin =
+    rolling8wSessionCount > 0
+      ? Math.round(rolling8wDurationSum / rolling8wSessionCount)
+      : 0;
+
+  const recent90DayExercises = Array.from(recent90dBest1RMByEx.entries()).map(
+    ([exerciseName, bestConfirmed1RM]) => ({
+      exerciseName,
+      bestConfirmed1RM,
+    })
+  );
+
+  return {
+    rolling8WeekHardSetsPerWeek,
+    rolling8WeekAvgDurationMin,
+    rolling8WeekAdherenceAvg,
+    rolling8WeekMissedWeeks,
+    weeklyStreakWeeks,
+    rolling8WeekPrRatio,
+    rolling8WeekPrCount,
+    rolling8WeekActiveLiftCount,
+    rolling8WeekVolumeTrendScore,
+    recent90DayExercises,
+  };
+}
+
 export async function fetchCharacterProgressData(
   characterId: string,
   trainingDaysPerWeek = 4
 ): Promise<CharacterProgressData> {
   const history = await fetchCharacterWorkoutHistory(characterId);
-  const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  const now = new Date();
+  const nowMs = now.getTime();
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const WEEK_MS = 7 * DAY_MS;
+  const sevenDaysAgo = nowMs - WEEK_MS;
+  const safeTargetDays = Math.max(1, Math.min(7, Math.round(trainingDaysPerWeek)));
 
   let totalSets = 0;
   let totalVolumeLb = 0;
@@ -725,30 +1021,28 @@ export async function fetchCharacterProgressData(
   let workoutsLast7Days = 0;
   const sessionTimestamps: number[] = [];
   const setsByDay = new Map<number, number>();
-
   const exerciseMap = new Map<string, ExerciseSessionEntry[]>();
 
-  for (const session of history) {
-    totalSets += session.total_sets;
-    totalVolumeLb += session.total_volume_lb;
+  const chronologicalHistory = [...history].sort(
+    (a, b) =>
+      Date.parse(a.completed_at ?? a.started_at) -
+      Date.parse(b.completed_at ?? b.started_at)
+  );
 
-    const startedMs = Date.parse(session.started_at);
-    const completedMs = session.completed_at ? Date.parse(session.completed_at) : NaN;
-    if (Number.isFinite(startedMs) && Number.isFinite(completedMs) && completedMs > startedMs) {
-      totalDurationMinutes += Math.round((completedMs - startedMs) / 60000);
-    }
+  const confirmedBest1RMByEx = new Map<string, number>();
+  const pendingOutlier1RMByEx = new Map<string, number>();
+  const lastPerformedMsByEx = new Map<string, number>();
+  const weeklyWorkoutsMap = new Map<number, Set<number>>();
 
+  let earnedPrXp = 0;
+  let earnedFreshExerciseXp = 0;
+
+  for (const session of chronologicalHistory) {
     const sessionTimestamp = Date.parse(session.completed_at ?? session.started_at);
-    if (Number.isFinite(sessionTimestamp)) {
-      sessionTimestamps.push(sessionTimestamp);
-      if (sessionTimestamp >= sevenDaysAgo) {
-        workoutsLast7Days += 1;
-      }
-      if (session.total_sets > 0) {
-        const dayKey = toLocalStartOfDayMs(new Date(sessionTimestamp));
-        setsByDay.set(dayKey, (setsByDay.get(dayKey) ?? 0) + session.total_sets);
-      }
-    }
+    const hasValidTs = Number.isFinite(sessionTimestamp);
+
+    let sessionValidSets = 0;
+    let sessionValidVolume = 0;
 
     for (const exercise of session.exercises) {
       if (exercise.sets.length === 0) {
@@ -757,21 +1051,64 @@ export async function fetchCharacterProgressData(
 
       let topWeight = 0;
       let topReps = 0;
-      let best1RM = 0;
+      let sessionRaw1RM = 0;
       let sessionVolume = 0;
+      let exerciseValidSets = 0;
 
       for (const set of exercise.sets) {
-        sessionVolume += set.weight_used * set.reps_completed;
-        const est = estimateOneRepMax(set.weight_used, set.reps_completed);
-        if (est > best1RM) {
-          best1RM = est;
+        const w = set.weight_used;
+        const r = set.reps_completed;
+        if (!isValidSet(w, r)) {
+          continue;
         }
-        if (
-          set.weight_used > topWeight ||
-          (set.weight_used === topWeight && set.reps_completed > topReps)
-        ) {
-          topWeight = set.weight_used;
-          topReps = set.reps_completed;
+        exerciseValidSets += 1;
+        sessionValidSets += 1;
+        sessionVolume += w * r;
+        sessionValidVolume += w * r;
+
+        const est = estimateOneRepMax(w, r, MAX_EPLEY_REPS);
+        if (est > sessionRaw1RM) {
+          sessionRaw1RM = est;
+        }
+        if (w > topWeight || (w === topWeight && r > topReps)) {
+          topWeight = w;
+          topReps = r;
+        }
+      }
+
+      if (exerciseValidSets === 0) {
+        continue;
+      }
+
+      if (hasValidTs) {
+        const prevMs = lastPerformedMsByEx.get(exercise.name);
+        if (prevMs === undefined || sessionTimestamp - prevMs >= 30 * DAY_MS) {
+          earnedFreshExerciseXp += 40;
+        }
+        lastPerformedMsByEx.set(exercise.name, sessionTimestamp);
+      }
+
+      let effective1RM = sessionRaw1RM;
+      if (sessionRaw1RM > 0) {
+        const prevConfirmed = confirmedBest1RMByEx.get(exercise.name) ?? 0;
+        const prevPending = pendingOutlier1RMByEx.get(exercise.name) ?? 0;
+
+        if (prevConfirmed === 0) {
+          confirmedBest1RMByEx.set(exercise.name, sessionRaw1RM);
+        } else if (sessionRaw1RM > prevConfirmed) {
+          const isOutlierJump = sessionRaw1RM > prevConfirmed * OUTLIER_JUMP_THRESHOLD;
+          if (isOutlierJump && prevPending === 0) {
+            effective1RM = Math.round(prevConfirmed + (sessionRaw1RM - prevConfirmed) * 0.5);
+            pendingOutlier1RMByEx.set(exercise.name, sessionRaw1RM);
+          } else {
+            const newBest = Math.max(
+              sessionRaw1RM,
+              prevPending > 0 ? Math.min(sessionRaw1RM, prevPending) : sessionRaw1RM
+            );
+            confirmedBest1RMByEx.set(exercise.name, newBest);
+            pendingOutlier1RMByEx.delete(exercise.name);
+            earnedPrXp += 100;
+          }
         }
       }
 
@@ -782,17 +1119,72 @@ export async function fetchCharacterProgressData(
         routineName: session.routine_name,
         topWeight,
         topReps,
-        estimated1RM: best1RM,
+        estimated1RM: effective1RM,
         sessionVolume,
         sets: exercise.sets,
       });
       exerciseMap.set(exercise.name, entries);
     }
+
+    const sessionMinutes = computeCappedSessionMinutes(
+      session.started_at,
+      session.completed_at,
+      sessionValidSets
+    );
+    totalSets += sessionValidSets;
+    totalVolumeLb += sessionValidVolume;
+    totalDurationMinutes += sessionMinutes;
+
+    if (hasValidTs) {
+      sessionTimestamps.push(sessionTimestamp);
+      if (sessionTimestamp >= sevenDaysAgo && sessionValidSets > 0) {
+        workoutsLast7Days += 1;
+      }
+      if (sessionValidSets > 0) {
+        const sessionDate = new Date(sessionTimestamp);
+        const dayKey = toLocalStartOfDayMs(sessionDate);
+        const weekKey = toLocalStartOfWeekMs(sessionDate);
+        setsByDay.set(dayKey, (setsByDay.get(dayKey) ?? 0) + sessionValidSets);
+
+        const weekDays = weeklyWorkoutsMap.get(weekKey) ?? new Set<number>();
+        weekDays.add(dayKey);
+        weeklyWorkoutsMap.set(weekKey, weekDays);
+      }
+    }
   }
+
+  const xpWorkoutDays = setsByDay.size;
+  let xpEligibleSets = 0;
+  let earnedSetXp = 0;
+  for (const daySets of setsByDay.values()) {
+    const cappedSets = Math.min(daySets, 30);
+    const overflowSets = Math.max(0, daySets - 30);
+    xpEligibleSets += cappedSets;
+    earnedSetXp += cappedSets * 10 + overflowSets * 5;
+  }
+
+  let earnedWeeklyBonusXp = 0;
+  for (const weekDays of weeklyWorkoutsMap.values()) {
+    if (weekDays.size >= safeTargetDays) {
+      earnedWeeklyBonusXp += 150;
+    }
+  }
+
+  const earnedBaseXp =
+    earnedSetXp +
+    xpWorkoutDays * 50 +
+    earnedFreshExerciseXp +
+    earnedPrXp +
+    earnedWeeklyBonusXp;
+
+  const currentSnapshot = computeRollingSnapshot(chronologicalHistory, safeTargetDays, now);
+  const hasOlderThan7Days = sessionTimestamps.some((ts) => ts < sevenDaysAgo);
+  const previousWeekSnapshot = hasOlderThan7Days
+    ? computeRollingSnapshot(chronologicalHistory, safeTargetDays, new Date(sevenDaysAgo))
+    : null;
 
   const exercises: ExerciseProgressSummary[] = Array.from(exerciseMap.entries())
     .map(([exerciseName, entries]) => {
-      // history is newest-first; sort entries newest-first explicitly
       const sortedNewestFirst = [...entries].sort(
         (a, b) => Date.parse(b.completedAt) - Date.parse(a.completedAt)
       );
@@ -809,6 +1201,9 @@ export async function fetchCharacterProgressData(
           bestEstimated1RM = entry.estimated1RM;
         }
         for (const set of entry.sets) {
+          if (!isValidSet(set.weight_used, set.reps_completed)) {
+            continue;
+          }
           const vol = set.weight_used * set.reps_completed;
           if (vol > bestSetVolumeLb) {
             bestSetVolumeLb = vol;
@@ -846,11 +1241,6 @@ export async function fetchCharacterProgressData(
 
   const currentStreak = computeRestAwareStreak(sessionTimestamps, trainingDaysPerWeek);
   const completedWeekDays = getCompletedWeekDayIndices(sessionTimestamps);
-  const xpWorkoutDays = setsByDay.size;
-  let xpEligibleSets = 0;
-  for (const daySets of setsByDay.values()) {
-    xpEligibleSets += Math.min(daySets, 30);
-  }
 
   const recentNonEmptySessions = history
     .filter((session) => session.total_sets > 0)
@@ -875,5 +1265,8 @@ export async function fetchCharacterProgressData(
     xpEligibleSets,
     avgVolumePerWorkoutLb,
     exercises,
+    earnedBaseXp,
+    ...currentSnapshot,
+    previousWeekSnapshot,
   };
 }
