@@ -62,10 +62,12 @@ function RouteGuard() {
 
   return (
     <Stack
-        screenOptions={{
+        screenOptions={({ route }) => ({
           headerStyle: { backgroundColor: tokens.colors.surfaces.meadowDeep },
           headerShadowVisible: false,
-          animation: "slide_from_right",
+          animation: route.name.startsWith("characters/[id]/")
+            ? "none"
+            : "slide_from_right",
           headerTintColor: tokens.colors.text.onDark,
           headerTitleStyle: {
             fontWeight: "700",
@@ -73,7 +75,7 @@ function RouteGuard() {
             color: tokens.colors.text.onDark,
           },
           headerShown: false,
-        }}
+        })}
       >
         <Stack.Screen 
           name="(auth)"
@@ -198,6 +200,15 @@ function RouteGuard() {
           name="characters/[id]/progress"
           options={{
             title: "Progress & PRs",
+            headerShown: false,
+            animation: "none",
+          }}
+        />
+
+        <Stack.Screen
+          name="characters/[id]/achievements"
+          options={{
+            title: "Achievements",
             headerShown: false,
             animation: "none",
           }}

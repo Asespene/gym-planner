@@ -141,19 +141,19 @@ export default function AchievementsScreen() {
       }
       switch (toolId) {
         case "plan":
-          router.push(`/characters/${characterId ?? ""}/plan`);
+          router.replace(`/characters/${characterId ?? ""}/plan`);
           return;
         case "history":
-          router.push(`/characters/${characterId ?? ""}/history`);
+          router.replace(`/characters/${characterId ?? ""}/history`);
           return;
         case "progress":
-          router.push({
+          router.replace({
             pathname: "/characters/[id]/progress",
             params: { id: characterId ?? "" },
           });
           return;
         case "nutrition":
-          router.push({
+          router.replace({
             pathname: "/characters/[id]/nutrition",
             params: { id: characterId ?? "" },
           });
