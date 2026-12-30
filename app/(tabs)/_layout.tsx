@@ -10,7 +10,12 @@ type TabBarProps = Parameters<
   NonNullable<ComponentProps<typeof Tabs>["tabBar"]>
 >[0];
 
-function GraalTabBar({ state, descriptors, navigation }: TabBarProps) {
+function GraalTabBar({
+  state,
+  descriptors,
+  emitter,
+  navigateToTab,
+}: TabBarProps) {
   const insets = useSafeAreaInsets();
   const [focusedKey, setFocusedKey] = useState<string | null>(null);
 
@@ -34,19 +39,19 @@ function GraalTabBar({ state, descriptors, navigation }: TabBarProps) {
             : tokens.colors.text.mutedOnDark;
 
           const onPress = () => {
-            const event = navigation.emit({
+            const event = emitter.emit({
               type: "tabPress",
               target: route.key,
               canPreventDefault: true,
             });
 
             if (!isFocused && !event.defaultPrevented) {
-              navigation.navigate(route.name, route.params);
+              navigateToTab(route.key);
             }
           };
 
           const onLongPress = () => {
-            navigation.emit({
+            emitter.emit({
               type: "tabLongPress",
               target: route.key,
             });

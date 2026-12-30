@@ -1,7 +1,7 @@
-import { type ReactNode, useMemo, useRef } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import {
   Animated,
-  PanResponder,
+  type GestureResponderEvent,
   Platform,
   StyleSheet,
   View,
@@ -38,70 +38,43 @@ export function DraggableExerciseRow({
   onDragCancel,
   children,
 }: DraggableExerciseRowProps) {
-  const translateY = useRef(new Animated.Value(0)).current;
+  const [translateY] = useState(() => new Animated.Value(0));
   const rowHeightRef = useRef(DEFAULT_ROW_HEIGHT);
+  const startPageYRef = useRef(0);
   const startIndexRef = useRef(index);
   const targetIndexRef = useRef(index);
 
-  // Keep latest callbacks in refs so PanResponder never uses stale closures
-  const propsRef = useRef({
-    index,
-    totalCount,
-    disabled,
-    onDragStart,
-    onDragHover,
-    onDragEnd,
-    onDragCancel,
-  });
-  propsRef.current = {
-    index,
-    totalCount,
-    disabled,
-    onDragStart,
-    onDragHover,
-    onDragEnd,
-    onDragCancel,
+  const handleResponderGrant = (e: GestureResponderEvent) => {
+    startPageYRef.current = e.nativeEvent.pageY;
+    startIndexRef.current = index;
+    targetIndexRef.current = index;
+    translateY.setValue(0);
+    onDragStart(index);
   };
 
-  const panResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => !propsRef.current.disabled,
-        onMoveShouldSetPanResponder: (_, gesture) =>
-          !propsRef.current.disabled && Math.abs(gesture.dy) > 2,
-        onPanResponderTerminationRequest: () => false,
-        onPanResponderGrant: () => {
-          startIndexRef.current = propsRef.current.index;
-          targetIndexRef.current = propsRef.current.index;
-          translateY.setValue(0);
-          propsRef.current.onDragStart(propsRef.current.index);
-        },
-        onPanResponderMove: (_, gesture) => {
-          translateY.setValue(gesture.dy);
-          const step = Math.max(48, rowHeightRef.current);
-          const rawTarget = startIndexRef.current + Math.round(gesture.dy / step);
-          const clamped = Math.max(
-            0,
-            Math.min(propsRef.current.totalCount - 1, rawTarget)
-          );
-          if (clamped !== targetIndexRef.current) {
-            targetIndexRef.current = clamped;
-            propsRef.current.onDragHover(clamped);
-          }
-        },
-        onPanResponderRelease: () => {
-          const from = startIndexRef.current;
-          const to = targetIndexRef.current;
-          translateY.setValue(0);
-          propsRef.current.onDragEnd(from, to);
-        },
-        onPanResponderTerminate: () => {
-          translateY.setValue(0);
-          propsRef.current.onDragCancel();
-        },
-      }),
-    [translateY]
-  );
+  const handleResponderMove = (e: GestureResponderEvent) => {
+    const dy = e.nativeEvent.pageY - startPageYRef.current;
+    translateY.setValue(dy);
+    const step = Math.max(48, rowHeightRef.current);
+    const rawTarget = startIndexRef.current + Math.round(dy / step);
+    const clamped = Math.max(0, Math.min(totalCount - 1, rawTarget));
+    if (clamped !== targetIndexRef.current) {
+      targetIndexRef.current = clamped;
+      onDragHover(clamped);
+    }
+  };
+
+  const handleResponderRelease = () => {
+    const from = startIndexRef.current;
+    const to = targetIndexRef.current;
+    translateY.setValue(0);
+    onDragEnd(from, to);
+  };
+
+  const handleResponderTerminate = () => {
+    translateY.setValue(0);
+    onDragCancel();
+  };
 
   return (
     <View
@@ -123,7 +96,13 @@ export function DraggableExerciseRow({
         ]}
       >
         <View
-          {...panResponder.panHandlers}
+          onStartShouldSetResponder={() => !disabled}
+          onMoveShouldSetResponder={() => !disabled}
+          onResponderTerminationRequest={() => false}
+          onResponderGrant={handleResponderGrant}
+          onResponderMove={handleResponderMove}
+          onResponderRelease={handleResponderRelease}
+          onResponderTerminate={handleResponderTerminate}
           style={[styles.dragHandle, disabled && styles.dragHandleDisabled]}
           accessibilityLabel="Drag to reorder exercise"
         >

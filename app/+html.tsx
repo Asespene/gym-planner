@@ -1,9 +1,15 @@
-import { ScrollViewStyleReset } from "expo-router/html";
+import {
+  ScrollViewStyleReset,
+  useServerDocumentContext,
+} from "expo-router/html";
 import type { PropsWithChildren } from "react";
 
 export default function Root({ children }: PropsWithChildren) {
+  const { htmlAttributes, bodyAttributes, headNodes, bodyNodes } =
+    useServerDocumentContext();
+
   return (
-    <html lang="en">
+    <html lang="en" {...htmlAttributes}>
       <head>
         <meta charSet="utf-8" />
         <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
@@ -23,8 +29,12 @@ export default function Root({ children }: PropsWithChildren) {
           rel="stylesheet"
         />
         <ScrollViewStyleReset />
+        {headNodes}
       </head>
-      <body style={{ backgroundColor: "#14471A" }}>{children}</body>
+      <body {...bodyAttributes} style={{ backgroundColor: "#14471A" }}>
+        {children}
+        {bodyNodes}
+      </body>
     </html>
   );
 }

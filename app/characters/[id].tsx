@@ -682,8 +682,7 @@ export default function CharacterDetails() {
         {/* CENTERPIECE GUILD COURTYARD HERO DIORAMA */}
         <View style={styles.heroCenterStageCard}>
           <View
-            style={[styles.stageInnerRim, { borderColor: tier.bezel }]}
-            pointerEvents="none"
+            style={[styles.stageInnerRim, { borderColor: tier.bezel, pointerEvents: "none" }]}
             accessibilityElementsHidden
           />
           <View

@@ -227,7 +227,7 @@ export default function CharacterNutritionScreen() {
     } finally {
       setIsLoading(false);
     }
-  }, [characterId, dateKey, user?.id]);
+  }, [characterId, dateKey, user]);
 
   useFocusEffect(
     useCallback(() => {

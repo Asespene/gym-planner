@@ -1,6 +1,5 @@
-import { Ionicons } from "@expo/vector-icons";
-
-import { theme } from "../../theme/theme";
+import { type PixelIconName } from "../../../components/graal/PixelArt";
+import { tokens } from "../../theme/tokens";
 
 export type CharacterToolId = "plan" | "history" | "progress" | "nutrition";
 
@@ -8,8 +7,7 @@ export interface CharacterToolDefinition {
   id: CharacterToolId;
   tileTitle: string;
   modalLabel: string;
-  tileIcon: keyof typeof Ionicons.glyphMap;
-  modalIcon: keyof typeof Ionicons.glyphMap;
+  icon: PixelIconName;
   iconColor: string;
   iconBg: string;
 }
@@ -26,37 +24,33 @@ export const CHARACTER_TOOLS: Record<CharacterToolId, CharacterToolDefinition> =
     id: "plan",
     tileTitle: "Workout\nPlan",
     modalLabel: "Workout Plan",
-    tileIcon: "calendar",
-    modalIcon: "calendar-outline",
-    iconColor: "#0f766e",
-    iconBg: theme.colors.surfaceTint,
+    icon: "calendar",
+    iconColor: tokens.colors.semantic.gralatGreenLight,
+    iconBg: tokens.colors.surfaces.meadowDeep,
   },
   history: {
     id: "history",
     tileTitle: "Workout\nHistory",
     modalLabel: "Workout History",
-    tileIcon: "time",
-    modalIcon: "time-outline",
-    iconColor: "#4f46e5",
-    iconBg: "#e0e7ff",
+    icon: "sword",
+    iconColor: tokens.colors.semantic.pondBlueLight,
+    iconBg: tokens.colors.rarity.blueDeep,
   },
   progress: {
     id: "progress",
     tileTitle: "Progress\n& PRs",
     modalLabel: "Progress & PRs",
-    tileIcon: "trophy",
-    modalIcon: "trophy-outline",
-    iconColor: "#d97706",
-    iconBg: theme.colors.warningBg,
+    icon: "trophy",
+    iconColor: tokens.colors.semantic.gralatGold,
+    iconBg: tokens.colors.surfaces.hudDeep,
   },
   nutrition: {
     id: "nutrition",
     tileTitle: "Nutrition\nTracker",
     modalLabel: "Nutrition",
-    tileIcon: "restaurant",
-    modalIcon: "restaurant-outline",
-    iconColor: "#059669",
-    iconBg: "#dcfce7",
+    icon: "lantern",
+    iconColor: tokens.colors.semantic.heartRedLight,
+    iconBg: tokens.colors.rarity.redDeep,
   },
 };
 

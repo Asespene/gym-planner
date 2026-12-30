@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
@@ -51,11 +51,10 @@ export function TargetsModal({
   const [calories, setCalories] = useState("2185");
   const [errorText, setErrorText] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!visible) {
-      return;
-    }
+  const [prevVisible, setPrevVisible] = useState(visible);
 
+  if (visible && !prevVisible) {
+    setPrevVisible(true);
     if (currentTarget) {
       setProtein(String(currentTarget.protein_g));
       setCarbs(String(currentTarget.carbs_g));
@@ -69,7 +68,9 @@ export function TargetsModal({
       setCalories(String(suggested.calories));
     }
     setErrorText(null);
-  }, [characterGoal, currentTarget, trainingDays, visible]);
+  } else if (!visible && prevVisible) {
+    setPrevVisible(false);
+  }
 
   const handleAutoCalcCalories = () => {
     const p = parsePositiveNumber(protein);

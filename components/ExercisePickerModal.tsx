@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Modal,
   Platform,
@@ -57,15 +57,17 @@ export function ExercisePickerModal({
   const [selectedMap, setSelectedMap] = useState<Record<string, ExerciseLibraryItem>>({});
   const [activePreset, setActivePreset] = useState<SetRepPreset | null>(null);
 
-  useEffect(() => {
-    if (!visible) {
-      return;
-    }
+  const [prevVisible, setPrevVisible] = useState(visible);
+
+  if (visible && !prevVisible) {
+    setPrevVisible(true);
     setQuery("");
     setMuscleFilter("All");
     setSelectedMap({});
     setActivePreset(null);
-  }, [visible]);
+  } else if (!visible && prevVisible) {
+    setPrevVisible(false);
+  }
 
   const existingSet = useMemo(
     () => new Set(existingNames.map((n) => n.trim().toLowerCase())),

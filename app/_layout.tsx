@@ -1,7 +1,24 @@
+import { Cinzel_700Bold } from "@expo-google-fonts/cinzel";
+import { CinzelDecorative_700Bold } from "@expo-google-fonts/cinzel-decorative";
+import {
+  IBMPlexSans_500Medium,
+  IBMPlexSans_600SemiBold,
+  IBMPlexSans_700Bold,
+} from "@expo-google-fonts/ibm-plex-sans";
+import {
+  Silkscreen_400Regular,
+  Silkscreen_700Bold,
+} from "@expo-google-fonts/silkscreen";
+import { useFonts } from "expo-font";
 import { Stack, useRouter, useSegments } from "expo-router";
+import * as SplashScreen from "expo-splash-screen";
 import { useEffect } from "react";
+import { Platform } from "react-native";
+
 import { AuthProvider, useAuth } from "../src/context/AuthContext";
-import { theme } from "../src/theme/theme";
+import { tokens } from "../src/theme/tokens";
+
+void SplashScreen.preventAutoHideAsync().catch(() => {});
 
 function RouteGuard() {
   const router = useRouter();
@@ -46,14 +63,14 @@ function RouteGuard() {
   return (
     <Stack
         screenOptions={{
-          headerStyle: { backgroundColor: theme.colors.bg },
+          headerStyle: { backgroundColor: tokens.colors.surfaces.meadowDeep },
           headerShadowVisible: false,
           animation: "slide_from_right",
-          headerTintColor: theme.colors.textPrimary,
+          headerTintColor: tokens.colors.text.onDark,
           headerTitleStyle: {
             fontWeight: "700",
             fontSize: 17,
-            color: theme.colors.textPrimary,
+            color: tokens.colors.text.onDark,
           },
           headerShown: false,
         }}
@@ -164,6 +181,7 @@ function RouteGuard() {
           options={{
             title: "Workout Plan",
             headerShown: false,
+            animation: "none",
           }}
         />
 
@@ -172,6 +190,7 @@ function RouteGuard() {
           options={{
             title: "Workout History",
             headerShown: false,
+            animation: "none",
           }}
         />
 
@@ -180,6 +199,7 @@ function RouteGuard() {
           options={{
             title: "Progress & PRs",
             headerShown: false,
+            animation: "none",
           }}
         />
 
@@ -188,6 +208,7 @@ function RouteGuard() {
           options={{
             title: "Nutrition Tracker",
             headerShown: false,
+            animation: "none",
           }}
         />
 
@@ -213,6 +234,26 @@ function RouteGuard() {
 }
 
 export default function RootLayout() {
+  const [fontsLoaded, fontError] = useFonts({
+    Silkscreen_400Regular,
+    Silkscreen_700Bold,
+    IBMPlexSans_500Medium,
+    IBMPlexSans_600SemiBold,
+    IBMPlexSans_700Bold,
+    Cinzel_700Bold,
+    CinzelDecorative_700Bold,
+  });
+
+  useEffect(() => {
+    if (fontsLoaded || fontError) {
+      void SplashScreen.hideAsync().catch(() => {});
+    }
+  }, [fontsLoaded, fontError]);
+
+  if (Platform.OS !== "web" && !fontsLoaded && !fontError) {
+    return null;
+  }
+
   return (
     <AuthProvider>
       <RouteGuard />

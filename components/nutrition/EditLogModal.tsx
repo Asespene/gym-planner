@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
@@ -32,13 +32,15 @@ export function EditLogModal({
   onDelete,
 }: EditLogModalProps) {
   const reducedMotion = useReducedMotion();
-  const [gramsText, setGramsText] = useState("");
+  const [gramsText, setGramsText] = useState(() => (entry ? String(entry.grams) : ""));
+  const [prevEntryId, setPrevEntryId] = useState<string | null>(entry?.id ?? null);
 
-  useEffect(() => {
+  if ((entry?.id ?? null) !== prevEntryId) {
+    setPrevEntryId(entry?.id ?? null);
     if (entry) {
       setGramsText(String(entry.grams));
     }
-  }, [entry]);
+  }
 
   if (!entry) {
     return null;

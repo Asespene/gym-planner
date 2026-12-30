@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -108,17 +108,19 @@ export function AddFoodModal({
     [mealType]
   );
 
-  useEffect(() => {
-    if (!visible) {
-      return;
-    }
+  const [prevVisible, setPrevVisible] = useState(visible);
+
+  if (visible && !prevVisible) {
+    setPrevVisible(true);
     setActiveTab(recentSuggestions.length > 0 ? "recent" : "foods");
     setSearchQuery("");
     setSelected(null);
     setGramsText("100");
     setFormError(null);
     setIsBuildingRecipe(false);
-  }, [recentSuggestions.length, visible]);
+  } else if (!visible && prevVisible) {
+    setPrevVisible(false);
+  }
 
   const filteredFoods = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();

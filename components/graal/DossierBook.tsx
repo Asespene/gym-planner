@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Platform,
   Pressable,
@@ -8,9 +8,15 @@ import {
   Text,
   View,
 } from "react-native";
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { useReducedMotion } from "react-native-reanimated";
 import { tokens } from "../../src/theme/tokens";
 import { PixelIcon, type PixelIconName } from "./PixelArt";
 
@@ -108,6 +114,15 @@ export interface DossierBookShellProps {
 
 const SPINE_RINGS = [0, 1, 2, 3, 4, 5, 6] as const;
 
+const BOOKMARK_ORDER: Record<DossierBookmarkId, number> = {
+  plan: 0,
+  history: 1,
+  progress: 2,
+  tools: 3,
+};
+
+let lastBookmarkOrder: number | null = null;
+
 export function DossierBookShell({
   title,
   subtitle,
@@ -123,6 +138,53 @@ export function DossierBookShell({
   const reducedMotion = useReducedMotion();
   const [focusedBookmark, setFocusedBookmark] = useState<string | null>(null);
   const [isBackFocused, setIsBackFocused] = useState(false);
+
+  const flipRotateY = useSharedValue(0);
+  const flipCreaseOpacity = useSharedValue(0);
+  const flipEdgeRimOpacity = useSharedValue(0);
+
+  useEffect(() => {
+    const currentOrder = activeBookmark ? BOOKMARK_ORDER[activeBookmark] : -1;
+    const prevOrder = lastBookmarkOrder;
+    lastBookmarkOrder = currentOrder;
+
+    if (reducedMotion || prevOrder === null || prevOrder === currentOrder) {
+      flipRotateY.value = 0;
+      flipCreaseOpacity.value = 0;
+      flipEdgeRimOpacity.value = 0;
+      return;
+    }
+
+    const isForward = currentOrder > prevOrder;
+    const easeOut = Easing.out(Easing.cubic);
+    const duration = 240;
+
+    flipRotateY.value = isForward ? -24 : 16;
+    flipCreaseOpacity.value = isForward ? 0.38 : 0.26;
+    flipEdgeRimOpacity.value = isForward ? 0.8 : 0.5;
+
+    flipRotateY.value = withTiming(0, { duration, easing: easeOut });
+    flipCreaseOpacity.value = withTiming(0, { duration, easing: easeOut });
+    flipEdgeRimOpacity.value = withTiming(0, { duration, easing: easeOut });
+  }, [activeBookmark, flipCreaseOpacity, flipEdgeRimOpacity, flipRotateY, reducedMotion]);
+
+  const pageFlipAnimStyle = useAnimatedStyle(() => ({
+    transform: [{ perspective: 1100 }, { rotateY: `${flipRotateY.value}deg` }],
+    transformOrigin: "left center",
+  }));
+
+  const flipCreaseStyle = useAnimatedStyle(() => ({
+    opacity: flipCreaseOpacity.value,
+  }));
+
+  const flipRimStyle = useAnimatedStyle(() => ({
+    opacity: flipEdgeRimOpacity.value,
+  }));
+
+  const handleBackPress = () => {
+    lastBookmarkOrder = null;
+    onBack();
+  };
 
   return (
     <SafeAreaView style={styles.bookScreenCover} edges={["top", "bottom"]}>
@@ -149,7 +211,8 @@ export function DossierBookShell({
 
         {/* Full-Height Open Ruled Parchment Page + Pinned Bottom Ribbon Bookmarks */}
         <View style={styles.bookPageColumn}>
-          <View style={styles.openParchmentPage}>
+          <View style={styles.pageStageUnderlay}>
+            <Animated.View style={[styles.openParchmentPage, pageFlipAnimStyle]}>
             {/* Horizontal notebook ruled lines across full page height */}
             {Array.from({ length: ruledLineCount }).map((_, idx) => (
               <View
@@ -163,16 +226,16 @@ export function DossierBookShell({
             <View style={styles.spineShadowOnPage} accessibilityElementsHidden />
 
             {/* Subtle asymmetric aged paper bits, ink specks, edge tear & dog-eared corner */}
-            <View style={[styles.paperWearPatch, { top: 56, right: 12, width: 38, height: 14 }]} pointerEvents="none" accessibilityElementsHidden />
-            <View style={[styles.paperWearPatch, { top: 210, left: 16, width: 28, height: 10 }]} pointerEvents="none" accessibilityElementsHidden />
-            <View style={[styles.paperWearPatch, { bottom: 38, left: 22, width: 46, height: 12 }]} pointerEvents="none" accessibilityElementsHidden />
-            <View style={[styles.paperInkSpeck, { top: 82, right: 26 }]} pointerEvents="none" accessibilityElementsHidden />
-            <View style={[styles.paperInkSpeck, { top: 158, right: 10 }]} pointerEvents="none" accessibilityElementsHidden />
-            <View style={[styles.paperInkSpeck, { bottom: 64, left: 18 }]} pointerEvents="none" accessibilityElementsHidden />
-            <View style={[styles.paperInkSpeckSmall, { top: 124, left: 20 }]} pointerEvents="none" accessibilityElementsHidden />
-            <View style={[styles.paperInkSpeckSmall, { bottom: 92, right: 20 }]} pointerEvents="none" accessibilityElementsHidden />
-            <View style={styles.paperRightTearNotch} pointerEvents="none" accessibilityElementsHidden />
-            <View style={styles.paperBottomCornerFold} pointerEvents="none" accessibilityElementsHidden>
+            <View style={[styles.paperWearPatch, styles.nonInteractive, { top: 56, right: 12, width: 38, height: 14 }]} accessibilityElementsHidden />
+            <View style={[styles.paperWearPatch, styles.nonInteractive, { top: 210, left: 16, width: 28, height: 10 }]} accessibilityElementsHidden />
+            <View style={[styles.paperWearPatch, styles.nonInteractive, { bottom: 38, left: 22, width: 46, height: 12 }]} accessibilityElementsHidden />
+            <View style={[styles.paperInkSpeck, styles.nonInteractive, { top: 82, right: 26 }]} accessibilityElementsHidden />
+            <View style={[styles.paperInkSpeck, styles.nonInteractive, { top: 158, right: 10 }]} accessibilityElementsHidden />
+            <View style={[styles.paperInkSpeck, styles.nonInteractive, { bottom: 64, left: 18 }]} accessibilityElementsHidden />
+            <View style={[styles.paperInkSpeckSmall, styles.nonInteractive, { top: 124, left: 20 }]} accessibilityElementsHidden />
+            <View style={[styles.paperInkSpeckSmall, styles.nonInteractive, { bottom: 92, right: 20 }]} accessibilityElementsHidden />
+            <View style={[styles.paperRightTearNotch, styles.nonInteractive]} accessibilityElementsHidden />
+            <View style={[styles.paperBottomCornerFold, styles.nonInteractive]} accessibilityElementsHidden>
               <View style={styles.paperCornerFoldInner} />
             </View>
 
@@ -180,7 +243,7 @@ export function DossierBookShell({
             <View style={styles.pageHeaderWrap}>
               <View style={styles.bookTopNavRow}>
                 <Pressable
-                  onPress={onBack}
+                  onPress={handleBackPress}
                   onFocus={() => setIsBackFocused(true)}
                   onBlur={() => setIsBackFocused(false)}
                   accessibilityRole="button"
@@ -238,6 +301,17 @@ export function DossierBookShell({
             >
               {children}
             </ScrollView>
+
+            {/* Dynamic Spine Crease Shadow & Right Curl Rim during page-flip */}
+            <Animated.View
+              style={[styles.flipCreaseShadow, flipCreaseStyle]}
+              accessibilityElementsHidden
+            />
+            <Animated.View
+              style={[styles.flipRightCurlRim, flipRimStyle]}
+              accessibilityElementsHidden
+            />
+          </Animated.View>
           </View>
 
           {/* Pinned Bottom Stacked Page Edge + 4 Layered Hanging Bookmarks */}
@@ -445,6 +519,11 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: "space-between",
   },
+  pageStageUnderlay: {
+    flex: 1,
+    backgroundColor: tokens.colors.surfaces.cobbleDark,
+    overflow: "hidden",
+  },
   openParchmentPage: {
     flex: 1,
     position: "relative",
@@ -453,6 +532,28 @@ const styles = StyleSheet.create({
     borderLeftWidth: 0,
     borderColor: tokens.colors.hardware.pixelInk,
     overflow: "hidden",
+  },
+  flipCreaseShadow: {
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    left: 0,
+    width: 36,
+    backgroundColor: tokens.colors.hardware.pixelInk,
+    pointerEvents: "none",
+    zIndex: 12,
+  },
+  flipRightCurlRim: {
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    right: 0,
+    width: 5,
+    backgroundColor: tokens.colors.hardware.trimHighlight,
+    borderLeftWidth: 2,
+    borderLeftColor: tokens.colors.surfaces.oakDark,
+    pointerEvents: "none",
+    zIndex: 12,
   },
   pageHeaderWrap: {
     paddingLeft: tokens.spacing.md + 4,
@@ -506,6 +607,9 @@ const styles = StyleSheet.create({
     position: "absolute",
     backgroundColor: tokens.colors.surfaces.cobbleDark,
     opacity: 0.3,
+  },
+  nonInteractive: {
+    pointerEvents: "none",
   },
   paperInkSpeck: {
     position: "absolute",

@@ -1042,8 +1042,7 @@ export default function ActiveSessionScreen() {
                         {/* Weathered Aged-Edge Parchment Slip */}
                         <View style={styles.questSlipPaper}>
                           <View
-                            style={styles.agedEdgeBorder}
-                            pointerEvents="none"
+                            style={[styles.agedEdgeBorder, { pointerEvents: "none" }]}
                             accessibilityElementsHidden
                           />
                           <View

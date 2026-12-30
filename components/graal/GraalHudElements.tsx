@@ -131,26 +131,26 @@ export function GraalXpBar({ level, label, valueLabel, progress }: GraalXpBarPro
     1,
     Math.min(TOTAL_SEGMENTS, Math.round(progress * TOTAL_SEGMENTS))
   );
-  const [filledSegments, setFilledSegments] = useState(
+  const [animatedSegments, setAnimatedSegments] = useState(
     reduceMotion ? targetFilled : 1
   );
+  const [prevTarget, setPrevTarget] = useState(targetFilled);
+
+  if (prevTarget !== targetFilled) {
+    setPrevTarget(targetFilled);
+    setAnimatedSegments(reduceMotion ? targetFilled : 1);
+  }
 
   useEffect(() => {
-    if (reduceMotion) {
-      setFilledSegments(targetFilled);
+    if (reduceMotion || targetFilled <= 1) {
       return;
     }
 
     let current = 1;
-    setFilledSegments(1);
-    if (targetFilled <= 1) {
-      return;
-    }
-
     const stepMs = Math.max(24, Math.floor(tokens.motion.barGainMs / targetFilled));
     const timer = setInterval(() => {
       current += 1;
-      setFilledSegments(current);
+      setAnimatedSegments(current);
       if (current >= targetFilled) {
         clearInterval(timer);
       }
@@ -158,6 +158,8 @@ export function GraalXpBar({ level, label, valueLabel, progress }: GraalXpBarPro
 
     return () => clearInterval(timer);
   }, [reduceMotion, targetFilled]);
+
+  const filledSegments = reduceMotion ? targetFilled : animatedSegments;
 
   const isFull = targetFilled >= TOTAL_SEGMENTS;
   const isRainbow = tier.gem === "rainbow";

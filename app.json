@@ -4,6 +4,9 @@
     "slug": "gym-planner",
     "version": "1.0.0",
     "orientation": "portrait",
+    "runtimeVersion": {
+      "policy": "sdkVersion"
+    },
     "icon": "./assets/images/icon.png",
     "scheme": "gymplanner",
     "userInterfaceStyle": "automatic",
@@ -51,6 +54,19 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "b2a7d8b5-5516-4be9-822a-7b3eabfaf1e7"
+      }
+    },
+    "updates": {
+      "url": "https://u.expo.dev/b2a7d8b5-5516-4be9-822a-7b3eabfaf1e7"
     }
   }
 }

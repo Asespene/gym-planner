@@ -1,114 +1,120 @@
-import { ReactNode } from "react";
-import { Modal, Pressable, StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { theme } from "../src/theme/theme";
+import { type ReactNode } from "react";
+import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { useReducedMotion } from "react-native-reanimated";
+
+import { tokens } from "../src/theme/tokens";
+import { OakButton } from "./graal/GraalControls";
 
 interface BottomSheetProps {
-    isPresented: boolean;
-    onDismiss: () => void;
-    title?: string;
-    children: ReactNode;
+  isPresented: boolean;
+  onDismiss: () => void;
+  title?: string;
+  children: ReactNode;
 }
 
 export default function BottomSheetComponent({
-    isPresented,
-    onDismiss,
-    title,
-    children,
+  isPresented,
+  onDismiss,
+  title,
+  children,
 }: BottomSheetProps) {
-    return (
-        <Modal
-            visible={isPresented}
-            transparent
-            animationType="slide"
-            onRequestClose={onDismiss}
-        >
-            <View style={styles.overlay}>
-                <Pressable style={styles.backdrop} onPress={onDismiss} />
-                <View style={styles.sheet}>
-                    <View style={styles.handle} />
+  const reducedMotion = useReducedMotion();
 
-                    {title ? (
-                        <View style={styles.header}>
-                            <Text style={styles.title}>{title}</Text>
-                        </View>
-                    ) : null}
+  return (
+    <Modal
+      visible={isPresented}
+      transparent
+      animationType={reducedMotion ? "none" : "fade"}
+      onRequestClose={onDismiss}
+    >
+      <View style={styles.overlay}>
+        <Pressable
+          style={styles.backdrop}
+          onPress={onDismiss}
+          accessibilityLabel="Close sheet"
+        />
+        <View style={styles.sheet}>
+          <View style={styles.topTrim} accessibilityElementsHidden />
 
-                    <View style={styles.content}>{children}</View>
-
-                    <View style={styles.footer}>
-                        <TouchableOpacity
-                            style={styles.cancelButton}
-                            activeOpacity={0.78}
-                            onPress={onDismiss}
-                            accessibilityRole="button"
-                        >
-                            <Text style={styles.cancelButtonText}>Cancel</Text>
-                        </TouchableOpacity>
-                    </View>
-                </View>
+          {title ? (
+            <View style={styles.header}>
+              <Text style={[styles.title, tokens.typography.crispPixelText]}>
+                {title}
+              </Text>
             </View>
-        </Modal>
-    );
+          ) : null}
+
+          <View style={styles.content}>{children}</View>
+
+          <View style={styles.footer}>
+            <OakButton
+              label="Cancel"
+              variant="secondary"
+              onPress={onDismiss}
+              style={styles.cancelButton}
+            />
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
 }
 
 const styles = StyleSheet.create({
-    overlay: {
-        flex: 1,
-        justifyContent: "flex-end",
-        backgroundColor: "rgba(15, 23, 42, 0.45)",
-    },
-    backdrop: {
-        flex: 1,
-    },
-    sheet: {
-        width: "100%",
-        maxWidth: 520,
-        alignSelf: "center",
-        paddingHorizontal: 20,
-        paddingTop: 12,
-        paddingBottom: 28,
-        borderTopLeftRadius: theme.radii.card,
-        borderTopRightRadius: theme.radii.card,
-        backgroundColor: theme.colors.surface,
-        gap: 12,
-        ...theme.shadows.floating,
-    },
-    handle: {
-        alignSelf: "center",
-        width: 40,
-        height: 4,
-        borderRadius: theme.radii.pill,
-        backgroundColor: theme.colors.border,
-        marginBottom: 4,
-    },
-    header: {
-        alignItems: "center",
-        paddingHorizontal: 10,
-    },
-    title: {
-        color: theme.colors.textPrimary,
-        fontSize: 18,
-        fontWeight: "800",
-        lineHeight: 24,
-        textAlign: "center",
-    },
-    content: {
-        gap: 10,
-        paddingTop: 4,
-    },
-    footer: {
-        paddingTop: 4,
-    },
-    cancelButton: {
-        height: 48,
-        borderRadius: theme.radii.pill,
-        backgroundColor: theme.colors.surfaceMuted,
-        alignItems: "center",
-        justifyContent: "center",
-    },
-    cancelButtonText: {
-        color: theme.colors.textSecondary,
-        fontSize: 15,
-        fontWeight: "700",
-    },
+  overlay: {
+    flex: 1,
+    justifyContent: "flex-end",
+    backgroundColor: tokens.colors.surfaces.modalScrim,
+  },
+  backdrop: {
+    flex: 1,
+  },
+  sheet: {
+    position: "relative",
+    width: "100%",
+    maxWidth: 520,
+    alignSelf: "center",
+    paddingHorizontal: tokens.spacing.lg,
+    paddingTop: tokens.spacing.lg,
+    paddingBottom: tokens.spacing.xl,
+    borderRadius: tokens.radii.pixel,
+    borderTopWidth: tokens.borders.frameStandardWidth,
+    borderLeftWidth: tokens.borders.frameStandardWidth,
+    borderRightWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    backgroundColor: tokens.colors.surfaces.hudRaised,
+    gap: tokens.spacing.md,
+    overflow: "hidden",
+    ...tokens.elevation.raised2,
+  },
+  topTrim: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 3,
+    backgroundColor: tokens.colors.surfaces.oakBase,
+  },
+  header: {
+    alignItems: "center",
+    paddingHorizontal: tokens.spacing.sm,
+  },
+  title: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.sectionTitle.fontSize,
+    lineHeight: tokens.typography.roles.sectionTitle.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.onDark,
+    textAlign: "center",
+    ...tokens.typography.textShadows.onDark,
+  },
+  content: {
+    gap: tokens.spacing.sm,
+  },
+  footer: {
+    marginTop: tokens.spacing.xs,
+  },
+  cancelButton: {
+    width: "100%",
+  },
 });
