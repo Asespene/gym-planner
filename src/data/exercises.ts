@@ -13,11 +13,25 @@ export type EquipmentType =
   | "Machine"
   | "Bodyweight";
 
+export type ExerciseTrackingMode = "reps" | "seconds";
+
+export type LiftPattern = "squat" | "hinge" | "push" | "ohp" | "pull" | "accessory";
+
+export interface ResolvedExerciseMeta {
+  equipment: EquipmentType;
+  pattern: LiftPattern;
+  isBodyweight: boolean;
+  isMachine: boolean;
+  isTimed: boolean;
+  catalogItem: ExerciseLibraryItem | null;
+}
+
 export interface ExerciseLibraryItem {
   id: string;
   name: string;
   muscleGroup: MuscleGroup;
   equipment: EquipmentType;
+  trackingMode: ExerciseTrackingMode;
   defaultSets: number;
   defaultMinReps: number;
   defaultMaxReps: number;
@@ -41,10 +55,10 @@ export interface SetRepPreset {
 }
 
 export const SET_REP_PRESETS: SetRepPreset[] = [
-  { label: "3 × 8–12", tag: "Hypertrophy", sets: 3, minReps: 8, maxReps: 12 },
+  { label: "3 × 8–12", tag: "Muscle Growth", sets: 3, minReps: 8, maxReps: 12 },
   { label: "4 × 6–8", tag: "Strength", sets: 4, minReps: 6, maxReps: 8 },
-  { label: "3 × 12–15", tag: "Accessory", sets: 3, minReps: 12, maxReps: 15 },
-  { label: "4 × 8–10", tag: "Compound", sets: 4, minReps: 8, maxReps: 10 },
+  { label: "3 × 12–15", tag: "High Reps", sets: 3, minReps: 12, maxReps: 15 },
+  { label: "4 × 8–10", tag: "Main Lift", sets: 4, minReps: 8, maxReps: 10 },
 ];
 
 type CompactExerciseTuple = [
@@ -54,6 +68,7 @@ type CompactExerciseTuple = [
   sets?: number,
   minReps?: number,
   maxReps?: number,
+  trackingMode?: ExerciseTrackingMode,
 ];
 
 const RAW_EXERCISES: CompactExerciseTuple[] = [
@@ -167,7 +182,11 @@ const RAW_EXERCISES: CompactExerciseTuple[] = [
   ["Captain's Chair Knee Raise", "Core", "Bodyweight", 3, 12, 15],
   ["Ab Wheel Rollout", "Core", "Bodyweight", 3, 8, 12],
   ["Decline Sit-Up", "Core", "Bodyweight", 3, 12, 20],
-  ["Plank", "Core", "Bodyweight", 3, 45, 60],
+  ["Plank", "Core", "Bodyweight", 3, 45, 60, "seconds"],
+  ["Side Plank", "Core", "Bodyweight", 3, 30, 45, "seconds"],
+  ["Hollow Body Hold", "Core", "Bodyweight", 3, 30, 45, "seconds"],
+  ["Wall Sit", "Legs", "Bodyweight", 3, 45, 60, "seconds"],
+  ["Dead Hang", "Back", "Bodyweight", 3, 30, 60, "seconds"],
   ["Pallof Press", "Core", "Cable", 3, 10, 12],
   ["Cable Woodchopper", "Core", "Cable", 3, 12, 15],
   ["Machine Ab Crunch", "Core", "Machine", 3, 12, 15],
@@ -175,16 +194,134 @@ const RAW_EXERCISES: CompactExerciseTuple[] = [
 ];
 
 export const EXERCISE_LIBRARY: ExerciseLibraryItem[] = RAW_EXERCISES.map(
-  ([name, muscleGroup, equipment, sets = 3, minReps = 8, maxReps = 12], index) => ({
+  (
+    [
+      name,
+      muscleGroup,
+      equipment,
+      sets = 3,
+      minReps = 8,
+      maxReps = 12,
+      trackingMode = "reps",
+    ],
+    index
+  ) => ({
     id: `ex-${index + 1}`,
     name,
     muscleGroup,
     equipment,
+    trackingMode,
     defaultSets: sets,
     defaultMinReps: minReps,
     defaultMaxReps: maxReps,
   })
 );
+
+function normalizeExerciseKey(name?: string | null): string {
+  return (name ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+export const EXERCISE_BY_NAME: Map<string, ExerciseLibraryItem> = new Map(
+  EXERCISE_LIBRARY.map((item) => [normalizeExerciseKey(item.name), item])
+);
+
+const TIMED_EXERCISE_REGEX =
+  /\b(plank|side plank|wall sit|dead hang|hollow hold|hollow body hold|l-sit|isometric hold|static hold|farmer'?s? walk|suitcase carry)\b/i;
+
+const CUSTOM_BODYWEIGHT_REGEX =
+  /\b(push-?up|pull-?up|chin-?up|dip|plank|wall sit|dead hang|hollow|l-sit|sit-?up|crunch|leg raise|knee raise|ab wheel|russian twist|back extension|bodyweight)\b/i;
+
+const CUSTOM_MACHINE_REGEX =
+  /\b(machine|leg press|hack squat|smith|pec deck|leg extension|leg curl|hip adduction|hip abduction|calf raise|assisted)\b/i;
+
+function classifyPatternFromName(normalizedName: string): LiftPattern {
+  if (!normalizedName) {
+    return "accessory";
+  }
+  if (/calf raise|leg extension|leg curl|shrug|curl|pushdown|extension|fly|lateral raise|face pull|crunch|plank|hang|twist|sit-up|rollout/.test(normalizedName)) {
+    return "accessory";
+  }
+  if (/squat|leg press|hack squat|split squat|lunge/.test(normalizedName)) {
+    return "squat";
+  }
+  if (/deadlift|rdl|hip thrust|good morning|pull-through/.test(normalizedName)) {
+    return "hinge";
+  }
+  if (/overhead press|shoulder press|military press|arnold press|\bohp\b/.test(normalizedName)) {
+    return "ohp";
+  }
+  if (/bench|chest press|dip|incline press|push-?up/.test(normalizedName)) {
+    return "push";
+  }
+  if (/pull-?up|chin-?up|pulldown|\brow\b|rows\b/.test(normalizedName)) {
+    return "pull";
+  }
+  return "accessory";
+}
+
+const RESOLVED_EXERCISE_CACHE = new Map<string, ResolvedExerciseMeta>();
+
+export function resolveExercise(exerciseName?: string | null): ResolvedExerciseMeta {
+  const key = normalizeExerciseKey(exerciseName);
+  const cached = RESOLVED_EXERCISE_CACHE.get(key);
+  if (cached) {
+    return cached;
+  }
+
+  const catalogItem = key ? (EXERCISE_BY_NAME.get(key) ?? null) : null;
+  let equipment: EquipmentType;
+  let isTimed: boolean;
+
+  if (catalogItem) {
+    equipment = catalogItem.equipment;
+    isTimed = catalogItem.trackingMode === "seconds";
+  } else {
+    isTimed = Boolean(key) && TIMED_EXERCISE_REGEX.test(key);
+    if (isTimed || (Boolean(key) && CUSTOM_BODYWEIGHT_REGEX.test(key) && !CUSTOM_MACHINE_REGEX.test(key))) {
+      equipment = "Bodyweight";
+    } else if (Boolean(key) && CUSTOM_MACHINE_REGEX.test(key)) {
+      equipment = "Machine";
+    } else {
+      equipment = "Barbell";
+    }
+  }
+
+  const resolved: ResolvedExerciseMeta = {
+    equipment,
+    pattern: classifyPatternFromName(key),
+    isBodyweight: equipment === "Bodyweight",
+    isMachine: equipment === "Machine",
+    isTimed,
+    catalogItem,
+  };
+
+  RESOLVED_EXERCISE_CACHE.set(key, resolved);
+  return resolved;
+}
+
+export function isTimedExercise(exerciseName?: string | null): boolean {
+  return resolveExercise(exerciseName).isTimed;
+}
+
+export function formatExerciseRange(
+  min: number,
+  max: number,
+  exerciseName?: string | null
+): string {
+  const suffix = isTimedExercise(exerciseName) ? "s" : "";
+  return `${min}–${max}${suffix}`;
+}
+
+export function formatLoggedSetCompact(
+  weight: number,
+  count: number,
+  exerciseName?: string | null
+): string {
+  if (isTimedExercise(exerciseName)) {
+    return weight > 0 ? `${weight}×${count}s` : `${count}s`;
+  }
+  return `${weight}×${count}`;
+}
 
 export function filterExerciseLibrary(
   query: string,

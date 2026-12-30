@@ -14,6 +14,7 @@ import {
 import { useReducedMotion } from "react-native-reanimated";
 
 import {
+  buildDossierBookmarks,
   type DossierBookmarkItem,
   DossierBookShell,
 } from "../../../components/graal/DossierBook";
@@ -25,6 +26,10 @@ import {
   ExerciseProgressSummary,
   fetchCharacterProgressData,
 } from "../../../lib/supabase/workout_sessions";
+import {
+  formatLoggedSetCompact,
+  isTimedExercise,
+} from "../../../src/data/exercises";
 import { useWeightUnitStore } from "../../../src/modules/settings/useWeightUnitStore";
 import { CharacterToolId } from "../../../src/modules/tools/registry";
 import {
@@ -124,7 +129,9 @@ export default function ProgressScreen() {
         try {
           setIsLoading(true);
           setLoadError(null);
-          const data = await fetchCharacterProgressData(characterId);
+          const data = await fetchCharacterProgressData(characterId, 4, {
+            unit: weightUnit,
+          });
           if (isActive) {
             setProgress(data);
           }
@@ -144,7 +151,7 @@ export default function ProgressScreen() {
       return () => {
         isActive = false;
       };
-    }, [characterId])
+    }, [characterId, weightUnit])
   );
 
   const filteredExercises = useMemo(() => {
@@ -155,74 +162,6 @@ export default function ProgressScreen() {
     }
     return list.filter((ex) => ex.exerciseName.toLowerCase().includes(q));
   }, [progress, searchQuery]);
-
-  const bookmarks = useMemo<DossierBookmarkItem[]>(() => {
-    const totalRuns = progress?.totalWorkouts ?? 0;
-    const liftCount = progress?.exercises.length ?? 0;
-
-    return [
-      {
-        id: "plan",
-        label: "Plan",
-        sub: "Schedule",
-        icon: "calendar",
-        ribbonBg: tokens.colors.surfaces.meadowBase,
-        ribbonLeft: tokens.colors.surfaces.meadowLight,
-        ribbonRight: tokens.colors.surfaces.meadowDeep,
-        textColor: tokens.colors.text.onDark,
-        subColor: tokens.colors.semantic.gralatGreenLight,
-        iconColor: tokens.colors.semantic.gralatGreenLight,
-        height: 78,
-        pageDepth: 0,
-        onPress: () => router.replace(`/characters/${characterId ?? ""}/plan`),
-      },
-      {
-        id: "history",
-        label: "Log",
-        sub: `${totalRuns} log${totalRuns === 1 ? "" : "s"}`,
-        icon: "sword",
-        ribbonBg: tokens.colors.rarity.blueShade,
-        ribbonLeft: tokens.colors.semantic.pondBlue,
-        ribbonRight: tokens.colors.rarity.blueDeep,
-        textColor: tokens.colors.text.onDark,
-        subColor: tokens.colors.semantic.pondBlueLight,
-        iconColor: tokens.colors.semantic.pondBlueLight,
-        height: 88,
-        pageDepth: 2,
-        onPress: () => router.replace(`/characters/${characterId ?? ""}/history`),
-      },
-      {
-        id: "progress",
-        label: "PRs",
-        sub: `${liftCount}`,
-        icon: "trophy",
-        ribbonBg: tokens.colors.surfaces.oakBase,
-        ribbonLeft: tokens.colors.surfaces.oakLight,
-        ribbonRight: tokens.colors.surfaces.oakDark,
-        textColor: tokens.colors.text.onLight,
-        subColor: tokens.colors.text.onLight,
-        iconColor: tokens.colors.semantic.gralatGold,
-        height: 82,
-        pageDepth: 1,
-        onPress: () => {},
-      },
-      {
-        id: "tools",
-        label: "Tools",
-        sub: "More",
-        icon: "shield",
-        ribbonBg: tokens.colors.rarity.redShade,
-        ribbonLeft: tokens.colors.semantic.heartRed,
-        ribbonRight: tokens.colors.rarity.redDeep,
-        textColor: tokens.colors.text.onDark,
-        subColor: tokens.colors.semantic.heartRedLight,
-        iconColor: tokens.colors.semantic.heartRedLight,
-        height: 84,
-        pageDepth: 3,
-        onPress: () => setIsMoreToolsOpen(true),
-      },
-    ];
-  }, [characterId, progress, router]);
 
   const [isMoreToolsOpen, setIsMoreToolsOpen] = useState(false);
   const recentByCharacter = useToolOrderStore((state) => state.recentByCharacter);
@@ -245,8 +184,14 @@ export default function ProgressScreen() {
           return;
         case "progress":
           return;
+        case "achievements":
+          router.replace({
+            pathname: "/characters/[id]/achievements",
+            params: { id: characterId ?? "" },
+          });
+          return;
         case "nutrition":
-          router.push({
+          router.replace({
             pathname: "/characters/[id]/nutrition",
             params: { id: characterId ?? "" },
           });
@@ -256,6 +201,21 @@ export default function ProgressScreen() {
     [characterId, recordToolUse, router]
   );
 
+  const bookmarks = useMemo<DossierBookmarkItem[]>(() => {
+    const totalRuns = progress?.totalWorkouts ?? 0;
+    const liftCount = progress?.exercises.length ?? 0;
+
+    return buildDossierBookmarks({
+      toolOrder,
+      onSelectTool: handleOpenTool,
+      onOpenMoreTools: () => setIsMoreToolsOpen(true),
+      subOverrides: {
+        history: `${totalRuns} log${totalRuns === 1 ? "" : "s"}`,
+        progress: `${liftCount}`,
+      },
+    });
+  }, [handleOpenTool, progress, toolOrder]);
+
   return (
     <>
       <Stack.Screen options={{ headerShown: false }} />
@@ -263,8 +223,14 @@ export default function ProgressScreen() {
         title="PROGRESS & PRS"
         subtitle="Personal Bests"
         activeBookmark="progress"
-        onBack={() => router.back()}
-        backAccessibilityLabel="Back to overview"
+        topLeftVariant="overview"
+        onBack={() =>
+          router.replace({
+            pathname: "/characters/[id]",
+            params: { id: characterId ?? "" },
+          })
+        }
+        backAccessibilityLabel="Go to main profile overview"
         bookmarks={bookmarks}
         ruledLineCount={24}
         rightStamp={
@@ -297,6 +263,11 @@ export default function ProgressScreen() {
             <Text style={styles.stateText}>
               Complete your first workout to track personal records, volume, and lift progression.
             </Text>
+            <OakButton
+              label="Open Workout Plan"
+              variant="primary"
+              onPress={() => router.replace(`/characters/${characterId ?? ""}/plan`)}
+            />
           </View>
         ) : (
           <>
@@ -374,6 +345,9 @@ export default function ProgressScreen() {
                 {progress.exercises.length} lift{progress.exercises.length === 1 ? "" : "s"} logged
               </Text>
             </View>
+            <Text style={styles.oneRmHint}>
+              Est. 1RM = estimated maximum weight for 1 rep.
+            </Text>
 
             <View
               style={[
@@ -488,13 +462,17 @@ export default function ProgressScreen() {
                       <View style={styles.prMetricsStrip}>
                         <View style={styles.prMetricCell}>
                           <Text style={styles.prMetricLabel} numberOfLines={1}>
-                            Heaviest
+                            {isTimedExercise(exercise.exerciseName) ? "Best Hold" : "Heaviest"}
                           </Text>
                           <Text
                             style={[styles.prMetricValGold, tokens.typography.crispPixelText]}
                             numberOfLines={1}
                           >
-                            {exercise.maxWeightLb}×{exercise.maxWeightReps}
+                            {formatLoggedSetCompact(
+                              exercise.maxWeightLb,
+                              exercise.maxWeightReps,
+                              exercise.exerciseName
+                            )}
                           </Text>
                         </View>
 
@@ -524,7 +502,11 @@ export default function ProgressScreen() {
                             style={[styles.prMetricValLight, tokens.typography.crispPixelText]}
                             numberOfLines={1}
                           >
-                            {exercise.latestWeightLb}×{exercise.latestReps}
+                            {formatLoggedSetCompact(
+                              exercise.latestWeightLb,
+                              exercise.latestReps,
+                              exercise.exerciseName
+                            )}
                           </Text>
                         </View>
                       </View>
@@ -552,8 +534,13 @@ export default function ProgressScreen() {
                   {selectedExercise?.exerciseName}
                 </Text>
                 <Text style={styles.modalSub}>
-                  PR {selectedExercise?.maxWeightLb} {weightUnit} × {selectedExercise?.maxWeightReps}, Est. 1RM{" "}
-                  {selectedExercise?.bestEstimated1RM ?? 0} {weightUnit}
+                  {selectedExercise && isTimedExercise(selectedExercise.exerciseName)
+                    ? `Best Hold ${formatLoggedSetCompact(
+                        selectedExercise.maxWeightLb,
+                        selectedExercise.maxWeightReps,
+                        selectedExercise.exerciseName
+                      )}`
+                    : `PR ${selectedExercise?.maxWeightLb} ${weightUnit} × ${selectedExercise?.maxWeightReps}, Est. 1RM ${selectedExercise?.bestEstimated1RM ?? 0} ${weightUnit}`}
                 </Text>
               </View>
               <OakButton
@@ -569,13 +556,19 @@ export default function ProgressScreen() {
               showsVerticalScrollIndicator={false}
             >
               {selectedExercise?.sessions.map((entry) => {
-                const maxBase = Math.max(
-                  selectedExercise.bestEstimated1RM,
-                  selectedExercise.maxWeightLb,
-                  1
-                );
-                const entryScore =
-                  entry.estimated1RM > 0 ? entry.estimated1RM : entry.topWeight;
+                const isTimed = isTimedExercise(selectedExercise.exerciseName);
+                const maxBase = isTimed
+                  ? Math.max(selectedExercise.maxWeightReps, 1)
+                  : Math.max(
+                      selectedExercise.bestEstimated1RM,
+                      selectedExercise.maxWeightLb,
+                      1
+                    );
+                const entryScore = isTimed
+                  ? entry.topReps
+                  : entry.estimated1RM > 0
+                    ? entry.estimated1RM
+                    : entry.topWeight;
                 const filledSegs = Math.max(
                   1,
                   Math.min(10, Math.round((entryScore / maxBase) * 10))
@@ -592,7 +585,11 @@ export default function ProgressScreen() {
                       </View>
                       <View style={styles.sessionBadgeCol}>
                         <Text style={[styles.sessionTopSet, tokens.typography.crispPixelText]}>
-                          {entry.topWeight} {weightUnit} × {entry.topReps}
+                          {isTimed
+                            ? entry.topWeight > 0
+                              ? `${entry.topWeight} ${weightUnit} × ${entry.topReps}s`
+                              : `${entry.topReps}s`
+                            : `${entry.topWeight} ${weightUnit} × ${entry.topReps}`}
                         </Text>
                         {entry.estimated1RM > 0 ? (
                           <Text style={styles.session1RM}>
@@ -618,7 +615,12 @@ export default function ProgressScreen() {
                       {entry.sets.map((s) => (
                         <View key={s.set_number} style={styles.setChip}>
                           <Text style={styles.setChipText}>
-                            #{s.set_number}: {s.weight_used}×{s.reps_completed}
+                            #{s.set_number}:{" "}
+                            {formatLoggedSetCompact(
+                              s.weight_used,
+                              s.reps_completed,
+                              selectedExercise.exerciseName
+                            )}
                           </Text>
                         </View>
                       ))}
@@ -752,6 +754,14 @@ const styles = StyleSheet.create({
     lineHeight: tokens.typography.roles.bodySmall.lineHeight,
     fontWeight: "700",
     color: tokens.colors.surfaces.meadowDeep,
+  },
+  oneRmHint: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: "500",
+    color: tokens.colors.text.mutedOnLight,
+    marginTop: -6,
   },
   searchTrough: {
     minHeight: 48,

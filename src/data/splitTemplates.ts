@@ -25,16 +25,72 @@ export interface WorkoutSplitTemplate {
 
 export const WORKOUT_SPLIT_TEMPLATES: WorkoutSplitTemplate[] = [
   {
+    id: "beginner-2d",
+    name: "Beginner 2-Day Starter",
+    shortTag: "2 days/wk",
+    daysPerWeek: 2,
+    description: "Easy-to-follow full-body workouts on Tue and Fri. Great for getting started.",
+    routines: [
+      {
+        key: "beg-a",
+        name: "Full Body A",
+        description: "Legs, chest, back, and core basics",
+        exercises: [
+          { exercise_name: "Goblet Squat", target_sets: 3, min_reps: 10, max_reps: 12 },
+          { exercise_name: "Machine Chest Press", target_sets: 3, min_reps: 8, max_reps: 12 },
+          { exercise_name: "Seated Cable Row", target_sets: 3, min_reps: 10, max_reps: 12 },
+          { exercise_name: "Dumbbell Lateral Raise", target_sets: 3, min_reps: 12, max_reps: 15 },
+          { exercise_name: "Plank", target_sets: 3, min_reps: 30, max_reps: 45 },
+        ],
+      },
+      {
+        key: "beg-b",
+        name: "Full Body B",
+        description: "Lower body, shoulders, upper back, and arms",
+        exercises: [
+          { exercise_name: "Leg Press", target_sets: 3, min_reps: 10, max_reps: 12 },
+          { exercise_name: "Machine Shoulder Press", target_sets: 3, min_reps: 8, max_reps: 12 },
+          { exercise_name: "Wide-Grip Lat Pulldown", target_sets: 3, min_reps: 8, max_reps: 12 },
+          { exercise_name: "Dumbbell Bicep Curl", target_sets: 3, min_reps: 10, max_reps: 12 },
+          { exercise_name: "Tricep Rope Pushdown", target_sets: 3, min_reps: 10, max_reps: 15 },
+        ],
+      },
+    ],
+    schedule: { 0: null, 1: null, 2: "beg-a", 3: null, 4: null, 5: "beg-b", 6: null },
+  },
+  {
+    id: "home-bodyweight-3d",
+    name: "Home Bodyweight 3-Day",
+    shortTag: "3 days/wk",
+    daysPerWeek: 3,
+    description: "No gym required. Bodyweight workouts on Mon, Wed, and Fri.",
+    routines: [
+      {
+        key: "home-a",
+        name: "Home Full Body",
+        description: "Push-ups, lunges, pull-ups, and core",
+        exercises: [
+          { exercise_name: "Push-Up", target_sets: 3, min_reps: 10, max_reps: 20 },
+          { exercise_name: "Walking Dumbbell Lunge", target_sets: 3, min_reps: 10, max_reps: 12 },
+          { exercise_name: "Pull-Up", target_sets: 3, min_reps: 5, max_reps: 10 },
+          { exercise_name: "Back Extension", target_sets: 3, min_reps: 12, max_reps: 15 },
+          { exercise_name: "Plank", target_sets: 3, min_reps: 30, max_reps: 60 },
+        ],
+      },
+    ],
+    schedule: { 0: null, 1: "home-a", 2: null, 3: "home-a", 4: null, 5: "home-a", 6: null },
+  },
+  {
     id: "full-body-3d",
     name: "Full Body 3-Day",
     shortTag: "3 days/wk",
     daysPerWeek: 3,
-    description: "Balanced compound-focused split on Mon, Wed, and Fri.",
+    description: "Balanced full-body gym workouts on Mon, Wed, and Fri.",
     routines: [
       {
         key: "fb-a",
         name: "Full Body A",
-        description: "Squat, horizontal push/pull, and arms",
+        description: "Legs, chest, back, shoulders, and biceps",
         exercises: [
           { exercise_name: "Barbell Back Squat", target_sets: 3, min_reps: 6, max_reps: 8 },
           { exercise_name: "Barbell Bench Press", target_sets: 3, min_reps: 6, max_reps: 8 },
@@ -46,7 +102,7 @@ export const WORKOUT_SPLIT_TEMPLATES: WorkoutSplitTemplate[] = [
       {
         key: "fb-b",
         name: "Full Body B",
-        description: "Hinge, vertical push/pull, and triceps",
+        description: "Hamstrings, shoulders, back, legs, and triceps",
         exercises: [
           { exercise_name: "Romanian Deadlift (RDL)", target_sets: 3, min_reps: 6, max_reps: 10 },
           { exercise_name: "Seated Dumbbell Shoulder Press", target_sets: 3, min_reps: 8, max_reps: 12 },
@@ -58,7 +114,7 @@ export const WORKOUT_SPLIT_TEMPLATES: WorkoutSplitTemplate[] = [
       {
         key: "fb-c",
         name: "Full Body C",
-        description: "Unilateral legs, incline push, row, and core",
+        description: "Incline chest, back, single-leg squats, and core",
         exercises: [
           { exercise_name: "Incline Dumbbell Press", target_sets: 3, min_reps: 8, max_reps: 12 },
           { exercise_name: "Chest-Supported Row", target_sets: 3, min_reps: 8, max_reps: 12 },
@@ -75,7 +131,7 @@ export const WORKOUT_SPLIT_TEMPLATES: WorkoutSplitTemplate[] = [
     name: "Upper / Lower",
     shortTag: "4 days/wk",
     daysPerWeek: 4,
-    description: "Classic 4-day hypertrophy split (Mon/Tue & Thu/Fri).",
+    description: "Classic 4-day split alternating upper and lower body (Mon/Tue & Thu/Fri).",
     routines: [
       {
         key: "upper-a",

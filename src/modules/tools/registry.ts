@@ -1,7 +1,12 @@
 import { type PixelIconName } from "../../../components/graal/PixelArt";
 import { tokens } from "../../theme/tokens";
 
-export type CharacterToolId = "plan" | "history" | "progress" | "nutrition";
+export type CharacterToolId =
+  | "plan"
+  | "history"
+  | "progress"
+  | "achievements"
+  | "nutrition";
 
 export interface CharacterToolDefinition {
   id: CharacterToolId;
@@ -16,6 +21,7 @@ export const DEFAULT_TOOL_ORDER: CharacterToolId[] = [
   "plan",
   "history",
   "progress",
+  "achievements",
   "nutrition",
 ];
 
@@ -43,6 +49,14 @@ export const CHARACTER_TOOLS: Record<CharacterToolId, CharacterToolDefinition> =
     icon: "trophy",
     iconColor: tokens.colors.semantic.gralatGold,
     iconBg: tokens.colors.surfaces.hudDeep,
+  },
+  achievements: {
+    id: "achievements",
+    tileTitle: "Badges\n& Skins",
+    modalLabel: "Achievements",
+    icon: "shield",
+    iconColor: tokens.colors.semantic.gralatGoldLight,
+    iconBg: tokens.colors.rarity.goldDeep,
   },
   nutrition: {
     id: "nutrition",

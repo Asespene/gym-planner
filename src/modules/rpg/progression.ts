@@ -2,6 +2,7 @@ import {
   CharacterProgressData,
   RollingStatsSnapshot,
 } from "../../../lib/supabase/workout_sessions";
+import { LiftPattern, resolveExercise } from "../../data/exercises";
 import { WeightUnit } from "../settings/useWeightUnitStore";
 
 export type AttributeKey = "strength" | "endurance" | "consistency" | "power";
@@ -27,27 +28,133 @@ export interface CharacterProgression {
   xpIntoLevel: number;
   xpForNextLevel: number;
   levelProgress: number; // 0 to 1
-  xpMultiplier: number; // 1.0 to 1.2
+  formScore: number; // 0 to 100 live training reading
+  formRank: StatRankLetter;
+  formWeeklyDelta: number | null;
   attributes: CharacterAttribute[];
+}
+
+export interface SessionXpInput {
+  validSetCount: number;
+  priorSetsToday?: number;
+  isFirstWorkoutToday?: boolean;
+  freshExerciseCount?: number;
+  prCount?: number;
+  weeklyStreakWeeksIfCompleted?: number | null;
+}
+
+export interface SessionXpBreakdown {
+  fullRateSets: number;
+  diminishedSets: number;
+  setXp: number;
+  dailyXp: number;
+  freshExerciseXp: number;
+  prXp: number;
+  weeklyStreakXp: number;
+  totalXp: number;
 }
 
 const MAX_LEVEL = 100;
 const DEFAULT_BODYWEIGHT_LB = 165;
+const DAILY_FULL_XP_SET_CAP = 20;
+const MAX_FRESH_EXERCISES_PER_DAY = 5;
+
+const EARLY_CUM_XP = [0, 0, 50, 120, 210, 320] as const;
+const CURVE_BASE_AT_5 = 320;
+const CURVE_SCALE = 46.64;
+const CURVE_EXPONENT = 1.7;
+const CURVE_OFFSET = Math.pow(4, CURVE_EXPONENT);
 
 /**
- * Levels 1–100 curve (1.5–2 year pacing):
- * Level L requires 100 + 20 * (L - 1) XP.
+ * Shared pure session XP calculator used by QuestBoard previews and post-workout summaries.
+ * - First 20 valid sets/day: +10 XP each; 21+: +5 XP each
+ * - First workout of the day: +50 XP
+ * - Fresh exercise (first time or >=30d return): +25 XP each (max 5/day)
+ * - Confirmed PR: +100 XP each
+ * - Weekly streak bonus: 100 + 20 * min(streakWeeks, 10) (max 300 XP)
  */
-function getXpNeededForLevel(level: number): number {
-  return 100 + Math.max(0, level - 1) * 20;
+export function computeSessionXp(input: SessionXpInput): SessionXpBreakdown {
+  const safeSets = Math.max(0, Math.round(input.validSetCount));
+  const priorSets = Math.max(0, Math.round(input.priorSetsToday ?? 0));
+  const remainingFullCap = Math.max(0, DAILY_FULL_XP_SET_CAP - priorSets);
+  const fullRateSets = Math.min(safeSets, remainingFullCap);
+  const diminishedSets = Math.max(0, safeSets - fullRateSets);
+
+  const setXp = fullRateSets * 10 + diminishedSets * 5;
+  const dailyXp =
+    (input.isFirstWorkoutToday ?? true) && safeSets > 0 ? 50 : 0;
+  const freshExerciseXp =
+    Math.max(0, Math.min(MAX_FRESH_EXERCISES_PER_DAY, Math.round(input.freshExerciseCount ?? 0))) *
+    25;
+  const prXp = Math.max(0, Math.round(input.prCount ?? 0)) * 100;
+  const streakWeeks = input.weeklyStreakWeeksIfCompleted ?? 0;
+  const weeklyStreakXp =
+    streakWeeks >= 1 ? 100 + 20 * Math.min(Math.round(streakWeeks), 10) : 0;
+
+  return {
+    fullRateSets,
+    diminishedSets,
+    setXp,
+    dailyXp,
+    freshExerciseXp,
+    prXp,
+    weeklyStreakXp,
+    totalXp: setXp + dailyXp + freshExerciseXp + prXp + weeklyStreakXp,
+  };
 }
 
-function getRankTitle(level: number): string {
-  if (level >= 90) return "Mythic";
-  if (level >= 70) return "Warlord";
-  if (level >= 50) return "Legend";
-  if (level >= 30) return "Champion";
-  if (level >= 15) return "Warrior";
+/**
+ * Cumulative XP required to reach Level L (1–100):
+ * - Lv. 1–5: [0, 50, 120, 210, 320] for fast week-1 wins
+ * - Lv. 6–100: round(320 + 46.64 * ((L - 1)^1.7 - 4^1.7)) (~115,000 XP at Lv. 100)
+ */
+export function cumXp(level: number): number {
+  const clamped = Math.max(1, Math.min(MAX_LEVEL, Math.floor(level)));
+  if (clamped <= 5) {
+    return EARLY_CUM_XP[clamped];
+  }
+  return Math.round(
+    CURVE_BASE_AT_5 +
+      CURVE_SCALE * (Math.pow(clamped - 1, CURVE_EXPONENT) - CURVE_OFFSET)
+  );
+}
+
+/**
+ * XP required to advance from Level L to Level L + 1.
+ */
+export function xpToNext(level: number): number {
+  const clamped = Math.max(1, Math.min(MAX_LEVEL, Math.floor(level)));
+  if (clamped >= MAX_LEVEL) {
+    return cumXp(MAX_LEVEL) - cumXp(MAX_LEVEL - 1);
+  }
+  return cumXp(clamped + 1) - cumXp(clamped);
+}
+
+/**
+ * Highest Level L (1–100) whose cumXp(L) <= totalXp.
+ */
+export function levelFromXp(totalXp: number): number {
+  const safeXp = Math.max(0, Math.floor(totalXp));
+  let low = 1;
+  let high = MAX_LEVEL;
+
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    if (cumXp(mid) <= safeXp) {
+      low = mid;
+    } else {
+      high = mid - 1;
+    }
+  }
+  return low;
+}
+
+export function getRankTitle(level: number): string {
+  if (level >= 92) return "Mythic";
+  if (level >= 75) return "Warlord";
+  if (level >= 55) return "Legend";
+  if (level >= 35) return "Champion";
+  if (level >= 20) return "Warrior";
   return "Fighter";
 }
 
@@ -63,10 +170,10 @@ function clampScore(value: number): number {
   return Math.max(0, Math.min(100, Math.round(value)));
 }
 
-type LiftPattern = "squat" | "hinge" | "push" | "ohp" | "pull" | "accessory";
+type MainPattern = Exclude<LiftPattern, "accessory">;
 
-const PATTERN_STANDARDS: Record<
-  Exclude<LiftPattern, "accessory">,
+const BARBELL_PATTERN_STANDARDS: Record<
+  MainPattern,
   { ratioAt50: number; ratioAt90: number }
 > = {
   squat: { ratioAt50: 1.5, ratioAt90: 2.0 },
@@ -76,25 +183,19 @@ const PATTERN_STANDARDS: Record<
   pull: { ratioAt50: 0.9, ratioAt90: 1.35 },
 };
 
-function classifyLiftPattern(name: string): LiftPattern {
-  const n = name.toLowerCase();
-  if (/squat|leg press|hack squat|split squat/.test(n)) {
-    return "squat";
-  }
-  if (/deadlift|rdl|hip thrust|good morning/.test(n)) {
-    return "hinge";
-  }
-  if (/overhead press|shoulder press|military press|arnold press|ohp/.test(n)) {
-    return "ohp";
-  }
-  if (/bench|chest press|dip|incline press/.test(n)) {
-    return "push";
-  }
-  if (/pull-up|pullup|chin-up|pulldown|row/.test(n)) {
-    return "pull";
-  }
-  return "accessory";
-}
+const MACHINE_PATTERN_STANDARDS: Record<
+  MainPattern,
+  { ratioAt50: number; ratioAt90: number }
+> = {
+  squat: { ratioAt50: 1.8, ratioAt90: 2.5 },
+  hinge: { ratioAt50: 2.0, ratioAt90: 3.0 },
+  push: { ratioAt50: 1.25, ratioAt90: 1.85 },
+  ohp: { ratioAt50: 0.8, ratioAt90: 1.25 },
+  pull: { ratioAt50: 1.1, ratioAt90: 1.65 },
+};
+
+const LEG_PRESS_STANDARD = { ratioAt50: 3.0, ratioAt90: 4.5 };
+const MACHINE_PATTERN_FACTOR = 0.85;
 
 function scoreRatioAgainstStandard(
   ratio: number,
@@ -119,6 +220,7 @@ interface RawStatScores {
   enduranceScore: number;
   consistencyScore: number;
   powerScore: number;
+  formScore: number;
   best90d1RM: number;
   best90dExerciseName: string | null;
 }
@@ -128,7 +230,8 @@ function computeRawScores(
   safeBodyweight: number
 ): RawStatScores {
   const recent90 = snapshot?.recent90DayExercises ?? [];
-  const patternBestScores = new Map<Exclude<LiftPattern, "accessory">, number>();
+  const barbellBestByPattern = new Map<MainPattern, number>();
+  const machineBestByPattern = new Map<MainPattern, number>();
   let accessoryBestRatio = 0;
   let best90d1RM = 0;
   let best90dExerciseName: string | null = null;
@@ -139,27 +242,60 @@ function computeRawScores(
       best90dExerciseName = ex.exerciseName;
     }
     const ratio = ex.bestConfirmed1RM / safeBodyweight;
-    const pattern = classifyLiftPattern(ex.exerciseName);
-    if (pattern === "accessory") {
+    const meta = resolveExercise(ex.exerciseName);
+
+    if (meta.pattern === "accessory") {
       if (ratio > accessoryBestRatio) {
         accessoryBestRatio = ratio;
       }
+      continue;
+    }
+
+    if (meta.isMachine) {
+      const isLegPress = /leg press/i.test(ex.exerciseName);
+      const std = isLegPress
+        ? LEG_PRESS_STANDARD
+        : MACHINE_PATTERN_STANDARDS[meta.pattern];
+      const machineScore = scoreRatioAgainstStandard(
+        ratio,
+        std.ratioAt50,
+        std.ratioAt90
+      );
+      const curr = machineBestByPattern.get(meta.pattern) ?? 0;
+      if (machineScore > curr) {
+        machineBestByPattern.set(meta.pattern, machineScore);
+      }
     } else {
-      const std = PATTERN_STANDARDS[pattern];
-      const s = scoreRatioAgainstStandard(ratio, std.ratioAt50, std.ratioAt90);
-      const curr = patternBestScores.get(pattern) ?? 0;
-      if (s > curr) {
-        patternBestScores.set(pattern, s);
+      const std = BARBELL_PATTERN_STANDARDS[meta.pattern];
+      const freeScore = scoreRatioAgainstStandard(
+        ratio,
+        std.ratioAt50,
+        std.ratioAt90
+      );
+      const curr = barbellBestByPattern.get(meta.pattern) ?? 0;
+      if (freeScore > curr) {
+        barbellBestByPattern.set(meta.pattern, freeScore);
       }
     }
   }
 
-  const patternScores = Array.from(patternBestScores.values())
+  const combinedPatternScores: number[] = [];
+  const allPatterns: MainPattern[] = ["squat", "hinge", "push", "ohp", "pull"];
+  for (const pattern of allPatterns) {
+    const freeScore = barbellBestByPattern.get(pattern) ?? 0;
+    const machineScore = (machineBestByPattern.get(pattern) ?? 0) * MACHINE_PATTERN_FACTOR;
+    const bestForPattern = Math.max(freeScore, machineScore);
+    if (bestForPattern > 0) {
+      combinedPatternScores.push(bestForPattern);
+    }
+  }
+
+  const topPatternScores = combinedPatternScores
     .sort((a, b) => b - a)
     .slice(0, 4);
   const mainStrengthScore =
-    patternScores.length > 0
-      ? patternScores.reduce((sum, s) => sum + s, 0) / patternScores.length
+    topPatternScores.length > 0
+      ? topPatternScores.reduce((sum, s) => sum + s, 0) / topPatternScores.length
       : 0;
   const accessoryBonus = Math.min(8, (accessoryBestRatio / 0.65) * 8);
   const strengthScore = clampScore(mainStrengthScore + accessoryBonus);
@@ -168,27 +304,30 @@ function computeRawScores(
   const avgDurationMin = snapshot?.rolling8WeekAvgDurationMin ?? 0;
   const setsScore = Math.min(100, (hardSetsPerWeek / 60) * 100);
   const durationScore = Math.min(100, (Math.min(90, avgDurationMin) / 90) * 100);
-  const cardioScore = 0;
-  const enduranceScore = clampScore(
-    0.6 * setsScore + 0.25 * durationScore + 0.15 * cardioScore
-  );
+  const enduranceScore = clampScore(0.7 * setsScore + 0.3 * durationScore);
 
   const adherenceAvg = snapshot?.rolling8WeekAdherenceAvg ?? 0;
   const missedWeeks = snapshot?.rolling8WeekMissedWeeks ?? 0;
   const weeklyStreakWeeks = snapshot?.weeklyStreakWeeks ?? 0;
+  const missPenalty = Math.min(15, missedWeeks * 8);
   const rawConsistency =
-    adherenceAvg * 100 + Math.min(15, weeklyStreakWeeks * 3) - missedWeeks * 15;
+    adherenceAvg * 100 + Math.min(15, weeklyStreakWeeks * 3) - missPenalty;
   const consistencyScore = clampScore(rawConsistency);
 
   const prRatio = snapshot?.rolling8WeekPrRatio ?? 0;
   const volumeTrendScore = snapshot?.rolling8WeekVolumeTrendScore ?? 0;
   const powerScore = clampScore(prRatio * 100 * 0.6 + volumeTrendScore * 0.4);
 
+  const formScore = clampScore(
+    (strengthScore + enduranceScore + consistencyScore + powerScore) / 4
+  );
+
   return {
     strengthScore,
     enduranceScore,
     consistencyScore,
     powerScore,
+    formScore,
     best90d1RM,
     best90dExerciseName,
   };
@@ -205,9 +344,14 @@ export function computeCharacterProgression(
   progress: CharacterProgressData | null | undefined,
   trainingDaysPerWeek = 4,
   unit: WeightUnit = "lb",
-  bodyweightLb = DEFAULT_BODYWEIGHT_LB
+  bodyweightLb?: number | null
 ): CharacterProgression {
-  const safeBodyweight = Math.max(80, bodyweightLb || DEFAULT_BODYWEIGHT_LB);
+  const isDefaultBodyweight = !bodyweightLb || bodyweightLb <= 0;
+  const rawBodyweight = isDefaultBodyweight ? DEFAULT_BODYWEIGHT_LB : bodyweightLb;
+  const safeBodyweight =
+    unit === "kg"
+      ? Math.max(36, Math.round(rawBodyweight / 2.20462))
+      : Math.max(80, Math.round(rawBodyweight));
   const safeTargetDays = Math.max(1, Math.min(7, Math.round(trainingDaysPerWeek)));
   const workoutsLast7Days = progress?.workoutsLast7Days ?? 0;
 
@@ -216,32 +360,19 @@ export function computeCharacterProgression(
     ? computeRawScores(progress.previousWeekSnapshot, safeBodyweight)
     : null;
 
-  const avgStat =
-    (current.strengthScore +
-      current.enduranceScore +
-      current.consistencyScore +
-      current.powerScore) /
-    4;
-  const xpMultiplier = Math.round((1 + (avgStat / 100) * 0.2) * 100) / 100;
+  // Permanent XP: stats never reduce or inflate earned XP
+  const totalXp = Math.max(0, Math.round(progress?.earnedBaseXp ?? 0));
+  const level = levelFromXp(totalXp);
+  const levelFloorXp = cumXp(level);
+  const xpForNextLevel = xpToNext(level);
+  const xpIntoLevel =
+    level >= MAX_LEVEL ? xpForNextLevel : Math.max(0, totalXp - levelFloorXp);
+  const levelProgress =
+    xpForNextLevel > 0 ? Math.min(1, xpIntoLevel / xpForNextLevel) : 0;
 
-  const baseXp = progress?.earnedBaseXp ?? 0;
-  const totalXp = Math.round(baseXp * xpMultiplier);
-
-  let level = 1;
-  let remainingXp = totalXp;
-  let xpForNextLevel = getXpNeededForLevel(level);
-
-  while (level < MAX_LEVEL && remainingXp >= xpForNextLevel) {
-    remainingXp -= xpForNextLevel;
-    level += 1;
-    xpForNextLevel = getXpNeededForLevel(level);
-  }
-
-  if (level >= MAX_LEVEL) {
-    remainingXp = xpForNextLevel;
-  }
-
-  const levelProgress = xpForNextLevel > 0 ? Math.min(1, remainingXp / xpForNextLevel) : 0;
+  const formScore = current.formScore;
+  const formRank = getStatRankLetter(formScore);
+  const formWeeklyDelta = previous ? formScore - previous.formScore : null;
 
   const hardSetsPerWeek = progress?.rolling8WeekHardSetsPerWeek ?? 0;
   const avgDurationMin = progress?.rolling8WeekAvgDurationMin ?? 0;
@@ -253,7 +384,13 @@ export function computeCharacterProgression(
   const strDetail =
     current.best90d1RM > 0 && current.best90dExerciseName
       ? `${shortenLiftName(current.best90dExerciseName)}: ${current.best90d1RM} ${unit}`
-      : "No 90d lifts";
+      : isDefaultBodyweight
+        ? "Using 165 lb default"
+        : "No 90d lifts";
+
+  const bodyweightNote = isDefaultBodyweight
+    ? ` (using ${safeBodyweight} ${unit} default — set your bodyweight in Profile)`
+    : ` (${safeBodyweight} ${unit} bodyweight)`;
 
   const attributes: CharacterAttribute[] = [
     {
@@ -264,7 +401,7 @@ export function computeCharacterProgression(
       rankLetter: getStatRankLetter(current.strengthScore),
       weeklyDelta: previous ? current.strengthScore - previous.strengthScore : null,
       detail: strDetail,
-      howItWorks: `Averages your top 4 movement patterns (squat, hinge, push, pull) over 90 days using confirmed 1RM (sets of 12 reps or less) divided by ${safeBodyweight} ${unit} bodyweight.`,
+      howItWorks: `Averages your top 4 movement patterns (squat, hinge, push, pull) over 90 days using confirmed 1RM divided by bodyweight${bodyweightNote}. Machine lifts use dedicated machine standards.`,
       nextTip:
         current.best90dExerciseName
           ? `Add 5 ${unit} to ${current.best90dExerciseName} or another main lift (12 reps or less) to raise Strength.`
@@ -274,7 +411,7 @@ export function computeCharacterProgression(
     {
       key: "endurance",
       shortLabel: "END",
-      label: "Endurance",
+      label: "Stamina",
       score: current.enduranceScore,
       rankLetter: getStatRankLetter(current.enduranceScore),
       weeklyDelta: previous ? current.enduranceScore - previous.enduranceScore : null,
@@ -283,11 +420,11 @@ export function computeCharacterProgression(
           ? `${Math.round(hardSetsPerWeek)} sets/wk, ${avgDurationMin}m avg`
           : "0 sets/wk",
       howItWorks:
-        "Rolling 8-week work capacity: 60% valid sets/week (target 60), 25% average session duration (capped at 90m), and 15% cardio.",
+        "Rolling 8-week work capacity: 70% valid sets/week (target 60) and 30% average session duration (capped at 90m).",
       nextTip:
         setsGap > 0
-          ? `Add ${Math.min(10, setsGap)} more valid sets per week toward 60/wk to raise Endurance.`
-          : "Maintain 60+ sets/week and steady session length to keep Endurance high.",
+          ? `Add ${Math.min(10, setsGap)} more valid sets per week toward 60/wk to raise Stamina.`
+          : "Maintain 60+ sets/week and steady session length to keep Stamina high.",
       color: "#2563eb",
     },
     {
@@ -299,7 +436,7 @@ export function computeCharacterProgression(
       weeklyDelta: previous ? current.consistencyScore - previous.consistencyScore : null,
       detail: `${workoutsLast7Days}/${safeTargetDays} wk, ${weeklyStreakWeeks}w streak`,
       howItWorks:
-        "Rolling 8-week share of active weeks hitting your training-day goal, plus a weekly streak bonus, minus 15 points per missed past week.",
+        "Rolling 8-week share of active weeks hitting your training-day goal, plus a weekly streak bonus, minus up to 15 points for missed past weeks.",
       nextTip:
         workoutsLast7Days < safeTargetDays
           ? `Complete ${safeTargetDays - workoutsLast7Days} more workout${safeTargetDays - workoutsLast7Days === 1 ? "" : "s"} this week to hit your ${safeTargetDays}-day goal.`
@@ -329,10 +466,12 @@ export function computeCharacterProgression(
     level,
     title: getRankTitle(level),
     totalXp,
-    xpIntoLevel: remainingXp,
+    xpIntoLevel,
     xpForNextLevel,
     levelProgress,
-    xpMultiplier,
+    formScore,
+    formRank,
+    formWeeklyDelta,
     attributes,
   };
 }

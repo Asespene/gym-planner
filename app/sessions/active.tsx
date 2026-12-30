@@ -14,11 +14,21 @@ import {
   Vibration,
   View,
 } from "react-native";
+import { useReducedMotion } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { AdventureRunnerBanner } from "../../components/graal/AdventureRunnerBanner";
 import { OakButton } from "../../components/graal/GraalControls";
 import { PixelIcon } from "../../components/graal/PixelArt";
+import {
+  VictoryScrollData,
+  VictoryScrollModal,
+} from "../../components/graal/VictoryScrollModal";
+import { syncCharacterAchievements } from "../../lib/supabase/achievements";
+import {
+  fetchCharacter,
+  updateCharacterCosmetics,
+} from "../../lib/supabase/characters";
 import { supabase } from "../../lib/supabase/client";
 import {
   fetchVariantOverrides,
@@ -32,6 +42,7 @@ import {
   createActiveWorkoutSession,
   deleteWorkoutSet,
   discardWorkoutSession,
+  fetchCharacterProgressData,
   fetchLastExercisePerformance,
   fetchOpenWorkoutSession,
   fetchWorkoutSessionById,
@@ -39,6 +50,12 @@ import {
   recordWorkoutSet,
   updateWorkoutSet,
 } from "../../lib/supabase/workout_sessions";
+import { isTimedExercise } from "../../src/data/exercises";
+import { AchievementDefinition } from "../../src/modules/rpg/achievements";
+import {
+  computeCharacterProgression,
+  computeSessionXp,
+} from "../../src/modules/rpg/progression";
 import { useWeightUnitStore } from "../../src/modules/settings/useWeightUnitStore";
 import { tokens } from "../../src/theme/tokens";
 
@@ -236,6 +253,29 @@ export default function ActiveSessionScreen() {
   const [restEndsAt, setRestEndsAt] = useState<number | null>(null);
   const [restSecondsLeft, setRestSecondsLeft] = useState(0);
   const weightUnit = useWeightUnitStore((state) => state.unit);
+  const bodyweightLb = useWeightUnitStore((state) => state.bodyweightLb);
+  const reducedMotion = useReducedMotion();
+  const [victoryData, setVictoryData] = useState<VictoryScrollData | null>(null);
+  const [equippedSpriteSkin, setEquippedSpriteSkin] = useState<string | null>(null);
+
+  useEffect(() => {
+    const targetId = activeCharacterId ?? characterId;
+    if (!targetId) {
+      return;
+    }
+    let active = true;
+    void fetchCharacter(targetId)
+      .then((charData) => {
+        if (active) {
+          setEquippedSpriteSkin(charData.equipped_sprite_skin ?? null);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [activeCharacterId, characterId]);
+  const [focusedInputKey, setFocusedInputKey] = useState<string | null>(null);
   const [restJustFinished, setRestJustFinished] = useState(false);
   const [exerciseFilter, setExerciseFilter] = useState<"all" | "remaining" | "done">("all");
 
@@ -561,6 +601,7 @@ export default function ActiveSessionScreen() {
       return;
     }
 
+    const isTimed = isTimedExercise(exercise.exercise_name);
     const currentWeight = currentInputs[exercise.id]?.weight || "0";
     const currentReps = currentInputs[exercise.id]?.reps ?? String(exercise.min_reps);
     const weight = Number(currentWeight);
@@ -568,7 +609,9 @@ export default function ActiveSessionScreen() {
     if (!Number.isFinite(weight) || weight < 0 || !Number.isInteger(reps) || reps < 1) {
       showCrossPlatformAlert(
         "Invalid set data",
-        "Enter a valid non-negative weight and positive whole-number reps."
+        isTimed
+          ? "Enter a valid non-negative weight and positive whole-number seconds."
+          : "Enter a valid non-negative weight and positive whole-number reps."
       );
       return;
     }
@@ -670,12 +713,15 @@ export default function ActiveSessionScreen() {
       return;
     }
 
+    const isTimed = isTimedExercise(editingSet.exerciseName);
     const weight = Number(editWeight || "0");
     const reps = Number(editReps);
     if (!Number.isFinite(weight) || weight < 0 || !Number.isInteger(reps) || reps < 1) {
       showCrossPlatformAlert(
         "Invalid set data",
-        "Enter a valid non-negative weight and positive whole-number reps."
+        isTimed
+          ? "Enter a valid non-negative weight and positive whole-number seconds."
+          : "Enter a valid non-negative weight and positive whole-number reps."
       );
       return;
     }
@@ -754,9 +800,12 @@ export default function ActiveSessionScreen() {
       !Number.isInteger(max) ||
       max < min
     ) {
+      const isTimed = isTimedExercise(trimmed);
       showCrossPlatformAlert(
         "Invalid Targets",
-        "Enter valid sets and reps. Max reps must be at least min reps."
+        isTimed
+          ? "Enter valid sets and seconds. Max seconds must be at least min seconds."
+          : "Enter valid sets and reps. Max reps must be at least min reps."
       );
       return;
     }
@@ -828,8 +877,91 @@ export default function ActiveSessionScreen() {
     isSubmittingWorkoutRef.current = true;
     setIsSubmittingWorkout(true);
     try {
+      const charData = await fetchCharacter(targetCharId).catch(() => null);
+      const targetDays = charData?.training_days ?? 4;
+      const progressOpts = {
+        bodyweightLb: bodyweightLb ?? undefined,
+        unit: weightUnit,
+      };
+      const beforeProgress = await fetchCharacterProgressData(
+        targetCharId,
+        targetDays,
+        progressOpts
+      ).catch(() => null);
+
       await completeWorkoutSession(sessionId);
       setIsFinishConfirmOpen(false);
+
+      const afterProgress = await fetchCharacterProgressData(
+        targetCharId,
+        targetDays,
+        progressOpts
+      ).catch(() => null);
+
+      if (afterProgress) {
+        const beforeProgression = computeCharacterProgression(
+          beforeProgress,
+          targetDays,
+          weightUnit,
+          bodyweightLb ?? undefined
+        );
+        const afterProgression = computeCharacterProgression(
+          afterProgress,
+          targetDays,
+          weightUnit,
+          bodyweightLb ?? undefined
+        );
+        const newlyUnlocked = await syncCharacterAchievements(
+          targetCharId,
+          afterProgress,
+          afterProgression
+        ).catch(() => []);
+
+        const loggedExerciseCount = Object.values(loggedHistory).filter(
+          (sets) => sets.length > 0
+        ).length;
+        const isFirstToday =
+          !beforeProgress || afterProgress.xpWorkoutDays > beforeProgress.xpWorkoutDays;
+        const baseSessionXp = computeSessionXp({
+          validSetCount: totalLoggedSetsCount,
+          isFirstWorkoutToday: isFirstToday,
+        });
+        const actualXpDelta = beforeProgress
+          ? Math.max(0, afterProgress.earnedBaseXp - beforeProgress.earnedBaseXp)
+          : baseSessionXp.totalXp;
+        const extraXp = Math.max(0, actualXpDelta - baseSessionXp.totalXp);
+        const prCount = Math.max(
+          0,
+          afterProgress.rolling8WeekPrCount - (beforeProgress?.rolling8WeekPrCount ?? 0)
+        );
+        const inferredPrXp = Math.min(extraXp, prCount * 100);
+        const afterPrExtra = Math.max(0, extraXp - inferredPrXp);
+        const streakIncreased =
+          afterProgress.weeklyStreakWeeks > (beforeProgress?.weeklyStreakWeeks ?? 0);
+        const inferredStreakXp = streakIncreased
+          ? Math.min(afterPrExtra, 100 + 20 * Math.min(afterProgress.weeklyStreakWeeks, 10))
+          : 0;
+        const inferredFreshXp = Math.max(0, afterPrExtra - inferredStreakXp);
+
+        setVictoryData({
+          routineName: activeRoutineName || "Workout",
+          totalSets: totalLoggedSetsCount,
+          exerciseCount: Math.max(1, loggedExerciseCount),
+          elapsedLabel: workoutStartedAt ? elapsedLabel : "00m 00s",
+          xpBreakdown: {
+            ...baseSessionXp,
+            freshExerciseXp: inferredFreshXp,
+            prXp: inferredPrXp,
+            weeklyStreakXp: inferredStreakXp,
+            totalXp: Math.max(baseSessionXp.totalXp, actualXpDelta),
+          },
+          previousLevel: beforeProgression.level,
+          progression: afterProgression,
+          newlyUnlocked,
+        });
+        return;
+      }
+
       router.replace({
         pathname: "/characters/[id]",
         params: { id: targetCharId },
@@ -843,6 +975,35 @@ export default function ActiveSessionScreen() {
     } finally {
       isSubmittingWorkoutRef.current = false;
       setIsSubmittingWorkout(false);
+    }
+  }
+
+  async function handleEquipVictoryReward(achievement: AchievementDefinition) {
+    const targetCharId = activeCharacterId ?? characterId;
+    if (!targetCharId || !achievement.rewardId) {
+      return;
+    }
+    if (achievement.rewardType === "sprite_skin") {
+      await updateCharacterCosmetics(targetCharId, {
+        equipped_sprite_skin: achievement.rewardId,
+      });
+    } else if (achievement.rewardType === "scroll_skin") {
+      await updateCharacterCosmetics(targetCharId, {
+        equipped_scroll_skin: achievement.rewardId,
+      });
+    }
+  }
+
+  function handleContinueFromVictory() {
+    const targetCharId = activeCharacterId ?? characterId;
+    setVictoryData(null);
+    if (targetCharId) {
+      router.replace({
+        pathname: "/characters/[id]",
+        params: { id: targetCharId },
+      });
+    } else {
+      router.back();
     }
   }
 
@@ -914,6 +1075,7 @@ export default function ActiveSessionScreen() {
             totalSets={totalPlannedSetsCount}
             restSecondsLeft={restSecondsLeft}
             restJustFinished={restJustFinished}
+            equippedSpriteSkin={equippedSpriteSkin}
             onStartRest={startRestTimer}
             onAdjustRest={adjustRestTimer}
             onSkipRest={skipRestTimer}
@@ -1001,10 +1163,12 @@ export default function ActiveSessionScreen() {
               ) : (
                 <View style={styles.slipsList}>
                   {visibleExercises.map((exercise, idx) => {
+                    const isTimed = isTimedExercise(exercise.exercise_name);
                     const history = loggedHistory[exercise.id] ?? [];
                     const currentSetNumber = history.length + 1;
                     const isAllSetsCompleted = history.length >= exercise.target_sets;
-                    const activeWeight = currentInputs[exercise.id]?.weight ?? "";
+                    const activeWeight =
+                      currentInputs[exercise.id]?.weight ?? (isTimed ? "0" : "");
                     const activeReps =
                       currentInputs[exercise.id]?.reps ?? String(exercise.min_reps);
                     const baseline = baselines[exercise.id];
@@ -1111,7 +1275,7 @@ export default function ActiveSessionScreen() {
 
                           <Text style={styles.exerciseTarget}>
                             Target: {exercise.target_sets} sets × {exercise.min_reps}–
-                            {exercise.max_reps} reps
+                            {exercise.max_reps} {isTimed ? "sec" : "reps"}
                           </Text>
 
                           {/* Logged Sets Chips (Tap to Edit or Delete) */}
@@ -1133,7 +1297,12 @@ export default function ActiveSessionScreen() {
                                     accessibilityLabel={`Edit set ${index + 1} of ${exercise.exercise_name}`}
                                   >
                                     <Text style={styles.historyChipText}>
-                                      #{index + 1}: {set.weight} {weightUnit} × {set.reps}
+                                      #{index + 1}:{" "}
+                                      {isTimed
+                                        ? Number(set.weight) > 0
+                                          ? `${set.weight} ${weightUnit} × ${set.reps}s`
+                                          : `${set.reps}s`
+                                        : `${set.weight} ${weightUnit} × ${set.reps}`}
                                     </Text>
                                   </Pressable>
                                 ))}
@@ -1166,8 +1335,11 @@ export default function ActiveSessionScreen() {
                                   </Text>
                                 ) : previousSet ? (
                                   <Text style={styles.lastTimeVal}>
-                                    {previousSet.weight_used} {weightUnit} ×{" "}
-                                    {previousSet.reps_completed} reps
+                                    {isTimed
+                                      ? previousSet.weight_used > 0
+                                        ? `${previousSet.weight_used} ${weightUnit} × ${previousSet.reps_completed} sec`
+                                        : `${previousSet.reps_completed} sec`
+                                      : `${previousSet.weight_used} ${weightUnit} × ${previousSet.reps_completed} reps`}
                                     {baselineDate ? ` (${baselineDate})` : ""}
                                   </Text>
                                 ) : (
@@ -1183,7 +1355,13 @@ export default function ActiveSessionScreen() {
                                   <Text style={styles.inputFieldLabel}>
                                     Weight ({weightUnit})
                                   </Text>
-                                  <View style={styles.darkInputTrough}>
+                                  <View
+                                    style={[
+                                      styles.darkInputTrough,
+                                      focusedInputKey === `${exercise.id}-weight` &&
+                                        styles.darkInputTroughFocused,
+                                    ]}
+                                  >
                                     <TextInput
                                       style={[
                                         styles.darkTextInput,
@@ -1195,6 +1373,14 @@ export default function ActiveSessionScreen() {
                                       placeholderTextColor={tokens.colors.text.mutedOnDark}
                                       keyboardType="numeric"
                                       value={activeWeight}
+                                      onFocus={() =>
+                                        setFocusedInputKey(`${exercise.id}-weight`)
+                                      }
+                                      onBlur={() =>
+                                        setFocusedInputKey((curr) =>
+                                          curr === `${exercise.id}-weight` ? null : curr
+                                        )
+                                      }
                                       onChangeText={(weight) =>
                                         setCurrentInputs((previous) => ({
                                           ...previous,
@@ -1212,8 +1398,16 @@ export default function ActiveSessionScreen() {
                                 </View>
 
                                 <View style={styles.inputCol}>
-                                  <Text style={styles.inputFieldLabel}>Reps</Text>
-                                  <View style={styles.darkInputTrough}>
+                                  <Text style={styles.inputFieldLabel}>
+                                    {isTimed ? "Seconds" : "Reps"}
+                                  </Text>
+                                  <View
+                                    style={[
+                                      styles.darkInputTrough,
+                                      focusedInputKey === `${exercise.id}-reps` &&
+                                        styles.darkInputTroughFocused,
+                                    ]}
+                                  >
                                     <TextInput
                                       style={[
                                         styles.darkTextInput,
@@ -1225,6 +1419,14 @@ export default function ActiveSessionScreen() {
                                       placeholderTextColor={tokens.colors.text.mutedOnDark}
                                       keyboardType="numeric"
                                       value={activeReps}
+                                      onFocus={() =>
+                                        setFocusedInputKey(`${exercise.id}-reps`)
+                                      }
+                                      onBlur={() =>
+                                        setFocusedInputKey((curr) =>
+                                          curr === `${exercise.id}-reps` ? null : curr
+                                        )
+                                      }
                                       onChangeText={(reps) =>
                                         setCurrentInputs((previous) => ({
                                           ...previous,
@@ -1234,7 +1436,7 @@ export default function ActiveSessionScreen() {
                                           },
                                         }))
                                       }
-                                      accessibilityLabel={`Reps for set ${currentSetNumber} of ${exercise.exercise_name}`}
+                                      accessibilityLabel={`${isTimed ? "Seconds" : "Reps"} for set ${currentSetNumber} of ${exercise.exercise_name}`}
                                     />
                                   </View>
                                 </View>
@@ -1334,7 +1536,7 @@ export default function ActiveSessionScreen() {
       <Modal
         visible={editingSet !== null}
         transparent
-        animationType="fade"
+        animationType={reducedMotion ? "none" : "fade"}
         onRequestClose={() => {
           if (!isUpdatingSet) {
             setEditingSet(null);
@@ -1367,7 +1569,9 @@ export default function ActiveSessionScreen() {
                 </View>
               </View>
               <View style={styles.inputCol}>
-                <Text style={styles.inputFieldLabel}>Reps</Text>
+                <Text style={styles.inputFieldLabel}>
+                  {editingSet && isTimedExercise(editingSet.exerciseName) ? "Seconds" : "Reps"}
+                </Text>
                 <View style={styles.darkInputTrough}>
                   <TextInput
                     style={[
@@ -1419,7 +1623,7 @@ export default function ActiveSessionScreen() {
       <Modal
         visible={isAddExerciseOpen}
         transparent
-        animationType="fade"
+        animationType={reducedMotion ? "none" : "fade"}
         onRequestClose={() => setIsAddExerciseOpen(false)}
       >
         <KeyboardAvoidingView
@@ -1464,7 +1668,9 @@ export default function ActiveSessionScreen() {
                 </View>
               </View>
               <View style={styles.inputCol}>
-                <Text style={styles.inputFieldLabel}>Min Reps</Text>
+                <Text style={styles.inputFieldLabel}>
+                  {isTimedExercise(newExerciseName) ? "Min Sec" : "Min Reps"}
+                </Text>
                 <View style={styles.darkInputTrough}>
                   <TextInput
                     style={[
@@ -1478,7 +1684,9 @@ export default function ActiveSessionScreen() {
                 </View>
               </View>
               <View style={styles.inputCol}>
-                <Text style={styles.inputFieldLabel}>Max Reps</Text>
+                <Text style={styles.inputFieldLabel}>
+                  {isTimedExercise(newExerciseName) ? "Max Sec" : "Max Reps"}
+                </Text>
                 <View style={styles.darkInputTrough}>
                   <TextInput
                     style={[
@@ -1515,7 +1723,7 @@ export default function ActiveSessionScreen() {
       <Modal
         visible={isFinishConfirmOpen}
         transparent
-        animationType="fade"
+        animationType={reducedMotion ? "none" : "fade"}
         onRequestClose={() => {
           if (!isSubmittingWorkout) {
             setIsFinishConfirmOpen(false);
@@ -1590,7 +1798,7 @@ export default function ActiveSessionScreen() {
       <Modal
         visible={isDiscardConfirmOpen}
         transparent
-        animationType="fade"
+        animationType={reducedMotion ? "none" : "fade"}
         onRequestClose={() => {
           if (!isDiscardingWorkout) {
             setIsDiscardConfirmOpen(false);
@@ -1624,6 +1832,13 @@ export default function ActiveSessionScreen() {
           </View>
         </View>
       </Modal>
+      {/* Post-Workout Victory Scroll Modal */}
+      <VictoryScrollModal
+        visible={victoryData !== null}
+        data={victoryData}
+        onEquipReward={handleEquipVictoryReward}
+        onContinue={handleContinueFromVictory}
+      />
     </SafeAreaView>
   );
 }
@@ -1967,6 +2182,9 @@ const styles = StyleSheet.create({
     borderColor: tokens.colors.hardware.pixelInk,
     justifyContent: "center",
     paddingHorizontal: tokens.spacing.sm,
+  },
+  darkInputTroughFocused: {
+    borderColor: tokens.colors.semantic.gralatGold,
   },
   darkTextInput: {
     fontFamily: tokens.typography.fonts.body,

@@ -148,7 +148,8 @@ export function WeeklyRealmMap({ trainingDays, stops }: WeeklyRealmMapProps) {
   }
 
   return (
-    <View style={styles.tatteredMapWrap}>
+    <View style={styles.mapSectionWrap}>
+      <View style={styles.tatteredMapWrap}>
       <View style={styles.tatteredMapCanvas}>
         {/* Aged parchment bevel edges */}
         <View style={styles.mapTopBevel} accessibilityElementsHidden />
@@ -342,6 +343,23 @@ export function WeeklyRealmMap({ trainingDays, stops }: WeeklyRealmMapProps) {
         style={[styles.tatterCorner, { bottom: 0, right: 0 }]}
         accessibilityElementsHidden
       />
+      </View>
+
+      {/* Separate Compact Legend Under Bottom-Right of the Map */}
+      <View style={styles.mapBottomLegendPill}>
+        <View style={styles.legendItem}>
+          <PixelYinYangOrb tone="completed" pixelSize={1} />
+          <Text style={styles.legendText}>Done</Text>
+        </View>
+        <View style={styles.legendItem}>
+          <PixelYinYangOrb tone="heart" pixelSize={1} />
+          <Text style={styles.legendText}>Plan</Text>
+        </View>
+        <View style={styles.legendItem}>
+          <PixelYinYangOrb tone="empty" pixelSize={1} />
+          <Text style={styles.legendText}>Rest</Text>
+        </View>
+      </View>
     </View>
   );
 }
@@ -843,5 +861,33 @@ const styles = StyleSheet.create({
     height: 24,
     alignItems: "center",
     justifyContent: "center",
+  },
+  mapSectionWrap: {
+    width: "100%",
+    gap: tokens.spacing.xs + 2,
+  },
+  mapBottomLegendPill: {
+    alignSelf: "flex-end",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: tokens.spacing.sm,
+    backgroundColor: tokens.colors.surfaces.hudBase,
+    borderWidth: tokens.borders.frameThinWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    paddingHorizontal: tokens.spacing.sm,
+    paddingVertical: 4,
+    ...tokens.elevation.flat,
+  },
+  legendItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+  },
+  legendText: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: 10,
+    lineHeight: 13,
+    fontWeight: "600",
+    color: tokens.colors.text.onDark,
   },
 });

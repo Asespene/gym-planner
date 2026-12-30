@@ -7,6 +7,9 @@ export interface Character {
     goal: string | null;
     training_days: number;
     image_url: string | null;
+    equipped_sprite_skin?: string | null;
+    equipped_scroll_skin?: string | null;
+    equipped_pet_id?: string | null;
     created_at: string;
     updated_at: string;
 }
@@ -85,6 +88,28 @@ export async function fetchCharacter(characterId: string): Promise<Character> {
         return data as Character;
     } catch (error) {
         console.error("Error in fetching the one character", error);
+        throw error;
+    }
+}
+
+export async function updateCharacterCosmetics(
+    characterId: string,
+    input: {
+        equipped_sprite_skin?: string | null;
+        equipped_scroll_skin?: string | null;
+    }
+): Promise<void> {
+    if (!characterId) {
+        throw new Error("A valid characterId is needed");
+    }
+
+    const { error } = await supabase
+        .from("characters")
+        .update(input)
+        .eq("id", characterId);
+
+    if (error) {
+        console.error("Failed to update character cosmetics:", error);
         throw error;
     }
 }

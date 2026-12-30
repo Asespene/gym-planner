@@ -1,6 +1,7 @@
 import { type ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
+import { computeSessionXp } from "../../src/modules/rpg/progression";
 import { tokens } from "../../src/theme/tokens";
 import { OakButton } from "./GraalControls";
 import { getGralatTierForLevel } from "./GraalHudElements";
@@ -27,12 +28,14 @@ export function getQuestSymbolForDay(date: Date = new Date()): PixelIconName {
 }
 
 /**
- * Matches src/modules/rpg/progression.ts daily XP formula:
- * up to 30 sets * 10 XP + 50 XP daily workout completion bonus.
+ * Shared with src/modules/rpg/progression.ts computeSessionXp:
+ * first 20 valid sets * 10 XP, 21+ * 5 XP, plus 50 XP daily workout completion bonus.
  */
 export function computeWorkoutXpReward(totalSets: number): number {
-  const clampedSets = Math.max(0, Math.min(30, Math.round(totalSets)));
-  return clampedSets * 10 + 50;
+  return computeSessionXp({
+    validSetCount: totalSets,
+    isFirstWorkoutToday: true,
+  }).totalXp;
 }
 
 interface QuestBoardFrameProps {
@@ -411,7 +414,7 @@ export function QuestScroll({
             <View style={styles.xpTag}>
               <PixelGralat color={levelTier.gem} pixelSize={1} />
               <Text style={[styles.xpTagText, tokens.typography.crispPixelText]}>
-                +{xpReward} XP
+                at least +{xpReward} XP
               </Text>
             </View>
           ) : null}

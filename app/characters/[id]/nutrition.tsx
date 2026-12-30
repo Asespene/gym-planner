@@ -11,6 +11,7 @@ import {
 } from "react-native";
 
 import {
+  buildDossierBookmarks,
   type DossierBookmarkItem,
   DossierBookShell,
 } from "../../../components/graal/DossierBook";
@@ -109,73 +110,13 @@ export default function CharacterNutritionScreen() {
   );
 
   const bookmarks = useMemo<DossierBookmarkItem[]>(
-    () => [
-      {
-        id: "plan",
-        label: "Plan",
-        sub: "Schedule",
-        icon: "calendar",
-        ribbonBg: tokens.colors.surfaces.meadowBase,
-        ribbonLeft: tokens.colors.surfaces.meadowLight,
-        ribbonRight: tokens.colors.surfaces.meadowDeep,
-        textColor: tokens.colors.text.onDark,
-        subColor: tokens.colors.semantic.gralatGreenLight,
-        iconColor: tokens.colors.semantic.gralatGreenLight,
-        height: 78,
-        pageDepth: 0,
-        onPress: () => router.replace(`/characters/${characterId ?? ""}/plan`),
-      },
-      {
-        id: "history",
-        label: "Log",
-        sub: "History",
-        icon: "sword",
-        ribbonBg: tokens.colors.rarity.blueShade,
-        ribbonLeft: tokens.colors.semantic.pondBlue,
-        ribbonRight: tokens.colors.rarity.blueDeep,
-        textColor: tokens.colors.text.onDark,
-        subColor: tokens.colors.semantic.pondBlueLight,
-        iconColor: tokens.colors.semantic.pondBlueLight,
-        height: 88,
-        pageDepth: 2,
-        onPress: () => router.replace(`/characters/${characterId ?? ""}/history`),
-      },
-      {
-        id: "progress",
-        label: "PRs",
-        sub: "Records",
-        icon: "trophy",
-        ribbonBg: tokens.colors.surfaces.oakBase,
-        ribbonLeft: tokens.colors.surfaces.oakLight,
-        ribbonRight: tokens.colors.surfaces.oakDark,
-        textColor: tokens.colors.text.onLight,
-        subColor: tokens.colors.text.onLight,
-        iconColor: tokens.colors.semantic.gralatGold,
-        height: 82,
-        pageDepth: 1,
-        onPress: () =>
-          router.replace({
-            pathname: "/characters/[id]/progress",
-            params: { id: characterId ?? "" },
-          }),
-      },
-      {
-        id: "tools",
-        label: "Tools",
-        sub: "More",
-        icon: "shield",
-        ribbonBg: tokens.colors.rarity.redShade,
-        ribbonLeft: tokens.colors.semantic.heartRed,
-        ribbonRight: tokens.colors.rarity.redDeep,
-        textColor: tokens.colors.text.onDark,
-        subColor: tokens.colors.semantic.heartRedLight,
-        iconColor: tokens.colors.semantic.heartRedLight,
-        height: 84,
-        pageDepth: 3,
-        onPress: () => setIsMoreToolsOpen(true),
-      },
-    ],
-    [characterId, router]
+    () =>
+      buildDossierBookmarks({
+        toolOrder,
+        onSelectTool: handleOpenTool,
+        onOpenMoreTools: () => setIsMoreToolsOpen(true),
+      }),
+    [handleOpenTool, toolOrder]
   );
 
   const [selectedDate, setSelectedDate] = useState<Date>(() => new Date());
@@ -476,9 +417,15 @@ export default function CharacterNutritionScreen() {
       <DossierBookShell
         title="NUTRITION"
         subtitle={character?.name ? `${character.name} — ${dateTitle}` : dateTitle}
-        activeBookmark="tools"
-        onBack={() => router.back()}
-        backAccessibilityLabel="Back to overview"
+        activeBookmark="nutrition"
+        topLeftVariant="overview"
+        onBack={() =>
+          router.replace({
+            pathname: "/characters/[id]",
+            params: { id: characterId ?? "" },
+          })
+        }
+        backAccessibilityLabel="Go to main profile overview"
         bookmarks={bookmarks}
         ruledLineCount={26}
         rightStamp={

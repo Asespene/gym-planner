@@ -11,9 +11,10 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 
+import { getSpriteSkinById } from "../../src/modules/rpg/achievements";
 import { tokens } from "../../src/theme/tokens";
 import { PixelIcon, PixelSprite, PixelStarGlint } from "./PixelArt";
-import { SLIME_SPRITES } from "./pixelSprites";
+import { SLIME_SPRITES, TENSURA_SLIME_SPRITES } from "./pixelSprites";
 
 export const HERO_RUN_FRAME_A: readonly string[] = [
   "......KKKKKKKK......",
@@ -213,6 +214,7 @@ export interface AdventureRunnerBannerProps {
   onAdjustRest?: (deltaSeconds: number) => void;
   onSkipRest: () => void;
   onDismissRestDone?: () => void;
+  equippedSpriteSkin?: string | null;
 }
 
 function SceneryTile({ variant }: { variant: number }) {
@@ -268,6 +270,7 @@ export function AdventureRunnerBanner({
   restSecondsLeft,
   restJustFinished = false,
   characterSprite = "slime",
+  equippedSpriteSkin,
   onStartRest,
   onAdjustRest,
   onSkipRest,
@@ -275,6 +278,7 @@ export function AdventureRunnerBanner({
 }: AdventureRunnerBannerProps) {
   const reducedMotion = useReducedMotion();
   const [walkFrame, setWalkFrame] = useState(0);
+  const [isStageCollapsed, setIsStageCollapsed] = useState(false);
   const scrollX = useSharedValue(0);
 
   const isResting = restSecondsLeft > 0;
@@ -332,15 +336,37 @@ export function AdventureRunnerBanner({
   }, [characterSprite, isResting, reducedMotion]);
 
   const activeFrame = reducedMotion ? 0 : walkFrame;
+  const resolvedSkin = equippedSpriteSkin
+    ? getSpriteSkinById(equippedSpriteSkin)
+    : null;
+  const isTensura = resolvedSkin?.spriteSet === "tensura";
+  const slimeSpriteBank = isTensura ? TENSURA_SLIME_SPRITES : SLIME_SPRITES;
+  const slimeFrameObj = isResting
+    ? activeFrame === 0
+      ? slimeSpriteBank.restA
+      : slimeSpriteBank.restB
+    : activeFrame === 0
+      ? slimeSpriteBank.hopA
+      : slimeSpriteBank.hopB;
+
+  const slimeCustomPalette =
+    !isTensura && resolvedSkin
+      ? {
+          K: tokens.colors.hardware.pixelInk,
+          D: resolvedSkin.deep,
+          S: resolvedSkin.shade,
+          B: resolvedSkin.main,
+          L: resolvedSkin.light,
+          W: tokens.colors.text.onDark,
+        }
+      : slimeFrameObj.palette;
+
   const activeSprite =
     characterSprite === "slime"
-      ? isResting
-        ? activeFrame === 0
-          ? SLIME_SPRITES.restA
-          : SLIME_SPRITES.restB
-        : activeFrame === 0
-          ? SLIME_SPRITES.hopA
-          : SLIME_SPRITES.hopB
+      ? {
+          rows: slimeFrameObj.rows,
+          palette: slimeCustomPalette,
+        }
       : {
           rows: isResting
             ? activeFrame === 0
@@ -379,9 +405,24 @@ export function AdventureRunnerBanner({
         </View>
 
         <View style={styles.hudRightCol}>
-          <Text style={[styles.elapsedClock, tokens.typography.crispPixelText]}>
-            {elapsedLabel}
-          </Text>
+          <View style={styles.hudClockToggleRow}>
+            <Text style={[styles.elapsedClock, tokens.typography.crispPixelText]}>
+              {elapsedLabel}
+            </Text>
+            <Pressable
+              onPress={() => setIsStageCollapsed((prev) => !prev)}
+              accessibilityRole="button"
+              accessibilityLabel={isStageCollapsed ? "Show walking scene" : "Hide walking scene"}
+              style={({ pressed }) => [
+                styles.stageToggleChip,
+                pressed && styles.stageToggleChipPressed,
+              ]}
+            >
+              <Text style={[styles.stageToggleText, tokens.typography.crispPixelText]}>
+                {isStageCollapsed ? "Show" : "Hide"}
+              </Text>
+            </Pressable>
+          </View>
           <Text style={styles.setsCountText}>
             {completedSets}/{totalSets} sets ({pct}%)
           </Text>
@@ -389,6 +430,7 @@ export function AdventureRunnerBanner({
       </View>
 
       {/* Side-Scrolling Pixel Adventure Stage */}
+      {!isStageCollapsed ? (
       <View style={styles.runnerViewport}>
         {/* Starry sky backdrop */}
         <View style={styles.skyTop} accessibilityElementsHidden />
@@ -437,6 +479,7 @@ export function AdventureRunnerBanner({
           </Text>
         </View>
       </View>
+      ) : null}
 
       {/* 16-Segment Workout Completion Bar with Moving Stick-Figure & Finish Flag */}
       <View style={styles.progressTrackRow}>
@@ -644,6 +687,28 @@ const styles = StyleSheet.create({
   hudRightCol: {
     alignItems: "flex-end",
     gap: 1,
+  },
+  hudClockToggleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: tokens.spacing.xs + 2,
+  },
+  stageToggleChip: {
+    backgroundColor: tokens.colors.surfaces.hudRaised,
+    borderWidth: 1,
+    borderColor: tokens.colors.hardware.trimOak,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  stageToggleChipPressed: {
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+  },
+  stageToggleText: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: 10,
+    lineHeight: 14,
+    fontWeight: "700",
+    color: tokens.colors.text.mutedOnDark,
   },
   elapsedClock: {
     fontFamily: tokens.typography.fonts.display,

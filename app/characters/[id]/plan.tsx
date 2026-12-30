@@ -21,6 +21,7 @@ import {
     PickedExercisePayload,
 } from "../../../components/ExercisePickerModal";
 import {
+    buildDossierBookmarks,
     type DossierBookmarkItem,
     DossierBookShell,
 } from "../../../components/graal/DossierBook";
@@ -48,7 +49,11 @@ import {
     updateRoutineDayAssignment,
     upsertRoutineVariantOverride,
 } from "../../../lib/supabase/workout_plans";
-import { SET_REP_PRESETS } from "../../../src/data/exercises";
+import {
+    formatExerciseRange,
+    isTimedExercise,
+    SET_REP_PRESETS,
+} from "../../../src/data/exercises";
 import { CharacterToolId } from "../../../src/modules/tools/registry";
 import {
     getRecentToolOrder,
@@ -159,76 +164,6 @@ export default function PlanDashBoard() {
         setActiveDayIndex(clamped);
     }, []);
 
-    const bookmarks = useMemo<DossierBookmarkItem[]>(() => {
-        const planShort = dashboardData?.plan.name ?? "Plan";
-        return [
-            {
-                id: "plan",
-                label: "Plan",
-                sub: planShort,
-                icon: "calendar",
-                ribbonBg: tokens.colors.surfaces.meadowBase,
-                ribbonLeft: tokens.colors.surfaces.meadowLight,
-                ribbonRight: tokens.colors.surfaces.meadowDeep,
-                textColor: tokens.colors.text.onDark,
-                subColor: tokens.colors.semantic.gralatGreenLight,
-                iconColor: tokens.colors.semantic.gralatGreenLight,
-                height: 98,
-                pageDepth: 0,
-                onPress: () => {},
-            },
-            {
-                id: "history",
-                label: "Log",
-                sub: "History",
-                icon: "sword",
-                ribbonBg: tokens.colors.rarity.blueShade,
-                ribbonLeft: tokens.colors.semantic.pondBlue,
-                ribbonRight: tokens.colors.rarity.blueDeep,
-                textColor: tokens.colors.text.onDark,
-                subColor: tokens.colors.semantic.pondBlueLight,
-                iconColor: tokens.colors.semantic.pondBlueLight,
-                height: 112,
-                pageDepth: 2,
-                onPress: () => router.replace(`/characters/${characterId ?? ""}/history`),
-            },
-            {
-                id: "progress",
-                label: "PRs",
-                sub: "Records",
-                icon: "trophy",
-                ribbonBg: tokens.colors.surfaces.oakBase,
-                ribbonLeft: tokens.colors.surfaces.oakLight,
-                ribbonRight: tokens.colors.surfaces.oakDark,
-                textColor: tokens.colors.text.onLight,
-                subColor: tokens.colors.text.onLight,
-                iconColor: tokens.colors.semantic.gralatGold,
-                height: 102,
-                pageDepth: 1,
-                onPress: () =>
-                    router.replace({
-                        pathname: "/characters/[id]/progress",
-                        params: { id: characterId ?? "" },
-                    }),
-            },
-            {
-                id: "tools",
-                label: "Tools",
-                sub: "More",
-                icon: "shield",
-                ribbonBg: tokens.colors.rarity.redShade,
-                ribbonLeft: tokens.colors.semantic.heartRed,
-                ribbonRight: tokens.colors.rarity.redDeep,
-                textColor: tokens.colors.text.onDark,
-                subColor: tokens.colors.semantic.heartRedLight,
-                iconColor: tokens.colors.semantic.heartRedLight,
-                height: 106,
-                pageDepth: 3,
-                onPress: () => setIsMoreToolsOpen(true),
-            },
-        ];
-    }, [characterId, dashboardData, router]);
-
     const [isMoreToolsOpen, setIsMoreToolsOpen] = useState(false);
     const recentByCharacter = useToolOrderStore((state) => state.recentByCharacter);
     const recordToolUse = useToolOrderStore((state) => state.recordToolUse);
@@ -253,8 +188,14 @@ export default function PlanDashBoard() {
                         params: { id: characterId ?? "" },
                     });
                     return;
+                case "achievements":
+                    router.replace({
+                        pathname: "/characters/[id]/achievements",
+                        params: { id: characterId ?? "" },
+                    });
+                    return;
                 case "nutrition":
-                    router.push({
+                    router.replace({
                         pathname: "/characters/[id]/nutrition",
                         params: { id: characterId ?? "" },
                     });
@@ -263,6 +204,18 @@ export default function PlanDashBoard() {
         },
         [characterId, recordToolUse, router]
     );
+
+    const bookmarks = useMemo<DossierBookmarkItem[]>(() => {
+        const planShort = dashboardData?.plan.name ?? "Plan";
+        return buildDossierBookmarks({
+            toolOrder,
+            onSelectTool: handleOpenTool,
+            onOpenMoreTools: () => setIsMoreToolsOpen(true),
+            subOverrides: {
+                plan: planShort,
+            },
+        });
+    }, [dashboardData?.plan.name, handleOpenTool, toolOrder]);
 
     const loadPlan = useCallback(async (showLoading = true) => {
         if (!characterId) {
@@ -896,7 +849,13 @@ export default function PlanDashBoard() {
                 title="WORKOUT PLAN"
                 subtitle="Loading..."
                 activeBookmark="plan"
-                onBack={() => router.back()}
+                topLeftVariant="overview"
+                onBack={() =>
+                    router.replace({
+                        pathname: "/characters/[id]",
+                        params: { id: characterId ?? "" },
+                    })
+                }
                 bookmarks={bookmarks}
             >
                 <Stack.Screen options={{ headerShown: false }} />
@@ -915,7 +874,13 @@ export default function PlanDashBoard() {
                 title="WORKOUT PLAN"
                 subtitle="Unavailable"
                 activeBookmark="plan"
-                onBack={() => router.back()}
+                topLeftVariant="overview"
+                onBack={() =>
+                    router.replace({
+                        pathname: "/characters/[id]",
+                        params: { id: characterId ?? "" },
+                    })
+                }
                 bookmarks={bookmarks}
             >
                 <Stack.Screen options={{ headerShown: false }} />
@@ -935,7 +900,13 @@ export default function PlanDashBoard() {
                 title="WORKOUT PLAN"
                 subtitle="No Active Plan"
                 activeBookmark="plan"
-                onBack={() => router.back()}
+                topLeftVariant="overview"
+                onBack={() =>
+                    router.replace({
+                        pathname: "/characters/[id]",
+                        params: { id: characterId ?? "" },
+                    })
+                }
                 bookmarks={bookmarks}
             >
                 <Stack.Screen options={{ headerShown: false }} />
@@ -988,8 +959,14 @@ export default function PlanDashBoard() {
                 title="WORKOUT PLAN"
                 subtitle="Weekly Schedule"
                 activeBookmark="plan"
-                onBack={() => router.back()}
-                backAccessibilityLabel="Back to overview"
+                topLeftVariant="overview"
+                onBack={() =>
+                    router.replace({
+                        pathname: "/characters/[id]",
+                        params: { id: characterId ?? "" },
+                    })
+                }
+                backAccessibilityLabel="Go to main profile overview"
                 bookmarks={bookmarks}
                 ruledLineCount={26}
                 rightStamp={
@@ -1241,7 +1218,12 @@ export default function PlanDashBoard() {
                                     <View style={styles.routineStatCell}>
                                         <View style={styles.routineStatTop}>
                                             <PixelIcon
-                                                name="shield"
+                                                name={
+                                                    assignedVariant ||
+                                                    assignedRoutine.routine_variants.length > 0
+                                                        ? "shield"
+                                                        : "calendar"
+                                                }
                                                 color={tokens.colors.semantic.pondBlueLight}
                                                 pixelSize={1}
                                             />
@@ -1252,13 +1234,20 @@ export default function PlanDashBoard() {
                                                 ]}
                                                 numberOfLines={1}
                                             >
-                                                {assignedVariant ? assignedVariant.name : "Base"}
+                                                {assignedVariant
+                                                    ? assignedVariant.name
+                                                    : assignedRoutine.routine_variants.length > 0
+                                                      ? "Base"
+                                                      : `~${Math.max(15, totalSets * 3)}m`}
                                             </Text>
                                         </View>
                                         <Text style={styles.routineStatLabel}>
                                             {swappedCount > 0
                                                 ? `${swappedCount} swapped`
-                                                : "Version"}
+                                                : assignedVariant ||
+                                                    assignedRoutine.routine_variants.length > 0
+                                                  ? "Variant"
+                                                  : "Est. time"}
                                         </Text>
                                     </View>
                                 </View>
@@ -1337,7 +1326,11 @@ export default function PlanDashBoard() {
                                                             numberOfLines={1}
                                                         >
                                                             {exercise.target_sets}×
-                                                            {exercise.min_reps}–{exercise.max_reps}
+                                                            {formatExerciseRange(
+                                                                exercise.min_reps,
+                                                                exercise.max_reps,
+                                                                exercise.exercise_name
+                                                            )}
                                                         </Text>
                                                     </View>
                                                 </View>
@@ -1387,43 +1380,35 @@ export default function PlanDashBoard() {
                         </Text>
                     </View>
 
-                    {routines.length > 0 ? (
-                        <View style={styles.routinePillsRow}>
-                            {routines.slice(0, 3).map((r) => {
-                                const isAssignedToday = assignedRoutine?.id === r.id;
-                                return (
-                                    <Pressable
-                                        key={r.id}
-                                        onPress={() => handleOpenEditRoutine(r)}
-                                        accessibilityRole="button"
-                                        accessibilityLabel={`Edit ${r.name}`}
-                                        style={({ pressed }) => [
-                                            styles.routineOverviewPill,
-                                            isAssignedToday && styles.routineOverviewPillActive,
-                                            pressed && styles.routineOverviewPillPressed,
-                                        ]}
-                                    >
-                                        <Text
-                                            style={[
-                                                styles.routinePillName,
-                                                isAssignedToday && styles.routinePillNameActive,
-                                            ]}
-                                            numberOfLines={1}
-                                        >
-                                            {r.name}
-                                        </Text>
-                                        <Text
-                                            style={[
-                                                styles.routinePillMeta,
-                                                isAssignedToday && styles.routinePillMetaActive,
-                                            ]}
-                                        >
-                                            {r.planned_exercises.length} lifts
-                                        </Text>
-                                    </Pressable>
-                                );
-                            })}
-                        </View>
+                    {assignedRoutine && !isRoutinesExpanded ? (
+                        <Pressable
+                            onPress={() => handleOpenEditRoutine(assignedRoutine)}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Edit ${assignedRoutine.name}`}
+                            style={({ pressed }) => [
+                                styles.routineOverviewPill,
+                                styles.routineOverviewPillActive,
+                                pressed && styles.routineOverviewPillPressed,
+                            ]}
+                        >
+                            <Text
+                                style={[
+                                    styles.routinePillName,
+                                    styles.routinePillNameActive,
+                                ]}
+                                numberOfLines={1}
+                            >
+                                {assignedRoutine.name}
+                            </Text>
+                            <Text
+                                style={[
+                                    styles.routinePillMeta,
+                                    styles.routinePillMetaActive,
+                                ]}
+                            >
+                                {assignedRoutine.planned_exercises.length} lifts
+                            </Text>
+                        </Pressable>
                     ) : null}
 
                     <View style={styles.routinesActionsRow}>
@@ -1500,8 +1485,12 @@ export default function PlanDashBoard() {
                                                         {exercise.exercise_name}
                                                     </Text>
                                                     <Text style={styles.dossierCompactRx}>
-                                                        {exercise.target_sets}×{exercise.min_reps}–
-                                                        {exercise.max_reps}
+                                                        {exercise.target_sets}×
+                                                        {formatExerciseRange(
+                                                            exercise.min_reps,
+                                                            exercise.max_reps,
+                                                            exercise.exercise_name
+                                                        )}
                                                     </Text>
                                                 </View>
                                             ))
@@ -1943,7 +1932,11 @@ export default function PlanDashBoard() {
                                                     />
                                                 </View>
                                                 <View style={styles.numInputGroup}>
-                                                    <Text style={styles.inputLabel}>Min Reps</Text>
+                                                    <Text style={styles.inputLabel}>
+                                                        {isTimedExercise(exerciseName)
+                                                            ? "Min Sec"
+                                                            : "Min Reps"}
+                                                    </Text>
                                                     <TextInput
                                                         style={styles.input}
                                                         keyboardType="number-pad"
@@ -1952,7 +1945,11 @@ export default function PlanDashBoard() {
                                                     />
                                                 </View>
                                                 <View style={styles.numInputGroup}>
-                                                    <Text style={styles.inputLabel}>Max Reps</Text>
+                                                    <Text style={styles.inputLabel}>
+                                                        {isTimedExercise(exerciseName)
+                                                            ? "Max Sec"
+                                                            : "Max Reps"}
+                                                    </Text>
                                                     <TextInput
                                                         style={styles.input}
                                                         keyboardType="number-pad"
@@ -2097,11 +2094,15 @@ export default function PlanDashBoard() {
                                                                         }}
                                                                         activeOpacity={0.75}
                                                                         accessibilityRole="button"
-                                                                        accessibilityLabel={`Edit sets and reps for ${exercise.exercise_name}`}
+                                                                        accessibilityLabel={`Edit sets and ${isTimedExercise(exercise.exercise_name) ? "seconds" : "reps"} for ${exercise.exercise_name}`}
                                                                     >
                                                                         <Text style={styles.prescBadgeText}>
-                                                                            {exercise.target_sets} × {exercise.min_reps}–
-                                                                            {exercise.max_reps}
+                                                                            {exercise.target_sets} ×{" "}
+                                                                            {formatExerciseRange(
+                                                                                exercise.min_reps,
+                                                                                exercise.max_reps,
+                                                                                exercise.exercise_name
+                                                                            )}
                                                                         </Text>
                                                                         <PixelIcon
                                                                             name="sword"
@@ -2160,7 +2161,9 @@ export default function PlanDashBoard() {
                                                     {isEditingPresc ? (
                                                         <View style={styles.inlineRestEditor}>
                                                             <Text style={styles.restEditorTitle}>
-                                                                Sets &amp; Reps
+                                                                {isTimedExercise(exercise.exercise_name)
+                                                                    ? "Sets & Seconds"
+                                                                    : "Sets & Reps"}
                                                             </Text>
                                                             <View style={styles.presetChipsRow}>
                                                                 {SET_REP_PRESETS.map((preset) => {
@@ -2205,7 +2208,11 @@ export default function PlanDashBoard() {
                                                                     />
                                                                 </View>
                                                                 <View style={styles.numInputGroup}>
-                                                                    <Text style={styles.inputLabel}>Min</Text>
+                                                                    <Text style={styles.inputLabel}>
+                                                                        {isTimedExercise(exercise.exercise_name)
+                                                                            ? "Min Sec"
+                                                                            : "Min"}
+                                                                    </Text>
                                                                     <TextInput
                                                                         style={styles.customRestInput}
                                                                         keyboardType="number-pad"
@@ -2214,7 +2221,11 @@ export default function PlanDashBoard() {
                                                                     />
                                                                 </View>
                                                                 <View style={styles.numInputGroup}>
-                                                                    <Text style={styles.inputLabel}>Max</Text>
+                                                                    <Text style={styles.inputLabel}>
+                                                                        {isTimedExercise(exercise.exercise_name)
+                                                                            ? "Max Sec"
+                                                                            : "Max"}
+                                                                    </Text>
                                                                     <TextInput
                                                                         style={styles.customRestInput}
                                                                         keyboardType="number-pad"
@@ -2382,7 +2393,10 @@ export default function PlanDashBoard() {
                                                                 </View>
                                                                 <Text style={styles.manageExerciseMeta}>
                                                                     {exercise.target_sets} sets × {exercise.min_reps}–
-                                                                    {exercise.max_reps} reps
+                                                                    {exercise.max_reps}{" "}
+                                                                    {isTimedExercise(exercise.exercise_name)
+                                                                        ? "sec"
+                                                                        : "reps"}
                                                                 </Text>
                                                                 {exercise.isSwapped ? (
                                                                     <Text style={styles.baseReferenceText}>
@@ -2488,7 +2502,11 @@ export default function PlanDashBoard() {
                                                                         />
                                                                     </View>
                                                                     <View style={styles.numInputGroup}>
-                                                                        <Text style={styles.inputLabel}>Min Reps</Text>
+                                                                        <Text style={styles.inputLabel}>
+                                                                            {isTimedExercise(swapExerciseName)
+                                                                                ? "Min Sec"
+                                                                                : "Min Reps"}
+                                                                        </Text>
                                                                         <TextInput
                                                                             style={styles.input}
                                                                             keyboardType="number-pad"
@@ -2497,7 +2515,11 @@ export default function PlanDashBoard() {
                                                                         />
                                                                     </View>
                                                                     <View style={styles.numInputGroup}>
-                                                                        <Text style={styles.inputLabel}>Max Reps</Text>
+                                                                        <Text style={styles.inputLabel}>
+                                                                            {isTimedExercise(swapExerciseName)
+                                                                                ? "Max Sec"
+                                                                                : "Max Reps"}
+                                                                        </Text>
                                                                         <TextInput
                                                                             style={styles.input}
                                                                             keyboardType="number-pad"

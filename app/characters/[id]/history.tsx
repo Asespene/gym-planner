@@ -10,6 +10,7 @@ import {
 } from "react-native";
 
 import {
+  buildDossierBookmarks,
   type DossierBookmarkItem,
   DossierBookShell,
 } from "../../../components/graal/DossierBook";
@@ -21,6 +22,7 @@ import {
   fetchCharacterWorkoutHistory,
   reopenCompletedWorkoutSession,
 } from "../../../lib/supabase/workout_sessions";
+import { formatLoggedSetCompact } from "../../../src/data/exercises";
 import { useWeightUnitStore } from "../../../src/modules/settings/useWeightUnitStore";
 import { CharacterToolId } from "../../../src/modules/tools/registry";
 import {
@@ -175,76 +177,6 @@ export default function WorkoutHistoryScreen() {
     }, [characterId])
   );
 
-  const bookmarks = useMemo<DossierBookmarkItem[]>(() => {
-    const runCount = history.length;
-    return [
-      {
-        id: "plan",
-        label: "Plan",
-        sub: "Schedule",
-        icon: "calendar",
-        ribbonBg: tokens.colors.surfaces.meadowBase,
-        ribbonLeft: tokens.colors.surfaces.meadowLight,
-        ribbonRight: tokens.colors.surfaces.meadowDeep,
-        textColor: tokens.colors.text.onDark,
-        subColor: tokens.colors.semantic.gralatGreenLight,
-        iconColor: tokens.colors.semantic.gralatGreenLight,
-        height: 78,
-        pageDepth: 0,
-        onPress: () => router.replace(`/characters/${characterId ?? ""}/plan`),
-      },
-      {
-        id: "history",
-        label: "Log",
-        sub: `${runCount} log${runCount === 1 ? "" : "s"}`,
-        icon: "sword",
-        ribbonBg: tokens.colors.rarity.blueShade,
-        ribbonLeft: tokens.colors.semantic.pondBlue,
-        ribbonRight: tokens.colors.rarity.blueDeep,
-        textColor: tokens.colors.text.onDark,
-        subColor: tokens.colors.semantic.pondBlueLight,
-        iconColor: tokens.colors.semantic.pondBlueLight,
-        height: 88,
-        pageDepth: 2,
-        onPress: () => {},
-      },
-      {
-        id: "progress",
-        label: "PRs",
-        sub: "Records",
-        icon: "trophy",
-        ribbonBg: tokens.colors.surfaces.oakBase,
-        ribbonLeft: tokens.colors.surfaces.oakLight,
-        ribbonRight: tokens.colors.surfaces.oakDark,
-        textColor: tokens.colors.text.onLight,
-        subColor: tokens.colors.text.onLight,
-        iconColor: tokens.colors.semantic.gralatGold,
-        height: 82,
-        pageDepth: 1,
-        onPress: () =>
-          router.replace({
-            pathname: "/characters/[id]/progress",
-            params: { id: characterId ?? "" },
-          }),
-      },
-      {
-        id: "tools",
-        label: "Tools",
-        sub: "More",
-        icon: "shield",
-        ribbonBg: tokens.colors.rarity.redShade,
-        ribbonLeft: tokens.colors.semantic.heartRed,
-        ribbonRight: tokens.colors.rarity.redDeep,
-        textColor: tokens.colors.text.onDark,
-        subColor: tokens.colors.semantic.heartRedLight,
-        iconColor: tokens.colors.semantic.heartRedLight,
-        height: 84,
-        pageDepth: 3,
-        onPress: () => setIsMoreToolsOpen(true),
-      },
-    ];
-  }, [characterId, history.length, router]);
-
   const [isMoreToolsOpen, setIsMoreToolsOpen] = useState(false);
   const recentByCharacter = useToolOrderStore((state) => state.recentByCharacter);
   const recordToolUse = useToolOrderStore((state) => state.recordToolUse);
@@ -269,8 +201,14 @@ export default function WorkoutHistoryScreen() {
             params: { id: characterId ?? "" },
           });
           return;
+        case "achievements":
+          router.replace({
+            pathname: "/characters/[id]/achievements",
+            params: { id: characterId ?? "" },
+          });
+          return;
         case "nutrition":
-          router.push({
+          router.replace({
             pathname: "/characters/[id]/nutrition",
             params: { id: characterId ?? "" },
           });
@@ -280,6 +218,18 @@ export default function WorkoutHistoryScreen() {
     [characterId, recordToolUse, router]
   );
 
+  const bookmarks = useMemo<DossierBookmarkItem[]>(() => {
+    const runCount = history.length;
+    return buildDossierBookmarks({
+      toolOrder,
+      onSelectTool: handleOpenTool,
+      onOpenMoreTools: () => setIsMoreToolsOpen(true),
+      subOverrides: {
+        history: `${runCount} log${runCount === 1 ? "" : "s"}`,
+      },
+    });
+  }, [handleOpenTool, history.length, toolOrder]);
+
   return (
     <>
       <Stack.Screen options={{ headerShown: false }} />
@@ -287,8 +237,14 @@ export default function WorkoutHistoryScreen() {
         title="WORKOUT LOG"
         subtitle="Past Workouts"
         activeBookmark="history"
-        onBack={() => router.back()}
-        backAccessibilityLabel="Back to overview"
+        topLeftVariant="overview"
+        onBack={() =>
+          router.replace({
+            pathname: "/characters/[id]",
+            params: { id: characterId ?? "" },
+          })
+        }
+        backAccessibilityLabel="Go to main profile overview"
         bookmarks={bookmarks}
         ruledLineCount={28}
         rightStamp={
@@ -322,6 +278,11 @@ export default function WorkoutHistoryScreen() {
             <Text style={styles.stateText}>
               Workouts you finish will appear here with their set details.
             </Text>
+            <OakButton
+              label="Open Workout Plan"
+              variant="primary"
+              onPress={() => router.replace(`/characters/${characterId ?? ""}/plan`)}
+            />
           </View>
         ) : (
           <View style={styles.sessionList}>
@@ -387,7 +348,13 @@ export default function WorkoutHistoryScreen() {
                         <Text style={styles.exerciseName}>{exercise.name}</Text>
                         <Text style={styles.exerciseSets}>
                           {exercise.sets
-                            .map((set) => `${set.weight_used}×${set.reps_completed}`)
+                            .map((set) =>
+                              formatLoggedSetCompact(
+                                set.weight_used,
+                                set.reps_completed,
+                                exercise.name
+                              )
+                            )
                             .join(", ")}
                         </Text>
                       </View>

@@ -8,6 +8,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
@@ -24,6 +25,8 @@ import { fetchAllCharacters } from "../../lib/supabase/characters";
 import { fetchCharacterProgressData } from "../../lib/supabase/workout_sessions";
 import { useAuth } from "../../src/context/AuthContext";
 import { useImagePicker } from "../../src/hooks/useImagePicker";
+import { redeemPromoCodeMatch } from "../../src/modules/rpg/achievements";
+import { useRedeemCodesStore } from "../../src/modules/settings/useRedeemCodesStore";
 import {
   useWeightUnitStore,
   WeightUnit,
@@ -99,13 +102,73 @@ export default function Profile() {
   const { user, updateUser, signOut } = useAuth();
   const weightUnit = useWeightUnitStore((state) => state.unit);
   const setWeightUnit = useWeightUnitStore((state) => state.setUnit);
+  const bodyweightLb = useWeightUnitStore((state) => state.bodyweightLb);
+  const setBodyweightLb = useWeightUnitStore((state) => state.setBodyweightLb);
   const { takePhoto, pickImage } = useImagePicker();
   const reducedMotion = useReducedMotion();
+
+  const displayedBodyweight =
+    bodyweightLb !== null
+      ? String(
+          weightUnit === "kg"
+            ? Math.round(bodyweightLb / 2.20462)
+            : Math.round(bodyweightLb)
+        )
+      : "";
+
+  const handleBodyweightChange = (raw: string) => {
+    const cleaned = raw.replace(/[^0-9]/g, "");
+    if (!cleaned) {
+      setBodyweightLb(null);
+      return;
+    }
+    const parsed = Number.parseInt(cleaned, 10);
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      setBodyweightLb(null);
+      return;
+    }
+    const asLb = weightUnit === "kg" ? Math.round(parsed * 2.20462) : parsed;
+    setBodyweightLb(asLb);
+  };
 
   const [profileImage, setProfileImage] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [isAvatarSheetOpen, setIsAvatarSheetOpen] = useState(false);
   const [focusedId, setFocusedId] = useState<string | null>(null);
+  const [promoCodeInput, setPromoCodeInput] = useState("");
+  const [promoFeedback, setPromoFeedback] = useState<{
+    tone: "success" | "error";
+    text: string;
+  } | null>(null);
+  const redeemedSkinIds = useRedeemCodesStore((state) => state.redeemedSkinIds);
+  const addRedeemedSkinId = useRedeemCodesStore((state) => state.addRedeemedSkinId);
+
+  const handleRedeemCode = () => {
+    const matched = redeemPromoCodeMatch(promoCodeInput);
+    if (!matched) {
+      setPromoFeedback({
+        tone: "error",
+        text: "Code not recognized.",
+      });
+      return;
+    }
+
+    if (redeemedSkinIds.includes(matched.id)) {
+      setPromoFeedback({
+        tone: "success",
+        text: `${matched.name} is already in Badges > Sprite Skins.`,
+      });
+      setPromoCodeInput("");
+      return;
+    }
+
+    addRedeemedSkinId(matched.id);
+    setPromoCodeInput("");
+    setPromoFeedback({
+      tone: "success",
+      text: `Unlocked ${matched.name}! Equip it in Badges > Sprite Skins.`,
+    });
+  };
   const [accountSummary, setAccountSummary] = useState<AccountSummary>({
     characters: 0,
     workouts: 0,
@@ -398,6 +461,110 @@ export default function Profile() {
                   );
                 })}
               </View>
+            </View>
+
+            <View style={styles.prefDivider} />
+
+            <View style={styles.prefRow}>
+              <View style={styles.prefIconWell}>
+                <PixelIcon
+                  name="person"
+                  color={tokens.colors.semantic.gralatGoldLight}
+                  pixelSize={1}
+                />
+              </View>
+              <View style={styles.prefCopy}>
+                <Text style={styles.prefLabel}>Bodyweight ({weightUnit})</Text>
+                <Text style={styles.prefHint}>Used for Strength score</Text>
+              </View>
+
+              <View style={styles.bwInputWrap}>
+                <TextInput
+                  style={[
+                    styles.bwInput,
+                    Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null,
+                  ]}
+                  value={displayedBodyweight}
+                  onChangeText={handleBodyweightChange}
+                  placeholder={weightUnit === "kg" ? "75" : "165"}
+                  placeholderTextColor={tokens.colors.text.mutedOnDark}
+                  keyboardType="number-pad"
+                  maxLength={3}
+                  accessibilityLabel={`Bodyweight in ${weightUnit}`}
+                />
+              </View>
+            </View>
+
+            <View style={styles.prefDivider} />
+
+            <View style={styles.redeemBlock}>
+              <View style={styles.prefRow}>
+                <View style={styles.prefIconWell}>
+                  <PixelIcon
+                    name="shield"
+                    color={tokens.colors.semantic.gralatGoldLight}
+                    pixelSize={1}
+                  />
+                </View>
+                <View style={styles.prefCopy}>
+                  <Text style={styles.prefLabel}>Redeem Code</Text>
+                  <Text style={styles.prefHint}>Unlock exclusive sprite skins</Text>
+                </View>
+              </View>
+
+              <View style={styles.redeemInputRow}>
+                <TextInput
+                  style={[
+                    styles.redeemInput,
+                    Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null,
+                  ]}
+                  value={promoCodeInput}
+                  onChangeText={(val) => {
+                    setPromoCodeInput(val);
+                    if (promoFeedback) {
+                      setPromoFeedback(null);
+                    }
+                  }}
+                  placeholder="Enter code"
+                  placeholderTextColor={tokens.colors.text.mutedOnDark}
+                  autoCapitalize="characters"
+                  autoCorrect={false}
+                  returnKeyType="done"
+                  onSubmitEditing={handleRedeemCode}
+                  accessibilityLabel="Redeem cosmetic code"
+                />
+                <Pressable
+                  onPress={handleRedeemCode}
+                  disabled={!promoCodeInput.trim()}
+                  accessibilityRole="button"
+                  accessibilityLabel="Redeem code"
+                  style={({ pressed }) => [
+                    styles.redeemBtn,
+                    !promoCodeInput.trim() && styles.redeemBtnDisabled,
+                    pressed && styles.redeemBtnPressed,
+                    Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null,
+                  ]}
+                >
+                  <Text
+                    style={[styles.redeemBtnText, tokens.typography.crispPixelText]}
+                  >
+                    Redeem
+                  </Text>
+                </Pressable>
+              </View>
+
+              {promoFeedback ? (
+                <Text
+                  style={[
+                    styles.redeemFeedback,
+                    promoFeedback.tone === "error"
+                      ? styles.redeemFeedbackError
+                      : styles.redeemFeedbackSuccess,
+                  ]}
+                >
+                  {promoFeedback.text}
+                </Text>
+              ) : null}
             </View>
           </View>
         </View>
@@ -737,6 +904,32 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: tokens.colors.text.onLight,
   },
+  prefHint: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: "500",
+    color: tokens.colors.text.mutedOnLight,
+  },
+  bwInputWrap: {
+    width: 76,
+    minHeight: 44,
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    justifyContent: "center",
+    ...tokens.elevation.inset1,
+  },
+  bwInput: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.cardTitle.fontSize,
+    lineHeight: tokens.typography.roles.cardTitle.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.onDark,
+    textAlign: "center",
+    paddingHorizontal: tokens.spacing.xs,
+    paddingVertical: tokens.spacing.xs,
+  },
   unitToggleTrack: {
     flexDirection: "row",
     backgroundColor: tokens.colors.surfaces.hudDeep,
@@ -769,6 +962,63 @@ const styles = StyleSheet.create({
   },
   unitOptionTextActive: {
     color: tokens.colors.text.onDark,
+  },
+  redeemBlock: {
+    gap: tokens.spacing.xs + 2,
+  },
+  redeemInputRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: tokens.spacing.xs + 2,
+  },
+  redeemInput: {
+    flex: 1,
+    minHeight: 48,
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    borderRadius: tokens.radii.pixel,
+    paddingHorizontal: tokens.spacing.sm + 2,
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.caption.fontSize,
+    lineHeight: tokens.typography.roles.caption.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.onDark,
+  },
+  redeemBtn: {
+    minHeight: 48,
+    paddingHorizontal: tokens.spacing.md,
+    backgroundColor: tokens.colors.surfaces.meadowBase,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    borderRadius: tokens.radii.pixel,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  redeemBtnDisabled: {
+    opacity: tokens.disabledOpacity,
+  },
+  redeemBtnPressed: {
+    backgroundColor: tokens.colors.surfaces.meadowDeep,
+  },
+  redeemBtnText: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.caption.fontSize,
+    lineHeight: tokens.typography.roles.caption.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.onDark,
+  },
+  redeemFeedback: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: "600",
+  },
+  redeemFeedbackSuccess: {
+    color: tokens.colors.surfaces.meadowDeep,
+  },
+  redeemFeedbackError: {
+    color: tokens.colors.rarity.redDeep,
   },
   signOutPlaque: {
     minHeight: 64,

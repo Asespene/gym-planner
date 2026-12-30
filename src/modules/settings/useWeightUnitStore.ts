@@ -29,6 +29,8 @@ const safeAsyncStorage: StateStorage = {
 interface WeightUnitState {
   unit: WeightUnit;
   setUnit: (unit: WeightUnit) => void;
+  bodyweightLb: number | null;
+  setBodyweightLb: (weightLb: number | null) => void;
 }
 
 export const useWeightUnitStore = create<WeightUnitState>()(
@@ -36,6 +38,8 @@ export const useWeightUnitStore = create<WeightUnitState>()(
     (set) => ({
       unit: "lb",
       setUnit: (unit) => set({ unit }),
+      bodyweightLb: null,
+      setBodyweightLb: (bodyweightLb) => set({ bodyweightLb }),
     }),
     {
       name: "@gym-planner:weight_unit_v1",

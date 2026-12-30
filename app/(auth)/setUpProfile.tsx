@@ -20,6 +20,7 @@ import { uploadProfileImage } from "@/lib/supabase/storage";
 import { supabase } from "../../lib/supabase/client";
 import { useAuth } from "../../src/context/AuthContext";
 import { useImagePicker } from "../../src/hooks/useImagePicker";
+import { useWeightUnitStore } from "../../src/modules/settings/useWeightUnitStore";
 import { tokens } from "../../src/theme/tokens";
 
 export default function SetUpProfile() {
@@ -27,11 +28,14 @@ export default function SetUpProfile() {
 
   const [name, setName] = useState("");
   const [username, setUserName] = useState("");
+  const [bodyweightInput, setBodyweightInput] = useState("");
   const [profileImage, setProfileImage] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
   const { user, updateUser } = useAuth();
   const { pickImage, takePhoto } = useImagePicker();
+  const weightUnit = useWeightUnitStore((state) => state.unit);
+  const setBodyweightLb = useWeightUnitStore((state) => state.setBodyweightLb);
 
   const handlePickImagePress = async () => {
     const uri = await pickImage();
@@ -104,6 +108,13 @@ export default function SetUpProfile() {
         }
       }
 
+      const parsedBw = Number(bodyweightInput.trim());
+      if (Number.isFinite(parsedBw) && parsedBw > 0) {
+        const bwLb =
+          weightUnit === "kg" ? Math.round(parsedBw * 2.20462) : Math.round(parsedBw);
+        setBodyweightLb(bwLb);
+      }
+
       await updateUser({
         name: trimmedName,
         username: trimmedUsername,
@@ -111,7 +122,7 @@ export default function SetUpProfile() {
         onboardingCompleted: true,
       });
 
-      router.replace("/(tabs)");
+      router.replace("/create-user-plan");
     } catch (error) {
       console.error("Error completing profile setup:", error);
       showAlert("Error", "Failed to complete setting up profile");
@@ -216,9 +227,27 @@ export default function SetUpProfile() {
                   placeholderTextColor={tokens.colors.text.mutedOnDark}
                   autoComplete="username"
                   autoCapitalize="none"
-                  returnKeyType="done"
+                  returnKeyType="next"
                   value={username}
                   onChangeText={setUserName}
+                />
+              </View>
+
+              <View style={styles.fieldGroup}>
+                <Text style={styles.fieldLabel}>
+                  Bodyweight ({weightUnit}) — optional
+                </Text>
+                <TextInput
+                  style={[
+                    styles.input,
+                    Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null,
+                  ]}
+                  placeholder="Used to score Strength (default 165 lb)"
+                  placeholderTextColor={tokens.colors.text.mutedOnDark}
+                  keyboardType="numeric"
+                  returnKeyType="done"
+                  value={bodyweightInput}
+                  onChangeText={setBodyweightInput}
                 />
               </View>
             </View>

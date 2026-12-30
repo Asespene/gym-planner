@@ -74,6 +74,7 @@ import {
   CharacterProgression,
   computeCharacterProgression,
 } from "../../src/modules/rpg/progression";
+import { useWeightUnitStore } from "../../src/modules/settings/useWeightUnitStore";
 import { tokens } from "../../src/theme/tokens";
 
 const LAST_CHARACTER_KEY = "@gym-planner:last_character_id";
@@ -142,6 +143,8 @@ export default function Index() {
   const router = useRouter();
   const { user } = useAuth();
   const userId = user?.id;
+  const weightUnit = useWeightUnitStore((state) => state.unit);
+  const bodyweightLb = useWeightUnitStore((state) => state.bodyweightLb);
 
   const [items, setItems] = useState<CharacterLobbyItem[]>([]);
   const [lastCharacterId, setLastCharacterId] = useState<string | null>(null);
@@ -219,7 +222,10 @@ export default function Index() {
               fetchCurrentActiveWorkoutPlan(character.id).catch(() => null),
               fetchOpenWorkoutSession(character.id).catch(() => null),
               fetchLatestCompletedSessionToday(character.id).catch(() => null),
-              fetchCharacterProgressData(character.id, character.training_days).catch(() => null),
+              fetchCharacterProgressData(character.id, character.training_days, {
+                bodyweightLb: bodyweightLb ?? undefined,
+                unit: weightUnit,
+              }).catch(() => null),
             ]);
 
             const [todayRoutine, weeklyDays] = activePlan
@@ -238,7 +244,9 @@ export default function Index() {
 
             const progression = computeCharacterProgression(
               progressData,
-              character.training_days
+              character.training_days,
+              weightUnit,
+              bodyweightLb ?? undefined
             );
 
             return {
@@ -262,7 +270,7 @@ export default function Index() {
         setRefreshing(false);
       }
     },
-    [userId]
+    [bodyweightLb, userId, weightUnit]
   );
 
   useFocusEffect(
@@ -724,50 +732,54 @@ export default function Index() {
                 <Text style={[styles.sectionTitle, tokens.typography.crispPixelText]}>
                   Your workout plans
                 </Text>
-                <Text style={styles.sectionMeta}>Hold a row to remove</Text>
+                <Text style={styles.sectionMeta}>
+                  {items.length} {items.length === 1 ? "profile" : "profiles"}
+                </Text>
               </View>
 
-              <HudTrough
-                style={[
-                  styles.searchWell,
-                  isSearchFocused && styles.searchWellFocused,
-                ]}
-                deep
-              >
-                <PixelIcon
-                  name="search"
-                  color={
-                    isSearchFocused
-                      ? tokens.colors.semantic.gralatGold
-                      : tokens.colors.text.mutedOnDark
-                  }
-                  pixelSize={2}
-                />
-                <TextInput
-                  style={styles.searchInput}
-                  placeholder="Find a workout plan or profile"
-                  placeholderTextColor={tokens.colors.text.mutedOnDark}
-                  value={searchQuery}
-                  onChangeText={setSearchQuery}
-                  onFocus={() => setIsSearchFocused(true)}
-                  onBlur={() => setIsSearchFocused(false)}
-                  accessibilityLabel="Find a workout plan or profile"
-                />
-                {searchQuery.length > 0 ? (
-                  <Pressable
-                    onPress={() => setSearchQuery("")}
-                    style={styles.clearSearchBtn}
-                    accessibilityRole="button"
-                    accessibilityLabel="Clear search"
-                  >
-                    <PixelIcon
-                      name="close"
-                      color={tokens.colors.text.mutedOnDark}
-                      pixelSize={2}
-                    />
-                  </Pressable>
-                ) : null}
-              </HudTrough>
+              {items.length > 2 ? (
+                <HudTrough
+                  style={[
+                    styles.searchWell,
+                    isSearchFocused && styles.searchWellFocused,
+                  ]}
+                  deep
+                >
+                  <PixelIcon
+                    name="search"
+                    color={
+                      isSearchFocused
+                        ? tokens.colors.semantic.gralatGold
+                        : tokens.colors.text.mutedOnDark
+                    }
+                    pixelSize={2}
+                  />
+                  <TextInput
+                    style={styles.searchInput}
+                    placeholder="Find a workout plan or profile"
+                    placeholderTextColor={tokens.colors.text.mutedOnDark}
+                    value={searchQuery}
+                    onChangeText={setSearchQuery}
+                    onFocus={() => setIsSearchFocused(true)}
+                    onBlur={() => setIsSearchFocused(false)}
+                    accessibilityLabel="Find a workout plan or profile"
+                  />
+                  {searchQuery.length > 0 ? (
+                    <Pressable
+                      onPress={() => setSearchQuery("")}
+                      style={styles.clearSearchBtn}
+                      accessibilityRole="button"
+                      accessibilityLabel="Clear search"
+                    >
+                      <PixelIcon
+                        name="close"
+                        color={tokens.colors.text.mutedOnDark}
+                        pixelSize={2}
+                      />
+                    </Pressable>
+                  ) : null}
+                </HudTrough>
+              ) : null}
 
               <CobblePanel style={styles.plansListCard}>
                 {filteredItems.map((item, idx) => {

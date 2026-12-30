@@ -9,6 +9,7 @@ import {
   View,
   type ViewStyle,
 } from "react-native";
+import { useReducedMotion } from "react-native-reanimated";
 
 import { tokens } from "../../src/theme/tokens";
 
@@ -33,6 +34,7 @@ export function OakButton({
   style,
   ...rest
 }: OakButtonProps) {
+  const reducedMotion = useReducedMotion();
   const [isFocused, setIsFocused] = useState(false);
 
   return (
@@ -52,6 +54,7 @@ export function OakButton({
         pressed &&
           !disabled && [
             styles.buttonPressed,
+            !reducedMotion && styles.buttonPressedShift,
             variant === "destructive"
               ? styles.buttonPressedDestructive
               : variant === "secondary"
@@ -134,6 +137,7 @@ export function HudActionButton({
   style,
   ...rest
 }: HudActionButtonProps) {
+  const reducedMotion = useReducedMotion();
   const [isFocused, setIsFocused] = useState(false);
 
   return (
@@ -157,6 +161,7 @@ export function HudActionButton({
         !pressed && !selected && !disabled && tokens.elevation.raised1,
         selected && styles.hudBtnSelected,
         pressed && !disabled && styles.hudBtnPressed,
+        pressed && !disabled && !reducedMotion && styles.buttonPressedShift,
         disabled && styles.buttonDisabled,
         isFocused && styles.buttonFocused,
         Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null,
@@ -228,8 +233,10 @@ const styles = StyleSheet.create({
     ...tokens.elevation.inset2,
   },
   buttonPressed: {
-    transform: [{ translateY: 3 }],
     ...tokens.elevation.inset1,
+  },
+  buttonPressedShift: {
+    transform: [{ translateY: 3 }],
   },
   buttonPressedPrimary: {
     backgroundColor: tokens.colors.surfaces.oakDark,
@@ -297,7 +304,6 @@ const styles = StyleSheet.create({
   },
   hudBtnPressed: {
     backgroundColor: tokens.colors.surfaces.hudDeep,
-    transform: [{ translateY: 3 }],
     ...tokens.elevation.inset2,
   },
   hudBtnInner: {

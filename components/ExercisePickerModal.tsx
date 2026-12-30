@@ -16,6 +16,8 @@ import { PixelIcon } from "./graal/PixelArt";
 import {
   ExerciseLibraryItem,
   filterExerciseLibrary,
+  formatExerciseRange,
+  isTimedExercise,
   MUSCLE_GROUPS,
   MuscleGroup,
   SET_REP_PRESETS,
@@ -88,12 +90,15 @@ export function ExercisePickerModal({
     return filtered.some((item) => item.name.toLowerCase() === lower);
   }, [filtered, trimmedQuery]);
 
-  const toPayload = (item: ExerciseLibraryItem): PickedExercisePayload => ({
-    exercise_name: item.name,
-    target_sets: activePreset ? activePreset.sets : item.defaultSets,
-    min_reps: activePreset ? activePreset.minReps : item.defaultMinReps,
-    max_reps: activePreset ? activePreset.maxReps : item.defaultMaxReps,
-  });
+  const toPayload = (item: ExerciseLibraryItem): PickedExercisePayload => {
+    const isTimed = item.trackingMode === "seconds" || isTimedExercise(item.name);
+    return {
+      exercise_name: item.name,
+      target_sets: activePreset ? activePreset.sets : item.defaultSets,
+      min_reps: !isTimed && activePreset ? activePreset.minReps : item.defaultMinReps,
+      max_reps: !isTimed && activePreset ? activePreset.maxReps : item.defaultMaxReps,
+    };
+  };
 
   const handleSelectItem = (item: ExerciseLibraryItem) => {
     if (mode === "single") {
@@ -115,14 +120,16 @@ export function ExercisePickerModal({
     if (!trimmedQuery) {
       return;
     }
+    const isTimed = isTimedExercise(trimmedQuery);
     const customItem: ExerciseLibraryItem = {
       id: `custom-${trimmedQuery.toLowerCase()}`,
       name: trimmedQuery,
       muscleGroup: muscleFilter === "All" ? "Chest" : muscleFilter,
-      equipment: "Barbell",
+      equipment: isTimed ? "Bodyweight" : "Barbell",
       defaultSets: activePreset?.sets ?? 3,
-      defaultMinReps: activePreset?.minReps ?? 8,
-      defaultMaxReps: activePreset?.maxReps ?? 12,
+      defaultMinReps: isTimed ? 30 : (activePreset?.minReps ?? 8),
+      defaultMaxReps: isTimed ? 60 : (activePreset?.maxReps ?? 12),
+      trackingMode: isTimed ? "seconds" : "reps",
     };
 
     if (mode === "single") {
@@ -319,9 +326,12 @@ export function ExercisePickerModal({
           {filtered.map((item) => {
             const isSelected = Boolean(selectedMap[item.id]);
             const alreadyInRoutine = existingSet.has(item.name.toLowerCase());
+            const isTimed = item.trackingMode === "seconds" || isTimedExercise(item.name);
             const displaySets = activePreset ? activePreset.sets : item.defaultSets;
-            const displayMin = activePreset ? activePreset.minReps : item.defaultMinReps;
-            const displayMax = activePreset ? activePreset.maxReps : item.defaultMaxReps;
+            const displayMin =
+              !isTimed && activePreset ? activePreset.minReps : item.defaultMinReps;
+            const displayMax =
+              !isTimed && activePreset ? activePreset.maxReps : item.defaultMaxReps;
 
             return (
               <Pressable
@@ -355,8 +365,8 @@ export function ExercisePickerModal({
                     ) : null}
                   </View>
                   <Text style={styles.exerciseMeta}>
-                    {item.muscleGroup} / {item.equipment} — {displaySets} × {displayMin}–
-                    {displayMax}
+                    {item.muscleGroup} / {item.equipment} — {displaySets} ×{" "}
+                    {formatExerciseRange(displayMin, displayMax, item.name)}
                   </Text>
                 </View>
 

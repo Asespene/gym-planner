@@ -42,6 +42,11 @@ export const useToolOrderStore = create<ToolOrderState>()(
 
         set((state) => {
           const current = normalizeToolOrder(state.recentByCharacter[characterId]);
+          const topThree = current.slice(0, 3);
+          if (topThree.includes(toolId)) {
+            return state;
+          }
+
           const nextOrder: CharacterToolId[] = [
             toolId,
             ...current.filter((id) => id !== toolId),

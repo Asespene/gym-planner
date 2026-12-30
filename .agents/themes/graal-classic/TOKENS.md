@@ -38,19 +38,19 @@ Translucency rule: flat single-color `rgba()` fills (`hudGlassGreen`, `modalScri
 ### Semantic / Status Colors (4 Core Status Hues)
 | Semantic Role | Token | Base | Light | Shade | Deep | Use |
 |---|---|---|---|---|---|---|
-| status-positive | `gralatGreen` | `#28A745` | `#5CE076` | `#1F6E24` | `#14471A` | Active chip, positive delta, completed orb, Lv. 1–9 crystal |
-| status-secondary | `pondBlue` | `#3B7DD8` | `#79B4FF` | `#26569E` | `#1A3A6E` | Info/rest state, workouts crystal, Lv. 10–19 crystal |
-| status-focus | `gralatGold` | `#F7C948` | `#FFE68A` | `#C9961A` | `#8C640B` | Focus ring, active/selected trim, title crest, default XP bar, Lv. 20–29 crystal |
-| status-danger | `heartRed` | `#D92B2B` | `#FF6B6B` | `#991B1B` | `#5C1111` | Destructive CTA, alert, `+` action button, heart orb, completed badge, Lv. 30–39 crystal |
+| status-positive | `gralatGreen` | `#28A745` | `#5CE076` | `#1F6E24` | `#14471A` | Active chip, positive delta, completed orb, Lv. 1–19 crystal |
+| status-secondary | `pondBlue` | `#3B7DD8` | `#79B4FF` | `#26569E` | `#1A3A6E` | Info/rest state, workouts crystal, Lv. 20–34 crystal |
+| status-focus | `gralatGold` | `#F7C948` | `#FFE68A` | `#C9961A` | `#8C640B` | Focus ring, active/selected trim, title crest, default XP bar, Lv. 35–54 crystal |
+| status-danger | `heartRed` | `#D92B2B` | `#FF6B6B` | `#991B1B` | `#5C1111` | Destructive CTA, alert, `+` action button, heart orb, completed badge, Lv. 55–74 crystal |
 
 ### Extended Gralat Progression Crystal Tiers (Used Strictly by `PixelGralat` & Leveled `GraalXpBar`)
 | Tier | Token | Base | Light | Shade | Deep | Level Range |
 |---|---|---|---|---|---|---|
-| tier-obsidian | `gralatBlack` | `#4E4A46` | `#8C8984` | `#332F2B` | `#211D1A` | Lv. 40–59 (also obsidian Sets crystal) |
-| tier-mythic | `gralatPurple` | `#9B4DCA` | `#C78CF0` | `#6E2F99` | `#431B61` | Lv. 60+ Rainbow base band (with red/gold/green/blue) |
+| tier-obsidian | `gralatBlack` | `#4E4A46` | `#8C8984` | `#332F2B` | `#211D1A` | Lv. 75–91 (also obsidian Sets crystal) |
+| tier-mythic | `gralatPurple` | `#9B4DCA` | `#C78CF0` | `#6E2F99` | `#431B61` | Lv. 92–100 Rainbow base band (with red/gold/green/blue) |
 
 Level-to-Gralat progression scale (applies only to leveled `GraalXpBar`; unlabeled XP bars default to `gralatGold`):
-`1–9` Green -> `10–19` Blue -> `20–29` Gold -> `30–39` Red -> `40–59` Black Obsidian -> `60+` Rainbow.
+`1–19` Green -> `20–34` Blue -> `35–54` Gold -> `55–74` Red -> `75–91` Black Obsidian -> `92–100` Rainbow.
 
 ### Disabled State
 - Disabled controls apply `disabledOpacity: 0.55`, drop raised shadows (`elevation: none`), and use `trimOak` border where applicable.

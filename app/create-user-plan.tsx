@@ -20,6 +20,13 @@ import { createCharacter } from "../lib/supabase/characters";
 import { useAuth } from "../src/context/AuthContext";
 import { tokens } from "../src/theme/tokens";
 
+const GOAL_PRESETS = [
+  "Build Muscle",
+  "Lose Fat",
+  "Get Stronger",
+  "Stay Active",
+] as const;
+
 const STEP_META = [
   {
     step: 1,
@@ -35,9 +42,9 @@ const STEP_META = [
     short: "Goal",
     icon: "trophy" as const,
     title: "Set your goal",
-    subtitle: "What are you training toward?",
+    subtitle: "Pick a common goal or type your own.",
     label: "Training Goal",
-    placeholder: "e.g. Lean strength, Hypertrophy",
+    placeholder: "e.g. Build Muscle, Lose Fat",
   },
   {
     step: 3,
@@ -56,7 +63,7 @@ export default function CreateUserPlan() {
   const reducedMotion = useReducedMotion();
 
   const [currentStep, setCurrentStep] = useState(1);
-  const [name, setName] = useState("");
+  const [name, setName] = useState(() => user?.name?.trim() || "");
   const [goal, setGoal] = useState("");
   const [trainingDays, setTrainingDays] = useState<number | null>(3);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -322,6 +329,37 @@ export default function CreateUserPlan() {
                   />
                 </View>
               </View>
+
+              {currentStep === 2 ? (
+                <View style={styles.goalPresetsRow}>
+                  {GOAL_PRESETS.map((preset) => {
+                    const isSelected =
+                      goal.trim().toLowerCase() === preset.toLowerCase();
+                    return (
+                      <Pressable
+                        key={preset}
+                        onPress={() => setGoal(preset)}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: isSelected }}
+                        accessibilityLabel={`Select goal ${preset}`}
+                        style={[
+                          styles.goalPresetBtn,
+                          isSelected && styles.dayPresetBtnSelected,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.goalPresetText,
+                            isSelected && styles.dayPresetTextSelected,
+                          ]}
+                        >
+                          {preset}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              ) : null}
 
               {currentStep === 3 ? (
                 <View style={styles.dayPresetsRow}>
@@ -667,6 +705,27 @@ const styles = StyleSheet.create({
   dayPresetsRow: {
     flexDirection: "row",
     gap: tokens.spacing.xs + 2,
+  },
+  goalPresetsRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: tokens.spacing.xs + 2,
+  },
+  goalPresetBtn: {
+    minHeight: 44,
+    paddingHorizontal: tokens.spacing.md,
+    backgroundColor: tokens.colors.surfaces.cobbleLight,
+    borderWidth: tokens.borders.frameThinWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  goalPresetText: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
+    lineHeight: tokens.typography.roles.bodySmall.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.onLight,
   },
   dayPresetBtn: {
     flex: 1,

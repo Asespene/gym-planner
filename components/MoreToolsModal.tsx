@@ -12,13 +12,14 @@ import { useReducedMotion } from "react-native-reanimated";
 import {
   CHARACTER_TOOLS,
   CharacterToolId,
+  DEFAULT_TOOL_ORDER,
 } from "../src/modules/tools/registry";
 import { tokens } from "../src/theme/tokens";
 import { PixelIcon, type PixelIconName } from "./graal/PixelArt";
 
 interface MoreToolsModalProps {
   visible: boolean;
-  toolOrder: CharacterToolId[];
+  toolOrder?: CharacterToolId[];
   onClose: () => void;
   onSelectTool: (toolId: CharacterToolId) => void;
 }
@@ -45,6 +46,12 @@ const TOOL_VISUALS: Record<
     border: tokens.colors.semantic.gralatGold,
     iconColor: tokens.colors.semantic.gralatGold,
   },
+  achievements: {
+    icon: "shield",
+    bg: tokens.colors.rarity.goldDeep,
+    border: tokens.colors.semantic.gralatGold,
+    iconColor: tokens.colors.semantic.gralatGoldLight,
+  },
   nutrition: {
     icon: "lantern",
     bg: tokens.colors.rarity.redDeep,
@@ -55,7 +62,6 @@ const TOOL_VISUALS: Record<
 
 export function MoreToolsModal({
   visible,
-  toolOrder,
   onClose,
   onSelectTool,
 }: MoreToolsModalProps) {
@@ -112,7 +118,7 @@ export function MoreToolsModal({
             contentContainerStyle={styles.grid}
             showsVerticalScrollIndicator={false}
           >
-            {toolOrder.map((toolId) => {
+            {DEFAULT_TOOL_ORDER.map((toolId) => {
               const tool = CHARACTER_TOOLS[toolId];
               const visual = TOOL_VISUALS[toolId];
               return (

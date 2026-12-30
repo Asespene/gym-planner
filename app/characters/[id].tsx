@@ -17,6 +17,7 @@ import { useReducedMotion } from "react-native-reanimated";
 
 import { getGuildRankLetterForLevel } from "../../components/graal/AdventurerGuildCard";
 import {
+  buildDossierBookmarks,
   type DossierBookmarkItem,
   DossierBookShell,
 } from "../../components/graal/DossierBook";
@@ -32,9 +33,16 @@ import {
   PixelStarGlint,
   PixelYinYangOrb,
 } from "../../components/graal/PixelArt";
-import { SLIME_SPRITES } from "../../components/graal/pixelSprites";
+import {
+  SLIME_SPRITES,
+  TENSURA_SLIME_SPRITES,
+} from "../../components/graal/pixelSprites";
 import { MoreToolsModal } from "../../components/MoreToolsModal";
-import { Character, fetchCharacter } from "../../lib/supabase/characters";
+import {
+  Character,
+  fetchCharacter,
+  updateCharacterCosmetics,
+} from "../../lib/supabase/characters";
 import {
   DayRoutineDetails,
   fetchCurrentActiveWorkoutPlan,
@@ -55,6 +63,7 @@ import {
   fetchOpenWorkoutSession,
   LatestCompletedSessionSummary,
 } from "../../lib/supabase/workout_sessions";
+import { getSpriteSkinById } from "../../src/modules/rpg/achievements";
 import {
   AttributeKey,
   CharacterAttribute,
@@ -168,28 +177,6 @@ const ATTR_THEME: Record<AttributeKey, { color: string; shine: string }> = {
 
 const PARAPET_MERLONS = [0, 1, 2, 3, 4, 5, 6, 7, 8] as const;
 
-const TALLY_DOODLE_ROWS = [
-  "I.I.I.I.I",
-  "I.I.I.I..",
-  "I.I.I.II.",
-  "I.I.II.I.",
-  "I.II.I.I.",
-  "II.I.I.I.",
-  "I..I.I.I.",
-] as const;
-
-const SCRIBBLE_WAVE_ROWS = [
-  ".II...II...II.",
-  "I..I.I..I.I..I",
-  "....I....I....",
-  "..II...II...II",
-  "II..III..III..",
-] as const;
-
-const DOODLE_PALETTE = {
-  I: tokens.colors.surfaces.oakDark,
-};
-
 const SHORT_WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 
 function formatCompactVolume(volume: number): string {
@@ -258,39 +245,81 @@ export default function CharacterDetails() {
   const [isStageFocused, setIsStageFocused] = useState(false);
   const [isHangerFocused, setIsHangerFocused] = useState(false);
   const [selectedStat, setSelectedStat] = useState<CharacterAttribute | null>(null);
+  const [isTierInfoOpen, setIsTierInfoOpen] = useState(false);
   const [levelUpCelebration, setLevelUpCelebration] = useState<number | null>(null);
 
   const recentByCharacter = useToolOrderStore((state) => state.recentByCharacter);
   const recordToolUse = useToolOrderStore((state) => state.recordToolUse);
   const orderedTools = getRecentToolOrder(recentByCharacter, characterId);
   const weightUnit = useWeightUnitStore((state) => state.unit);
+  const bodyweightLb = useWeightUnitStore((state) => state.bodyweightLb);
+
+  useEffect(() => {
+    if (!characterId) {
+      return;
+    }
+    let active = true;
+    void AsyncStorage.getItem(`@gym-planner:char_tunic:${characterId}`).then((saved) => {
+      if (!active || !saved) {
+        return;
+      }
+      const parsed = Number.parseInt(saved, 10);
+      if (Number.isFinite(parsed) && parsed >= 0) {
+        setTunicIdx(parsed % SLIME_TINTS.length);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [characterId]);
+
+  const handleCycleAvatarColor = useCallback(() => {
+    setTunicIdx((curr) => {
+      const next = (curr + 1) % SLIME_TINTS.length;
+      const nextSkinId = SLIME_TINTS[next].id;
+      if (characterId) {
+        void AsyncStorage.setItem(`@gym-planner:char_tunic:${characterId}`, String(next));
+        void updateCharacterCosmetics(characterId, {
+          equipped_sprite_skin: nextSkinId,
+        }).catch(() => {});
+      }
+      setCharacter((prev) =>
+        prev ? { ...prev, equipped_sprite_skin: nextSkinId } : prev
+      );
+      return next;
+    });
+  }, [characterId]);
 
   const progression = useMemo(
     () =>
       computeCharacterProgression(
         progressSummary,
         character?.training_days ?? 4,
-        weightUnit
+        weightUnit,
+        bodyweightLb ?? undefined
       ),
-    [character?.training_days, progressSummary, weightUnit]
+    [bodyweightLb, character?.training_days, progressSummary, weightUnit]
   );
 
-  // Level-up celebration check (persisted per character)
+  // Level-up celebration check (monotonic maxLevelReached per character)
   useEffect(() => {
     if (!characterId || !progressSummary || isLoading) {
       return;
     }
-    const key = `@gym-planner:char_level:${characterId}`;
+    const key = `@gym-planner:char_max_level:${characterId}`;
     let active = true;
     void AsyncStorage.getItem(key).then((stored) => {
       if (!active) {
         return;
       }
-      const prevLevel = stored ? parseInt(stored, 10) : NaN;
-      if (Number.isFinite(prevLevel) && progression.level > prevLevel) {
+      const prevMax = stored ? parseInt(stored, 10) : NaN;
+      if (Number.isFinite(prevMax) && progression.level > prevMax) {
         setLevelUpCelebration(progression.level);
       }
-      void AsyncStorage.setItem(key, String(progression.level));
+      const nextMax = Number.isFinite(prevMax)
+        ? Math.max(prevMax, progression.level)
+        : progression.level;
+      void AsyncStorage.setItem(key, String(nextMax));
     });
     return () => {
       active = false;
@@ -346,6 +375,12 @@ export default function CharacterDetails() {
             params: { id: characterId ?? "" },
           });
           return;
+        case "achievements":
+          router.push({
+            pathname: "/characters/[id]/achievements",
+            params: { id: characterId ?? "" },
+          });
+          return;
         case "nutrition":
           router.push({
             pathname: "/characters/[id]/nutrition",
@@ -381,7 +416,10 @@ export default function CharacterDetails() {
           const [openSession, completedSession, progressData] = await Promise.all([
             fetchOpenWorkoutSession(id),
             fetchLatestCompletedSessionToday(id),
-            fetchCharacterProgressData(id, characterData.training_days),
+            fetchCharacterProgressData(id, characterData.training_days, {
+              bodyweightLb: bodyweightLb ?? undefined,
+              unit: weightUnit,
+            }),
           ]);
           if (!isMounted) {
             return;
@@ -423,80 +461,30 @@ export default function CharacterDetails() {
       return () => {
         isMounted = false;
       };
-    }, [id])
+    }, [bodyweightLb, id, weightUnit])
   );
 
   const bookmarks = useMemo<DossierBookmarkItem[]>(() => {
-    return [
-      {
-        id: "plan",
-        label: "Plan",
-        sub: "Schedule",
-        icon: "calendar",
-        ribbonBg: tokens.colors.surfaces.meadowBase,
-        ribbonLeft: tokens.colors.surfaces.meadowLight,
-        ribbonRight: tokens.colors.surfaces.meadowDeep,
-        textColor: tokens.colors.text.onDark,
-        subColor: tokens.colors.semantic.gralatGreenLight,
-        iconColor: tokens.colors.semantic.gralatGreenLight,
-        height: 78,
-        pageDepth: 0,
-        onPress: () => handleOpenTool("plan"),
-      },
-      {
-        id: "history",
-        label: "Log",
-        sub: "History",
-        icon: "sword",
-        ribbonBg: tokens.colors.rarity.blueShade,
-        ribbonLeft: tokens.colors.semantic.pondBlue,
-        ribbonRight: tokens.colors.rarity.blueDeep,
-        textColor: tokens.colors.text.onDark,
-        subColor: tokens.colors.semantic.pondBlueLight,
-        iconColor: tokens.colors.semantic.pondBlueLight,
-        height: 88,
-        pageDepth: 2,
-        onPress: () => handleOpenTool("history"),
-      },
-      {
-        id: "progress",
-        label: "PRs",
-        sub: "Records",
-        icon: "trophy",
-        ribbonBg: tokens.colors.surfaces.oakBase,
-        ribbonLeft: tokens.colors.surfaces.oakLight,
-        ribbonRight: tokens.colors.surfaces.oakDark,
-        textColor: tokens.colors.text.onLight,
-        subColor: tokens.colors.text.onLight,
-        iconColor: tokens.colors.semantic.gralatGold,
-        height: 82,
-        pageDepth: 1,
-        onPress: () => handleOpenTool("progress"),
-      },
-      {
-        id: "tools",
-        label: "Tools",
-        sub: "More",
-        icon: "shield",
-        ribbonBg: tokens.colors.rarity.redShade,
-        ribbonLeft: tokens.colors.semantic.heartRed,
-        ribbonRight: tokens.colors.rarity.redDeep,
-        textColor: tokens.colors.text.onDark,
-        subColor: tokens.colors.semantic.heartRedLight,
-        iconColor: tokens.colors.semantic.heartRedLight,
-        height: 84,
-        pageDepth: 3,
-        onPress: () => setIsMoreToolsOpen(true),
-      },
-    ];
-  }, [handleOpenTool]);
+    return buildDossierBookmarks({
+      toolOrder: orderedTools,
+      onSelectTool: handleOpenTool,
+      onOpenMoreTools: () => setIsMoreToolsOpen(true),
+    });
+  }, [handleOpenTool, orderedTools]);
+
+  const handleGoHome = useCallback(() => {
+    if (router.canDismiss()) {
+      router.dismissAll();
+    }
+    router.replace("/(tabs)");
+  }, [router]);
 
   if (isLoading) {
     return (
       <DossierBookShell
         title="OVERVIEW"
         subtitle="Loading..."
-        onBack={() => router.back()}
+        onBack={handleGoHome}
         bookmarks={bookmarks}
       >
         <Stack.Screen options={{ headerShown: false }} />
@@ -513,13 +501,13 @@ export default function CharacterDetails() {
       <DossierBookShell
         title="OVERVIEW"
         subtitle="Unavailable"
-        onBack={() => router.back()}
+        onBack={handleGoHome}
         bookmarks={bookmarks}
       >
         <Stack.Screen options={{ headerShown: false }} />
         <View style={styles.stateBox}>
           <Text style={styles.stateTitle}>{error || "Profile not found."}</Text>
-          <OakButton label="Go Back" variant="secondary" onPress={() => router.back()} />
+          <OakButton label="Go Back" variant="secondary" onPress={handleGoHome} />
         </View>
       </DossierBookShell>
     );
@@ -626,29 +614,36 @@ export default function CharacterDetails() {
 
   const tier = getGralatTierForLevel(progression.level);
   const rankLetter = getGuildRankLetterForLevel(progression.level);
-  const slimeTint = SLIME_TINTS[tunicIdx % SLIME_TINTS.length];
+  const equippedSkin = character.equipped_sprite_skin
+    ? getSpriteSkinById(character.equipped_sprite_skin)
+    : null;
+  const isTensuraSkin = equippedSkin?.spriteSet === "tensura";
+  const slimeTint = equippedSkin ?? SLIME_TINTS[tunicIdx % SLIME_TINTS.length];
 
-  const slimePalette: Record<string, string> = {
-    K: tokens.colors.hardware.pixelInk,
-    D: slimeTint.deep,
-    S: slimeTint.shade,
-    B: slimeTint.main,
-    L: slimeTint.light,
-    W: tokens.colors.text.onDark,
-  };
+  const slimePalette: Record<string, string> = isTensuraSkin
+    ? TENSURA_SLIME_SPRITES.hopA.palette
+    : {
+        K: tokens.colors.hardware.pixelInk,
+        D: slimeTint.deep,
+        S: slimeTint.shade,
+        B: slimeTint.main,
+        L: slimeTint.light,
+        W: tokens.colors.text.onDark,
+      };
 
   const todayShortLabel = SHORT_WEEKDAYS[new Date().getDay()];
   const conScore =
     progression.attributes.find((a) => a.key === "consistency")?.score ?? 100;
   const isLowConsistency = conScore < 35 && (progressSummary?.totalWorkouts ?? 0) > 0;
   const activeSlimeFrame = reducedMotion ? 0 : slimeFrame;
+  const activeSpriteBank = isTensuraSkin ? TENSURA_SLIME_SPRITES : SLIME_SPRITES;
   const activeSlimeRows = isLowConsistency
     ? activeSlimeFrame === 0
-      ? SLIME_SPRITES.restA.rows
-      : SLIME_SPRITES.restB.rows
+      ? activeSpriteBank.restA.rows
+      : activeSpriteBank.restB.rows
     : activeSlimeFrame === 0
-      ? SLIME_SPRITES.hopA.rows
-      : SLIME_SPRITES.hopB.rows;
+      ? activeSpriteBank.hopA.rows
+      : activeSpriteBank.hopB.rows;
   const isAlmostLevelUp = progression.level < 100 && progression.levelProgress >= 0.85;
   const hasHeroAura = conScore >= 75 || isAlmostLevelUp;
   const xpRemainingToNext = Math.max(0, progression.xpForNextLevel - progression.xpIntoLevel);
@@ -667,16 +662,24 @@ export default function CharacterDetails() {
       <DossierBookShell
         title="OVERVIEW"
         subtitle={character.name}
-        onBack={() => router.back()}
+        onBack={handleGoHome}
         backAccessibilityLabel="Back to home"
         bookmarks={bookmarks}
         ruledLineCount={22}
         rightStamp={
-          <View style={styles.pageStampBadge}>
+          <Pressable
+            onPress={() => setIsTierInfoOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel={`Tier ${rankLetter}. Tap to see how levels and XP work.`}
+            style={({ pressed }) => [
+              styles.pageStampBadge,
+              pressed && styles.hangerBtnPressed,
+            ]}
+          >
             <Text style={[styles.pageStampText, tokens.typography.crispPixelText]}>
               Tier <Text style={{ color: tier.text }}>{rankLetter}</Text>
             </Text>
-          </View>
+          </Pressable>
         }
       >
         {/* CENTERPIECE GUILD COURTYARD HERO DIORAMA */}
@@ -754,7 +757,7 @@ export default function CharacterDetails() {
 
             {/* Dead-Center Hero Sprite (reacts to tier, high CON / near level-up aura, or low CON) */}
             <Pressable
-              onPress={() => setTunicIdx((curr) => (curr + 1) % SLIME_TINTS.length)}
+              onPress={handleCycleAvatarColor}
               onFocus={() => setIsStageFocused(true)}
               onBlur={() => setIsStageFocused(false)}
               accessibilityRole="button"
@@ -793,7 +796,7 @@ export default function CharacterDetails() {
             {/* Top-Right: Labeled Hanger Customize Button */}
             <View style={styles.stageRightHud}>
               <Pressable
-                onPress={() => setTunicIdx((curr) => (curr + 1) % SLIME_TINTS.length)}
+                onPress={handleCycleAvatarColor}
                 onFocus={() => setIsHangerFocused(true)}
                 onBlur={() => setIsHangerFocused(false)}
                 accessibilityRole="button"
@@ -987,15 +990,12 @@ export default function CharacterDetails() {
           </View>
         </View>
 
-        {/* Hand-Drawn Section Divider with Pixel Scribble & Tally Doodles */}
+        {/* Hand-Drawn Section Divider */}
         <View style={styles.scribbleHeaderRow}>
           <Text style={[styles.inkSectionTitle, tokens.typography.crispPixelText]}>
             Training Stats
           </Text>
-          <View style={styles.doodleCluster} accessibilityElementsHidden>
-            <PixelSprite rows={SCRIBBLE_WAVE_ROWS} palette={DOODLE_PALETTE} pixelSize={1} />
-            <PixelSprite rows={TALLY_DOODLE_ROWS} palette={DOODLE_PALETTE} pixelSize={1} />
-          </View>
+          <Text style={styles.tapStatHint}>Tap any stat for details</Text>
         </View>
 
         {/* 2x2 Pinned Dark Stat Plates with Parchment Tape & Brass Corner Tacks */}
@@ -1238,6 +1238,48 @@ export default function CharacterDetails() {
         </View>
       </Modal>
 
+      {/* How Levels & XP Work Explainer Modal */}
+      <Modal
+        visible={isTierInfoOpen}
+        transparent
+        animationType={reducedMotion ? "none" : "fade"}
+        onRequestClose={() => setIsTierInfoOpen(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <Text style={[styles.modalTitle, tokens.typography.crispPixelText]}>
+              HOW LEVELS & XP WORK
+            </Text>
+            <View style={styles.statModalSection}>
+              <Text style={styles.statModalLabel}>Earning XP</Text>
+              <Text style={styles.statModalBody}>
+                First 20 valid sets per day earn 10 XP each (5 XP after 20), plus 50 XP per workout day, 25 XP for fresh exercises, 100 XP for confirmed PRs, and a weekly streak bonus.
+              </Text>
+            </View>
+            <View style={styles.statModalSection}>
+              <Text style={styles.statModalLabel}>Rank Tiers (Lv. 1–100)</Text>
+              <Text style={styles.statModalBody}>
+                Lv. 1–19: Tier C (Green), Lv. 20–34: Tier B (Blue), Lv. 35–54: Tier A (Gold), Lv. 55–74: Tier S (Red), Lv. 75–91: Tier SS (Obsidian), Lv. 92–100: Tier SSS (Rainbow).
+              </Text>
+            </View>
+            <View style={styles.statModalTipBox}>
+              <Text style={styles.statModalTipHeading}>
+                Current Form: {progression.formRank} ({progression.formScore}/100)
+              </Text>
+              <Text style={styles.statModalTipBody}>
+                Tier is how far you have come. Form is how you are training right now.
+              </Text>
+            </View>
+            <OakButton
+              label="Got it"
+              variant="primary"
+              onPress={() => setIsTierInfoOpen(false)}
+              style={styles.fullWidthBtn}
+            />
+          </View>
+        </View>
+      </Modal>
+
       {/* Level-Up Celebration Modal */}
       <Modal
         visible={levelUpCelebration !== null}
@@ -1256,12 +1298,12 @@ export default function CharacterDetails() {
                 LEVEL UP!
               </Text>
               <Text style={styles.levelUpSub}>
-                Reached Lv. {levelUpCelebration} - Tier{" "}
+                Reached Lv. {levelUpCelebration} — Tier{" "}
                 {getGuildRankLetterForLevel(levelUpCelebration ?? progression.level)} (
                 {progression.title})
               </Text>
               <Text style={styles.modalMessage}>
-                XP multiplier active: {progression.xpMultiplier.toFixed(2)}x from your 4 stats.
+                Your tier progress is permanent. Keep logging workouts to reach the next Gralat crystal.
               </Text>
             </View>
             <OakButton
@@ -1803,6 +1845,13 @@ const styles = StyleSheet.create({
     lineHeight: tokens.typography.roles.caption.lineHeight,
     fontWeight: "700",
     color: tokens.colors.text.onLight,
+  },
+  tapStatHint: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: "600",
+    color: tokens.colors.text.mutedOnLight,
   },
   doodleCluster: {
     flexDirection: "row",

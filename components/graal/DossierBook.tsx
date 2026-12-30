@@ -17,10 +17,11 @@ import Animated, {
 } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { type CharacterToolId } from "../../src/modules/tools/registry";
 import { tokens } from "../../src/theme/tokens";
 import { PixelIcon, type PixelIconName } from "./PixelArt";
 
-export type DossierBookmarkId = "plan" | "history" | "progress" | "tools";
+export type DossierBookmarkId = CharacterToolId | "tools";
 
 export interface DossierBookmarkItem {
   id: DossierBookmarkId;
@@ -38,6 +39,122 @@ export interface DossierBookmarkItem {
   pageDepth?: 0 | 1 | 2 | 3;
   onPress?: () => void;
   disabled?: boolean;
+}
+
+const TOOL_BOOKMARK_PRESETS: Record<
+  CharacterToolId,
+  Omit<DossierBookmarkItem, "onPress" | "disabled" | "pageDepth">
+> = {
+  plan: {
+    id: "plan",
+    label: "Plan",
+    sub: "Schedule",
+    icon: "calendar",
+    ribbonBg: tokens.colors.surfaces.meadowBase,
+    ribbonLeft: tokens.colors.surfaces.meadowLight,
+    ribbonRight: tokens.colors.surfaces.meadowDeep,
+    textColor: tokens.colors.text.onDark,
+    subColor: tokens.colors.semantic.gralatGreenLight,
+    iconColor: tokens.colors.semantic.gralatGreenLight,
+    height: 78,
+  },
+  history: {
+    id: "history",
+    label: "Log",
+    sub: "History",
+    icon: "sword",
+    ribbonBg: tokens.colors.rarity.blueShade,
+    ribbonLeft: tokens.colors.semantic.pondBlue,
+    ribbonRight: tokens.colors.rarity.blueDeep,
+    textColor: tokens.colors.text.onDark,
+    subColor: tokens.colors.semantic.pondBlueLight,
+    iconColor: tokens.colors.semantic.pondBlueLight,
+    height: 88,
+  },
+  progress: {
+    id: "progress",
+    label: "PRs",
+    sub: "Records",
+    icon: "trophy",
+    ribbonBg: tokens.colors.surfaces.oakBase,
+    ribbonLeft: tokens.colors.surfaces.oakLight,
+    ribbonRight: tokens.colors.surfaces.oakDark,
+    textColor: tokens.colors.text.onLight,
+    subColor: tokens.colors.text.onLight,
+    iconColor: tokens.colors.semantic.gralatGold,
+    height: 82,
+  },
+  achievements: {
+    id: "achievements",
+    label: "Badges",
+    sub: "Skins",
+    icon: "shield",
+    ribbonBg: tokens.colors.rarity.goldShade,
+    ribbonLeft: tokens.colors.semantic.gralatGold,
+    ribbonRight: tokens.colors.rarity.goldDeep,
+    textColor: tokens.colors.text.onLight,
+    subColor: tokens.colors.text.onLight,
+    iconColor: tokens.colors.text.onLight,
+    height: 86,
+  },
+  nutrition: {
+    id: "nutrition",
+    label: "Food",
+    sub: "Macros",
+    icon: "lantern",
+    ribbonBg: tokens.colors.rarity.purpleShade,
+    ribbonLeft: tokens.colors.rarity.purple,
+    ribbonRight: tokens.colors.rarity.purpleDeep,
+    textColor: tokens.colors.text.onDark,
+    subColor: tokens.colors.rarity.purpleLight,
+    iconColor: tokens.colors.rarity.purpleLight,
+    height: 84,
+  },
+};
+
+const SLOT_PAGE_DEPTHS: readonly (0 | 1 | 2)[] = [0, 2, 1];
+
+export function buildDossierBookmarks({
+  toolOrder,
+  onSelectTool,
+  onOpenMoreTools,
+  subOverrides,
+}: {
+  toolOrder: CharacterToolId[];
+  onSelectTool: (toolId: CharacterToolId) => void;
+  onOpenMoreTools: () => void;
+  subOverrides?: Partial<Record<CharacterToolId, string>>;
+}): DossierBookmarkItem[] {
+  const topThree = toolOrder.slice(0, 3);
+
+  const dynamicItems: DossierBookmarkItem[] = topThree.map((toolId, idx) => {
+    const preset = TOOL_BOOKMARK_PRESETS[toolId];
+    return {
+      ...preset,
+      sub: subOverrides?.[toolId] ?? preset.sub,
+      pageDepth: SLOT_PAGE_DEPTHS[idx] ?? 0,
+      onPress: () => onSelectTool(toolId),
+    };
+  });
+
+  return [
+    ...dynamicItems,
+    {
+      id: "tools",
+      label: "Tools",
+      sub: "More",
+      icon: "shield",
+      ribbonBg: tokens.colors.rarity.redShade,
+      ribbonLeft: tokens.colors.semantic.heartRed,
+      ribbonRight: tokens.colors.rarity.redDeep,
+      textColor: tokens.colors.text.onDark,
+      subColor: tokens.colors.semantic.heartRedLight,
+      iconColor: tokens.colors.semantic.heartRedLight,
+      height: 84,
+      pageDepth: 3,
+      onPress: onOpenMoreTools,
+    },
+  ];
 }
 
 export const DEFAULT_DOSSIER_BOOKMARKS: DossierBookmarkItem[] = [
@@ -105,6 +222,7 @@ export interface DossierBookShellProps {
   rightStamp?: ReactNode;
   onBack: () => void;
   backAccessibilityLabel?: string;
+  topLeftVariant?: "back" | "overview";
   activeBookmark?: DossierBookmarkId;
   bookmarks?: DossierBookmarkItem[];
   ruledLineCount?: number;
@@ -114,13 +232,6 @@ export interface DossierBookShellProps {
 
 const SPINE_RINGS = [0, 1, 2, 3, 4, 5, 6] as const;
 
-const BOOKMARK_ORDER: Record<DossierBookmarkId, number> = {
-  plan: 0,
-  history: 1,
-  progress: 2,
-  tools: 3,
-};
-
 let lastBookmarkOrder: number | null = null;
 
 export function DossierBookShell({
@@ -129,6 +240,7 @@ export function DossierBookShell({
   rightStamp,
   onBack,
   backAccessibilityLabel = "Go back",
+  topLeftVariant = "back",
   activeBookmark,
   bookmarks = DEFAULT_DOSSIER_BOOKMARKS,
   ruledLineCount = 16,
@@ -144,7 +256,10 @@ export function DossierBookShell({
   const flipEdgeRimOpacity = useSharedValue(0);
 
   useEffect(() => {
-    const currentOrder = activeBookmark ? BOOKMARK_ORDER[activeBookmark] : -1;
+    const activeIndex = activeBookmark
+      ? bookmarks.findIndex((bm) => bm.id === activeBookmark)
+      : -1;
+    const currentOrder = activeIndex >= 0 ? activeIndex : -1;
     const prevOrder = lastBookmarkOrder;
     lastBookmarkOrder = currentOrder;
 
@@ -166,7 +281,7 @@ export function DossierBookShell({
     flipRotateY.value = withTiming(0, { duration, easing: easeOut });
     flipCreaseOpacity.value = withTiming(0, { duration, easing: easeOut });
     flipEdgeRimOpacity.value = withTiming(0, { duration, easing: easeOut });
-  }, [activeBookmark, flipCreaseOpacity, flipEdgeRimOpacity, flipRotateY, reducedMotion]);
+  }, [activeBookmark, bookmarks, flipCreaseOpacity, flipEdgeRimOpacity, flipRotateY, reducedMotion]);
 
   const pageFlipAnimStyle = useAnimatedStyle(() => ({
     transform: [{ perspective: 1100 }, { rotateY: `${flipRotateY.value}deg` }],
@@ -249,20 +364,56 @@ export function DossierBookShell({
                   accessibilityRole="button"
                   accessibilityLabel={backAccessibilityLabel}
                   style={({ pressed }) => [
-                    styles.bookBackBtn,
-                    pressed && styles.bookBackPressed,
+                    topLeftVariant === "overview"
+                      ? styles.overviewBookmarkBtn
+                      : styles.bookBackBtn,
+                    pressed &&
+                      (topLeftVariant === "overview"
+                        ? styles.overviewBookmarkPressed
+                        : styles.bookBackPressed),
                     pressed && !reducedMotion && styles.bookBackPressedShift,
                     isBackFocused && styles.bookBackFocused,
                     Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null,
                   ]}
                 >
-                  <View style={styles.backChevronFlip}>
-                    <PixelIcon
-                      name="chevron"
-                      color={tokens.colors.text.onLight}
-                      pixelSize={2}
-                    />
-                  </View>
+                  {topLeftVariant === "overview" ? (
+                    <>
+                      <View
+                        style={styles.overviewRibbonTuckShadow}
+                        accessibilityElementsHidden
+                      />
+                      <View style={styles.overviewRibbonIconWell}>
+                        <PixelIcon
+                          name="person"
+                          color={tokens.colors.semantic.gralatGoldLight}
+                          pixelSize={1}
+                        />
+                      </View>
+                      <Text
+                        style={[
+                          styles.overviewBookmarkLabel,
+                          tokens.typography.crispPixelText,
+                        ]}
+                        numberOfLines={1}
+                      >
+                        Overview
+                      </Text>
+                      <View
+                        style={styles.overviewSwallowtailOuter}
+                        accessibilityElementsHidden
+                      >
+                        <View style={styles.overviewSwallowtailInner} />
+                      </View>
+                    </>
+                  ) : (
+                    <View style={styles.backChevronFlip}>
+                      <PixelIcon
+                        name="chevron"
+                        color={tokens.colors.text.onLight}
+                        pixelSize={2}
+                      />
+                    </View>
+                  )}
                 </Pressable>
 
                 <View style={styles.bookHeaderTitleCol}>
@@ -677,6 +828,82 @@ const styles = StyleSheet.create({
   },
   bookBackPressed: {
     backgroundColor: tokens.colors.surfaces.cobbleDark,
+  },
+  overviewBookmarkBtn: {
+    position: "relative",
+    minWidth: 68,
+    minHeight: 56,
+    marginTop: -tokens.spacing.md,
+    paddingHorizontal: 6,
+    paddingTop: 7,
+    paddingBottom: 14,
+    backgroundColor: tokens.colors.surfaces.oakBase,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderTopWidth: 0,
+    borderLeftWidth: 3,
+    borderRightWidth: 3,
+    borderColor: tokens.colors.hardware.pixelInk,
+    borderLeftColor: tokens.colors.surfaces.oakLight,
+    borderRightColor: tokens.colors.surfaces.oakDark,
+    borderRadius: tokens.radii.pixel,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 3,
+    ...tokens.elevation.raised1,
+  },
+  overviewBookmarkPressed: {
+    backgroundColor: tokens.colors.surfaces.oakDark,
+  },
+  overviewRibbonTuckShadow: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 4,
+    backgroundColor: tokens.colors.hardware.pixelInk,
+    opacity: 0.45,
+  },
+  overviewRibbonIconWell: {
+    width: 22,
+    height: 22,
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    borderWidth: tokens.borders.frameThinWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    borderRadius: tokens.radii.pixel,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  overviewBookmarkLabel: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: 8,
+    lineHeight: 11,
+    fontWeight: "700",
+    color: tokens.colors.text.onLight,
+  },
+  overviewSwallowtailOuter: {
+    position: "absolute",
+    bottom: -2,
+    left: "50%",
+    marginLeft: -8,
+    width: 16,
+    height: 8,
+    backgroundColor: tokens.colors.surfaces.cobbleBase,
+    borderTopWidth: 2,
+    borderLeftWidth: 2,
+    borderRightWidth: 2,
+    borderColor: tokens.colors.hardware.pixelInk,
+    alignItems: "center",
+    justifyContent: "flex-start",
+  },
+  overviewSwallowtailInner: {
+    width: 8,
+    height: 3,
+    marginTop: -3,
+    backgroundColor: tokens.colors.surfaces.cobbleBase,
+    borderTopWidth: 2,
+    borderLeftWidth: 2,
+    borderRightWidth: 2,
+    borderColor: tokens.colors.hardware.pixelInk,
   },
   bookBackPressedShift: {
     transform: [{ translateY: 2 }],

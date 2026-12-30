@@ -63,11 +63,11 @@ const MEDALLION_PALETTE: Record<string, string> = {
  * Maps the 6 Graal-Classic Gralat level tiers (Lv. 1–100) to Guild Ranks C -> SSS.
  */
 export function getGuildRankLetterForLevel(level: number): string {
-  if (level >= 90) return "SSS";
-  if (level >= 70) return "SS";
-  if (level >= 50) return "S";
-  if (level >= 30) return "A";
-  if (level >= 15) return "B";
+  if (level >= 92) return "SSS";
+  if (level >= 75) return "SS";
+  if (level >= 55) return "S";
+  if (level >= 35) return "A";
+  if (level >= 20) return "B";
   return "C";
 }
 
@@ -193,11 +193,14 @@ export function AdventurerGuildCard({
               >
                 {name}
               </Text>
-              <PixelIcon
-                name="chevron"
-                color={tokens.colors.semantic.gralatGold}
-                pixelSize={2}
-              />
+              <View style={styles.openHintCluster}>
+                <Text style={styles.openHintText}>Book</Text>
+                <PixelIcon
+                  name="chevron"
+                  color={tokens.colors.semantic.gralatGold}
+                  pixelSize={2}
+                />
+              </View>
             </View>
 
             <View style={styles.dossierRule} />
@@ -462,6 +465,18 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     gap: tokens.spacing.xs,
+  },
+  openHintCluster: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+  },
+  openHintText: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: "700",
+    color: tokens.colors.semantic.gralatGold,
   },
   guildAdventurerName: {
     flex: 1,
