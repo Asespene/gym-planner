@@ -37,8 +37,8 @@ const QUEST_STATES: Record<QuestPreviewState, QuestData> = {
     title: "LEGS + ABS",
     summary: "8 exercises, 24 sets, about 72 minutes.",
     xpReward: 290,
-    statusLabel: "Incomplete",
-    statusColor: tokens.colors.semantic.heartRedLight,
+    statusLabel: "Ready",
+    statusColor: tokens.colors.semantic.gralatGold,
     icon: "sword",
     ctaLabel: "Start LEGS + ABS",
     ctaIcon: "play",
@@ -49,7 +49,7 @@ const QUEST_STATES: Record<QuestPreviewState, QuestData> = {
     summary: "Your active session is waiting to be finished.",
     xpReward: 290,
     statusLabel: "In progress",
-    statusColor: tokens.colors.semantic.heartRedLight,
+    statusColor: tokens.colors.semantic.gralatGold,
     icon: "sword",
     ctaLabel: "Resume workout",
     ctaIcon: "play",
@@ -113,7 +113,11 @@ function PreviewBoardBlock({
           pixelSize={2}
         />
       ) : (
-        <PixelIcon name="cross" pixelSize={2} />
+        <PixelIcon
+          name="play"
+          color={tokens.colors.semantic.gralatGold}
+          pixelSize={2}
+        />
       )}
       <Text style={[styles.statusChipText, { color: data.statusColor }]}>
         {data.statusLabel}

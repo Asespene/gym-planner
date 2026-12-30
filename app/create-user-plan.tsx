@@ -25,10 +25,10 @@ const STEP_META = [
     step: 1,
     short: "Name",
     icon: "person" as const,
-    title: "Name your character",
+    title: "Name your profile",
     subtitle: "Choose a name for this training profile.",
-    label: "Character Name",
-    placeholder: "e.g. Saitama",
+    label: "Profile Name",
+    placeholder: "e.g. Alex, Summer Cut",
   },
   {
     step: 2,
@@ -109,7 +109,7 @@ export default function CreateUserPlan() {
       });
     } catch (error) {
       console.error("Error, could not create the character", error);
-      showAlert("Error", "Could not create a character.");
+      showAlert("Error", "Could not create this profile.");
     } finally {
       setIsSubmitting(false);
     }
@@ -200,9 +200,9 @@ export default function CreateUserPlan() {
 
           <View style={styles.topNavTitleCol}>
             <Text style={[styles.topNavTitle, tokens.typography.crispPixelText]}>
-              NEW CHARACTER
+              NEW PROFILE
             </Text>
-            <Text style={styles.topNavSub}>Guild Recruitment Charter</Text>
+            <Text style={styles.topNavSub}>Training Setup</Text>
           </View>
 
           <View style={styles.stepStamp}>
@@ -225,7 +225,7 @@ export default function CreateUserPlan() {
             </View>
             <View style={styles.crestCopy}>
               <Text style={[styles.heroTitle, tokens.typography.crispPixelText]}>
-                Create a Character
+                Create a Profile
               </Text>
               <Text style={styles.heroSubtitle}>
                 Set your name, goal, and weekly training days.

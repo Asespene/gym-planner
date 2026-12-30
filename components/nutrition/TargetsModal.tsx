@@ -1,7 +1,5 @@
-import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useState } from "react";
 import {
-  ActivityIndicator,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -9,16 +7,18 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from "react-native";
+import { useReducedMotion } from "react-native-reanimated";
 
 import {
   getSuggestedTargetsForCharacter,
   MacroTotals,
   NutritionTarget,
 } from "../../lib/supabase/nutrition";
-import { theme } from "../../src/theme/theme";
+import { tokens } from "../../src/theme/tokens";
+import { OakButton } from "../graal/GraalControls";
+import { PixelIcon } from "../graal/PixelArt";
 
 interface TargetsModalProps {
   visible: boolean;
@@ -44,6 +44,7 @@ export function TargetsModal({
   onClose,
   onSave,
 }: TargetsModalProps) {
+  const reducedMotion = useReducedMotion();
   const [protein, setProtein] = useState("180");
   const [carbs, setCarbs] = useState("220");
   const [fat, setFat] = useState("65");
@@ -106,7 +107,12 @@ export function TargetsModal({
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType={reducedMotion ? "none" : "fade"}
+      onRequestClose={onClose}
+    >
       <KeyboardAvoidingView
         style={styles.overlay}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -114,77 +120,94 @@ export function TargetsModal({
         <Pressable style={styles.backdrop} onPress={onClose} />
         <View style={styles.card}>
           <View style={styles.header}>
-            <View>
-              <Text style={styles.title}>Daily Targets</Text>
-              <Text style={styles.subtitle}>Adjust your daily calories and macros.</Text>
+            <View style={styles.headerCopy}>
+              <Text style={[styles.title, tokens.typography.crispPixelText]}>
+                Daily Targets
+              </Text>
+              <Text style={styles.subtitle}>Adjust daily calories and macros.</Text>
             </View>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn} activeOpacity={0.75}>
-              <Ionicons name="close" size={20} color={theme.colors.textSecondary} />
-            </TouchableOpacity>
+            <Pressable
+              onPress={onClose}
+              style={({ pressed }) => [styles.closeBtn, pressed && styles.pressed]}
+              accessibilityRole="button"
+              accessibilityLabel="Close targets modal"
+            >
+              <PixelIcon name="close" color={tokens.colors.text.onLight} pixelSize={2} />
+            </Pressable>
           </View>
 
           <View style={styles.presetRow}>
-            <TouchableOpacity
-              style={styles.presetChip}
+            <Pressable
+              style={({ pressed }) => [styles.presetChip, pressed && styles.pressed]}
               onPress={handleUseSuggested}
-              activeOpacity={0.75}
+              accessibilityRole="button"
             >
-              <Ionicons name="sparkles-outline" size={14} color={theme.colors.accentDark} />
               <Text style={styles.presetChipText}>Use goal preset</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.presetChip}
+            </Pressable>
+            <Pressable
+              style={({ pressed }) => [styles.presetChip, pressed && styles.pressed]}
               onPress={handleAutoCalcCalories}
-              activeOpacity={0.75}
+              accessibilityRole="button"
             >
-              <Ionicons name="calculator-outline" size={14} color={theme.colors.accentDark} />
               <Text style={styles.presetChipText}>Auto-calc kcal</Text>
-            </TouchableOpacity>
+            </Pressable>
           </View>
 
           <View style={styles.grid}>
             <View style={styles.field}>
               <Text style={styles.label}>Protein (g)</Text>
               <TextInput
-                style={styles.input}
+                style={[
+                  styles.input,
+                  Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null,
+                ]}
                 value={protein}
                 onChangeText={setProtein}
                 keyboardType="decimal-pad"
                 placeholder="180"
-                placeholderTextColor={theme.colors.textMuted}
+                placeholderTextColor={tokens.colors.text.mutedOnDark}
               />
             </View>
             <View style={styles.field}>
               <Text style={styles.label}>Calories (kcal)</Text>
               <TextInput
-                style={styles.input}
+                style={[
+                  styles.input,
+                  Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null,
+                ]}
                 value={calories}
                 onChangeText={setCalories}
                 keyboardType="number-pad"
                 placeholder="2200"
-                placeholderTextColor={theme.colors.textMuted}
+                placeholderTextColor={tokens.colors.text.mutedOnDark}
               />
             </View>
             <View style={styles.field}>
               <Text style={styles.label}>Carbs (g)</Text>
               <TextInput
-                style={styles.input}
+                style={[
+                  styles.input,
+                  Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null,
+                ]}
                 value={carbs}
                 onChangeText={setCarbs}
                 keyboardType="decimal-pad"
                 placeholder="220"
-                placeholderTextColor={theme.colors.textMuted}
+                placeholderTextColor={tokens.colors.text.mutedOnDark}
               />
             </View>
             <View style={styles.field}>
               <Text style={styles.label}>Fat (g)</Text>
               <TextInput
-                style={styles.input}
+                style={[
+                  styles.input,
+                  Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null,
+                ]}
                 value={fat}
                 onChangeText={setFat}
                 keyboardType="decimal-pad"
                 placeholder="65"
-                placeholderTextColor={theme.colors.textMuted}
+                placeholderTextColor={tokens.colors.text.mutedOnDark}
               />
             </View>
           </View>
@@ -192,26 +215,20 @@ export function TargetsModal({
           {errorText ? <Text style={styles.errorText}>{errorText}</Text> : null}
 
           <View style={styles.actions}>
-            <TouchableOpacity
-              style={styles.cancelBtn}
+            <OakButton
+              label="Cancel"
+              variant="secondary"
               onPress={onClose}
               disabled={isSaving}
-              activeOpacity={0.75}
-            >
-              <Text style={styles.cancelText}>Cancel</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.saveBtn}
+              style={styles.actionFlex}
+            />
+            <OakButton
+              label={isSaving ? "Saving..." : "Save Targets"}
+              variant="primary"
               onPress={() => void handleSubmit()}
               disabled={isSaving}
-              activeOpacity={0.8}
-            >
-              {isSaving ? (
-                <ActivityIndicator size="small" color="#ffffff" />
-              ) : (
-                <Text style={styles.saveText}>Save Targets</Text>
-              )}
-            </TouchableOpacity>
+              style={styles.actionPrimaryFlex}
+            />
           </View>
         </View>
       </KeyboardAvoidingView>
@@ -224,7 +241,7 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
-    padding: 20,
+    padding: tokens.spacing.md,
   },
   backdrop: {
     position: "absolute",
@@ -232,121 +249,114 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     left: 0,
-    backgroundColor: "rgba(15, 23, 42, 0.5)",
+    backgroundColor: tokens.colors.surfaces.modalScrim,
   },
   card: {
     width: "100%",
     maxWidth: 400,
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.radii.card,
-    padding: 20,
-    gap: 16,
-    boxShadow: "0px 12px 28px rgba(15, 23, 42, 0.16)",
-    elevation: 10,
+    backgroundColor: tokens.colors.surfaces.cobbleBase,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    padding: tokens.spacing.md + 4,
+    gap: tokens.spacing.sm + 4,
+    ...tokens.elevation.raised1,
   },
   header: {
     flexDirection: "row",
     alignItems: "flex-start",
     justifyContent: "space-between",
-    gap: 12,
+    gap: tokens.spacing.sm,
+  },
+  headerCopy: {
+    flex: 1,
   },
   title: {
-    fontSize: 18,
-    fontWeight: "800",
-    color: theme.colors.textPrimary,
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.cardTitle.fontSize,
+    lineHeight: tokens.typography.roles.cardTitle.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.onLight,
   },
   subtitle: {
     marginTop: 2,
-    fontSize: 13,
-    color: theme.colors.textSecondary,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.caption.fontSize,
+    fontWeight: "600",
+    color: tokens.colors.text.mutedOnLight,
   },
   closeBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: theme.colors.surfaceMuted,
+    width: 40,
+    height: 40,
+    backgroundColor: tokens.colors.surfaces.cobbleLight,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
     alignItems: "center",
     justifyContent: "center",
+  },
+  pressed: {
+    opacity: 0.82,
   },
   presetRow: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 8,
+    gap: tokens.spacing.sm,
   },
   presetChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
+    minHeight: 36,
     paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: theme.radii.pill,
-    backgroundColor: theme.colors.surfaceTint,
+    justifyContent: "center",
+    backgroundColor: tokens.colors.surfaces.cobbleLight,
+    borderWidth: 1,
+    borderColor: tokens.colors.surfaces.oakDark,
   },
   presetChipText: {
+    fontFamily: tokens.typography.fonts.body,
     fontSize: 12,
     fontWeight: "700",
-    color: theme.colors.accentDark,
+    color: tokens.colors.surfaces.meadowDeep,
   },
   grid: {
     flexDirection: "row",
     flexWrap: "wrap",
     justifyContent: "space-between",
-    rowGap: 12,
+    rowGap: tokens.spacing.sm + 2,
   },
   field: {
     width: "48%",
-    gap: 6,
+    gap: 4,
   },
   label: {
-    fontSize: 12,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: 11,
     fontWeight: "700",
-    color: theme.colors.textSecondary,
+    color: tokens.colors.text.mutedOnLight,
   },
   input: {
-    height: 46,
-    borderRadius: theme.radii.input,
-    borderWidth: 1.5,
-    borderColor: theme.colors.border,
-    backgroundColor: "#ffffff",
-    paddingHorizontal: 12,
-    fontSize: 16,
+    height: 48,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    paddingHorizontal: tokens.spacing.sm + 2,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.body.fontSize,
     fontWeight: "700",
-    color: theme.colors.textPrimary,
+    color: tokens.colors.text.onDark,
   },
   errorText: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: theme.colors.danger,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.caption.fontSize,
+    fontWeight: "700",
+    color: tokens.colors.rarity.redShade,
   },
   actions: {
     flexDirection: "row",
-    gap: 10,
+    gap: tokens.spacing.sm,
     marginTop: 4,
   },
-  cancelBtn: {
+  actionFlex: {
     flex: 1,
-    height: 46,
-    borderRadius: theme.radii.button,
-    backgroundColor: theme.colors.surfaceMuted,
-    alignItems: "center",
-    justifyContent: "center",
   },
-  cancelText: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: theme.colors.textSecondary,
-  },
-  saveBtn: {
+  actionPrimaryFlex: {
     flex: 1.4,
-    height: 46,
-    borderRadius: theme.radii.button,
-    backgroundColor: theme.colors.accentDark,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  saveText: {
-    fontSize: 14,
-    fontWeight: "800",
-    color: "#ffffff",
   },
 });

@@ -116,7 +116,7 @@ export default function ProgressScreen() {
 
       async function loadProgress() {
         if (!characterId) {
-          setLoadError("A character ID is required to load progress.");
+          setLoadError("A profile ID is required to load progress.");
           setIsLoading(false);
           return;
         }
@@ -179,7 +179,7 @@ export default function ProgressScreen() {
       {
         id: "history",
         label: "Log",
-        sub: `${totalRuns} run${totalRuns === 1 ? "" : "s"}`,
+        sub: `${totalRuns} log${totalRuns === 1 ? "" : "s"}`,
         icon: "sword",
         ribbonBg: tokens.colors.rarity.blueShade,
         ribbonLeft: tokens.colors.semantic.pondBlue,
@@ -261,10 +261,10 @@ export default function ProgressScreen() {
       <Stack.Screen options={{ headerShown: false }} />
       <DossierBookShell
         title="PROGRESS & PRS"
-        subtitle="Field Records"
+        subtitle="Personal Bests"
         activeBookmark="progress"
         onBack={() => router.back()}
-        backAccessibilityLabel="Back to character dossier"
+        backAccessibilityLabel="Back to overview"
         bookmarks={bookmarks}
         ruledLineCount={24}
         rightStamp={
@@ -310,7 +310,7 @@ export default function ProgressScreen() {
                   </Text>
                 </View>
                 <Text style={styles.inkSummaryLabel} numberOfLines={1}>
-                  Runs
+                  Sessions
                 </Text>
               </View>
 

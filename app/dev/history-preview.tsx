@@ -71,10 +71,10 @@ export default function HistoryDossierPreviewScreen() {
   return (
     <DossierBookShell
       title="WORKOUT LOG"
-      subtitle="Battle History"
+      subtitle="Past Workouts"
       activeBookmark="history"
       onBack={() => {}}
-      backAccessibilityLabel="Back to character dossier"
+      backAccessibilityLabel="Back to overview"
       ruledLineCount={28}
       testID="preview-ready"
       rightStamp={

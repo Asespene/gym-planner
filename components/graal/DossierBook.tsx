@@ -52,7 +52,7 @@ export const DEFAULT_DOSSIER_BOOKMARKS: DossierBookmarkItem[] = [
   {
     id: "history",
     label: "Log",
-    sub: "6 runs",
+    sub: "6 logs",
     icon: "sword",
     ribbonBg: tokens.colors.rarity.blueShade,
     ribbonLeft: tokens.colors.semantic.pondBlue,

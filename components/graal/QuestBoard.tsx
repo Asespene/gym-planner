@@ -472,7 +472,7 @@ export function QuestBoardEmptyRest({
   return (
     <View style={styles.emptyBoardCenter}>
       <Text style={[styles.emptyBoardTitle, tokens.typography.crispPixelText]}>
-        No quests today
+        Rest day
       </Text>
       <Text style={styles.emptyBoardBody}>
         Rest up — recovery is where your strength grows. Your streak stays intact.

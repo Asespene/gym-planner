@@ -494,7 +494,7 @@ export default function CharacterDetails() {
   if (isLoading) {
     return (
       <DossierBookShell
-        title="DOSSIER"
+        title="OVERVIEW"
         subtitle="Loading..."
         onBack={() => router.back()}
         bookmarks={bookmarks}
@@ -502,7 +502,7 @@ export default function CharacterDetails() {
         <Stack.Screen options={{ headerShown: false }} />
         <View style={styles.stateBox}>
           <ActivityIndicator size="large" color={tokens.colors.surfaces.meadowBase} />
-          <Text style={styles.stateText}>Opening character dossier...</Text>
+          <Text style={styles.stateText}>Loading training profile...</Text>
         </View>
       </DossierBookShell>
     );
@@ -511,14 +511,14 @@ export default function CharacterDetails() {
   if (error || !character) {
     return (
       <DossierBookShell
-        title="DOSSIER"
+        title="OVERVIEW"
         subtitle="Unavailable"
         onBack={() => router.back()}
         bookmarks={bookmarks}
       >
         <Stack.Screen options={{ headerShown: false }} />
         <View style={styles.stateBox}>
-          <Text style={styles.stateTitle}>{error || "Character not found."}</Text>
+          <Text style={styles.stateTitle}>{error || "Profile not found."}</Text>
           <OakButton label="Go Back" variant="secondary" onPress={() => router.back()} />
         </View>
       </DossierBookShell>
@@ -665,7 +665,7 @@ export default function CharacterDetails() {
     <>
       <Stack.Screen options={{ headerShown: false }} />
       <DossierBookShell
-        title="DOSSIER"
+        title="OVERVIEW"
         subtitle={character.name}
         onBack={() => router.back()}
         backAccessibilityLabel="Back to home"
@@ -759,7 +759,7 @@ export default function CharacterDetails() {
               onFocus={() => setIsStageFocused(true)}
               onBlur={() => setIsStageFocused(false)}
               accessibilityRole="button"
-              accessibilityLabel={`${character.name} slime sprite. Tap to cycle color preview.`}
+              accessibilityLabel={`${character.name} avatar. Tap to change color.`}
               style={({ pressed }) => [
                 styles.heroCenterWrap,
                 pressed && !reducedMotion && styles.heroSpritePressed,
@@ -785,7 +785,7 @@ export default function CharacterDetails() {
                     rows={activeSlimeRows}
                     palette={slimePalette}
                     pixelSize={4}
-                    accessibilityLabel={`${character.name} slime testing dummy`}
+                    accessibilityLabel={`${character.name} avatar`}
                   />
                 )}
               </View>
@@ -798,7 +798,7 @@ export default function CharacterDetails() {
                 onFocus={() => setIsHangerFocused(true)}
                 onBlur={() => setIsHangerFocused(false)}
                 accessibilityRole="button"
-                accessibilityLabel="Customize character look"
+                accessibilityLabel="Change avatar color"
                 style={({ pressed }) => [
                   styles.hangerBtn,
                   pressed && styles.hangerBtnPressed,
@@ -959,7 +959,7 @@ export default function CharacterDetails() {
                   {progressSummary?.totalWorkouts ?? 0}
                 </Text>
               </View>
-              <Text style={styles.inkStatLabel}>Runs</Text>
+              <Text style={styles.inkStatLabel}>Sessions</Text>
             </View>
 
             <View style={styles.ledgerVertDivider} />
@@ -991,7 +991,7 @@ export default function CharacterDetails() {
         {/* Hand-Drawn Section Divider with Pixel Scribble & Tally Doodles */}
         <View style={styles.scribbleHeaderRow}>
           <Text style={[styles.inkSectionTitle, tokens.typography.crispPixelText]}>
-            Pinned Records
+            Training Stats
           </Text>
           <View style={styles.doodleCluster} accessibilityElementsHidden>
             <PixelSprite rows={SCRIBBLE_WAVE_ROWS} palette={DOODLE_PALETTE} pixelSize={1} />

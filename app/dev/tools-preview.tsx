@@ -29,7 +29,7 @@ const GUILD_TOOLS: GuildToolItem[] = [
   {
     id: "history",
     title: "Workout History",
-    subtitle: "6 completed runs",
+    subtitle: "6 completed workouts",
     icon: "sword",
     accentBg: tokens.colors.rarity.blueDeep,
     accentBorder: tokens.colors.semantic.pondBlue,
@@ -61,11 +61,11 @@ export default function ToolsDossierPreviewScreen() {
 
   return (
     <DossierBookShell
-      title="GUILD TOOLS"
-      subtitle="Dossier Index"
+      title="MORE TOOLS"
+      subtitle="Training Tools"
       activeBookmark="tools"
       onBack={() => {}}
-      backAccessibilityLabel="Back to character dossier"
+      backAccessibilityLabel="Back to overview"
       ruledLineCount={16}
       testID="preview-ready"
       rightStamp={
@@ -85,7 +85,7 @@ export default function ToolsDossierPreviewScreen() {
       <View style={styles.indexIntroBox}>
         <PixelGralat color="gold" pixelSize={2} />
         <Text style={styles.indexIntroText}>
-          Select a dossier chapter or guild ledger below.
+          Select a training tool below.
         </Text>
       </View>
 

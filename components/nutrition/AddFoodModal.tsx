@@ -1,4 +1,3 @@
-import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -14,6 +13,7 @@ import {
   View,
 } from "react-native";
 
+import { PixelIcon } from "../graal/PixelArt";
 import {
   calculateMacrosForGrams,
   calculateRecipePer100g,
@@ -27,7 +27,7 @@ import {
   RecentFoodSuggestion,
   RecipeWithIngredients,
 } from "../../lib/supabase/nutrition";
-import { theme } from "../../src/theme/theme";
+import { tokens } from "../../src/theme/tokens";
 
 type AddTab = "recent" | "foods" | "recipes" | "custom";
 
@@ -279,7 +279,7 @@ export function AddFoodModal({
               <Text style={styles.subtitle}>Enter weight in grams</Text>
             </View>
             <TouchableOpacity onPress={onClose} style={styles.closeBtn} activeOpacity={0.75}>
-              <Ionicons name="close" size={20} color={theme.colors.textSecondary} />
+              <PixelIcon name="close" pixelSize={2} color={tokens.colors.text.onLight} />
             </TouchableOpacity>
           </View>
 
@@ -290,7 +290,7 @@ export function AddFoodModal({
                 onPress={() => setSelected(null)}
                 activeOpacity={0.75}
               >
-                <Ionicons name="arrow-back" size={16} color={theme.colors.accentDark} />
+                <PixelIcon name="chevron" pixelSize={1} color={tokens.colors.surfaces.meadowDeep} />
                 <Text style={styles.backLinkText}>Choose another food</Text>
               </TouchableOpacity>
 
@@ -306,7 +306,7 @@ export function AddFoodModal({
                   onChangeText={setGramsText}
                   keyboardType="decimal-pad"
                   placeholder="100"
-                  placeholderTextColor={theme.colors.textMuted}
+                  placeholderTextColor={tokens.colors.text.mutedOnDark}
                 />
                 <Text style={styles.gramUnit}>grams</Text>
               </View>
@@ -369,7 +369,7 @@ export function AddFoodModal({
                 activeOpacity={0.82}
               >
                 {isSubmitting ? (
-                  <ActivityIndicator size="small" color="#ffffff" />
+                  <ActivityIndicator size="small" color={tokens.colors.text.onDark} />
                 ) : (
                   <Text style={styles.primaryBtnText}>Log to {mealLabel}</Text>
                 )}
@@ -457,7 +457,7 @@ export function AddFoodModal({
                               {item.last_grams}g · {preview.calories} kcal · P {preview.protein_g}g
                             </Text>
                           </View>
-                          <Ionicons name="add-circle" size={24} color={theme.colors.accentDark} />
+                          <PixelIcon name="plus" pixelSize={2} color={tokens.colors.surfaces.meadowDeep} />
                         </TouchableOpacity>
                       );
                     })
@@ -468,13 +468,13 @@ export function AddFoodModal({
               {activeTab === "foods" ? (
                 <View style={styles.tabBody}>
                   <View style={styles.searchBar}>
-                    <Ionicons name="search" size={18} color={theme.colors.textMuted} />
+                    <PixelIcon name="search" pixelSize={2} color={tokens.colors.text.mutedOnDark} />
                     <TextInput
                       style={styles.searchInput}
                       value={searchQuery}
                       onChangeText={setSearchQuery}
                       placeholder="Search your saved foods..."
-                      placeholderTextColor={theme.colors.textMuted}
+                      placeholderTextColor={tokens.colors.text.mutedOnDark}
                     />
                   </View>
                   <ScrollView
@@ -524,7 +524,7 @@ export function AddFoodModal({
                               {food.carbs_per_100g}g · F {food.fat_per_100g}g
                             </Text>
                           </View>
-                          <Ionicons name="add-circle" size={24} color={theme.colors.accentDark} />
+                          <PixelIcon name="plus" pixelSize={2} color={tokens.colors.surfaces.meadowDeep} />
                         </TouchableOpacity>
                       ))
                     )}
@@ -587,7 +587,7 @@ export function AddFoodModal({
                                 {recipe.protein_per_100g}g · {recipe.total_weight_g}g batch
                               </Text>
                             </View>
-                            <Ionicons name="add-circle" size={24} color={theme.colors.accentDark} />
+                            <PixelIcon name="plus" pixelSize={2} color={tokens.colors.surfaces.meadowDeep} />
                           </TouchableOpacity>
                         ))
                       )}
@@ -598,7 +598,7 @@ export function AddFoodModal({
                         style={styles.backLink}
                         onPress={() => setIsBuildingRecipe(false)}
                       >
-                        <Ionicons name="arrow-back" size={16} color={theme.colors.accentDark} />
+                        <PixelIcon name="chevron" pixelSize={1} color={tokens.colors.surfaces.meadowDeep} />
                         <Text style={styles.backLinkText}>Back to recipes</Text>
                       </TouchableOpacity>
 
@@ -607,7 +607,7 @@ export function AddFoodModal({
                         value={recipeName}
                         onChangeText={setRecipeName}
                         placeholder="Recipe name (e.g. Chicken Rice Bowl)"
-                        placeholderTextColor={theme.colors.textMuted}
+                        placeholderTextColor={tokens.colors.text.mutedOnDark}
                       />
 
                       <TextInput
@@ -616,7 +616,7 @@ export function AddFoodModal({
                         onChangeText={setRecipeTotalWeight}
                         keyboardType="decimal-pad"
                         placeholder={`Total cooked weight in grams (sum: ${Math.round(recipeSumWeight)}g)`}
-                        placeholderTextColor={theme.colors.textMuted}
+                        placeholderTextColor={tokens.colors.text.mutedOnDark}
                       />
 
                       {recipeIngredients.length > 0 ? (
@@ -638,7 +638,7 @@ export function AddFoodModal({
                                   )
                                 }
                               >
-                                <Ionicons name="close-circle" size={18} color={theme.colors.danger} />
+                                <PixelIcon name="close" pixelSize={1} color={tokens.colors.rarity.redShade} />
                               </TouchableOpacity>
                             </View>
                           ))}
@@ -653,7 +653,7 @@ export function AddFoodModal({
                           onChangeText={setIngredientGramsDraft}
                           keyboardType="decimal-pad"
                           placeholder="100"
-                          placeholderTextColor={theme.colors.textMuted}
+                          placeholderTextColor={tokens.colors.text.mutedOnDark}
                         />
                         <Text style={styles.gramUnit}>g per tap</Text>
                       </View>
@@ -685,7 +685,7 @@ export function AddFoodModal({
                         disabled={isSubmitting}
                       >
                         {isSubmitting ? (
-                          <ActivityIndicator size="small" color="#ffffff" />
+                          <ActivityIndicator size="small" color={tokens.colors.text.onDark} />
                         ) : (
                           <Text style={styles.primaryBtnText}>Save Recipe</Text>
                         )}
@@ -707,14 +707,14 @@ export function AddFoodModal({
                     value={customName}
                     onChangeText={setCustomName}
                     placeholder="Food name (e.g. Chicken Breast, Cooked)"
-                    placeholderTextColor={theme.colors.textMuted}
+                    placeholderTextColor={tokens.colors.text.mutedOnDark}
                   />
                   <TextInput
                     style={styles.input}
                     value={customBrand}
                     onChangeText={setCustomBrand}
                     placeholder="Brand (optional)"
-                    placeholderTextColor={theme.colors.textMuted}
+                    placeholderTextColor={tokens.colors.text.mutedOnDark}
                   />
 
                   <View style={styles.twoCol}>
@@ -726,7 +726,7 @@ export function AddFoodModal({
                         onChangeText={setCustomProtein}
                         keyboardType="decimal-pad"
                         placeholder="31"
-                        placeholderTextColor={theme.colors.textMuted}
+                        placeholderTextColor={tokens.colors.text.mutedOnDark}
                       />
                     </View>
                     <View style={styles.colField}>
@@ -737,7 +737,7 @@ export function AddFoodModal({
                         onChangeText={setCustomKcal}
                         keyboardType="decimal-pad"
                         placeholder="Auto if blank"
-                        placeholderTextColor={theme.colors.textMuted}
+                        placeholderTextColor={tokens.colors.text.mutedOnDark}
                       />
                     </View>
                     <View style={styles.colField}>
@@ -748,7 +748,7 @@ export function AddFoodModal({
                         onChangeText={setCustomCarbs}
                         keyboardType="decimal-pad"
                         placeholder="0"
-                        placeholderTextColor={theme.colors.textMuted}
+                        placeholderTextColor={tokens.colors.text.mutedOnDark}
                       />
                     </View>
                     <View style={styles.colField}>
@@ -759,7 +759,7 @@ export function AddFoodModal({
                         onChangeText={setCustomFat}
                         keyboardType="decimal-pad"
                         placeholder="3.6"
-                        placeholderTextColor={theme.colors.textMuted}
+                        placeholderTextColor={tokens.colors.text.mutedOnDark}
                       />
                     </View>
                   </View>
@@ -772,7 +772,7 @@ export function AddFoodModal({
                       onChangeText={setCustomServing}
                       keyboardType="decimal-pad"
                       placeholder="150"
-                      placeholderTextColor={theme.colors.textMuted}
+                      placeholderTextColor={tokens.colors.text.mutedOnDark}
                     />
                   </View>
 
@@ -792,7 +792,7 @@ export function AddFoodModal({
                       disabled={isSubmitting}
                     >
                       {isSubmitting ? (
-                        <ActivityIndicator size="small" color="#ffffff" />
+                        <ActivityIndicator size="small" color={tokens.colors.text.onDark} />
                       ) : (
                         <Text style={styles.primaryBtnText}>Save & Log</Text>
                       )}
@@ -819,142 +819,156 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     left: 0,
-    backgroundColor: "rgba(15, 23, 42, 0.45)",
+    backgroundColor: tokens.colors.surfaces.modalScrim,
   },
   sheet: {
-    backgroundColor: theme.colors.surface,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingTop: 10,
-    paddingBottom: 28,
-    paddingHorizontal: 18,
-    height: "82%",
-    boxShadow: "0px -8px 24px rgba(15, 23, 42, 0.14)",
-    elevation: 12,
+    backgroundColor: tokens.colors.surfaces.cobbleBase,
+    borderTopWidth: tokens.borders.frameStandardWidth,
+    borderLeftWidth: tokens.borders.frameStandardWidth,
+    borderRightWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    paddingTop: tokens.spacing.sm + 4,
+    paddingBottom: tokens.spacing.lg,
+    paddingHorizontal: tokens.spacing.md,
+    height: "84%",
   },
   handle: {
     alignSelf: "center",
-    width: 38,
+    width: 48,
     height: 4,
-    borderRadius: 999,
-    backgroundColor: "#cbd5e1",
-    marginBottom: 12,
+    backgroundColor: tokens.colors.surfaces.oakDark,
+    marginBottom: tokens.spacing.sm + 2,
   },
   header: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 14,
+    marginBottom: tokens.spacing.sm + 4,
   },
   title: {
-    fontSize: 18,
-    fontWeight: "800",
-    color: theme.colors.textPrimary,
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.cardTitle.fontSize,
+    lineHeight: tokens.typography.roles.cardTitle.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.onLight,
   },
   subtitle: {
-    fontSize: 12,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.caption.fontSize,
     fontWeight: "600",
-    color: theme.colors.textSecondary,
+    color: tokens.colors.text.mutedOnLight,
   },
   closeBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: theme.colors.surfaceMuted,
+    width: 40,
+    height: 40,
+    backgroundColor: tokens.colors.surfaces.cobbleLight,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
     alignItems: "center",
     justifyContent: "center",
   },
   tabsRow: {
     flexDirection: "row",
-    gap: 8,
-    marginBottom: 14,
+    gap: 6,
+    marginBottom: tokens.spacing.sm + 4,
   },
   tabPill: {
     flex: 1,
-    paddingVertical: 9,
-    borderRadius: theme.radii.pill,
-    backgroundColor: theme.colors.surfaceMuted,
+    minHeight: 38,
+    backgroundColor: tokens.colors.surfaces.cobbleLight,
+    borderWidth: tokens.borders.frameThinWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
     alignItems: "center",
+    justifyContent: "center",
   },
   tabPillActive: {
-    backgroundColor: theme.colors.accentDark,
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    borderColor: tokens.colors.semantic.gralatGold,
   },
   tabText: {
-    fontSize: 12,
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: 9,
+    lineHeight: 11,
     fontWeight: "700",
-    color: theme.colors.textSecondary,
+    color: tokens.colors.text.onLight,
   },
   tabTextActive: {
-    color: "#ffffff",
+    color: tokens.colors.text.gralatGold,
   },
   tabBody: {
     flex: 1,
-    gap: 10,
+    gap: tokens.spacing.sm + 2,
   },
   searchBar: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    height: 44,
-    borderRadius: theme.radii.input,
-    borderWidth: 1.5,
-    borderColor: theme.colors.border,
-    paddingHorizontal: 12,
-    backgroundColor: "#ffffff",
+    height: 46,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    paddingHorizontal: tokens.spacing.sm + 2,
+    backgroundColor: tokens.colors.surfaces.hudDeep,
   },
   searchInput: {
     flex: 1,
-    fontSize: 14,
-    color: theme.colors.textPrimary,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
+    fontWeight: "600",
+    color: tokens.colors.text.onDark,
   },
   listScroll: {
     flex: 1,
   },
   listContent: {
-    gap: 8,
-    paddingBottom: 24,
+    gap: tokens.spacing.sm,
+    paddingBottom: tokens.spacing.lg,
   },
   foodRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: 12,
-    padding: 12,
-    borderRadius: theme.radii.cardInner,
-    backgroundColor: theme.colors.surfaceMuted,
+    gap: tokens.spacing.sm + 2,
+    padding: tokens.spacing.sm + 2,
+    backgroundColor: tokens.colors.surfaces.cobbleLight,
+    borderWidth: tokens.borders.frameThinWidth,
+    borderColor: tokens.colors.surfaces.oakDark,
   },
   foodInfo: {
     flex: 1,
     gap: 2,
   },
   foodName: {
-    fontSize: 14,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
     fontWeight: "700",
-    color: theme.colors.textPrimary,
+    color: tokens.colors.text.onLight,
   },
   foodMeta: {
-    fontSize: 12,
-    color: theme.colors.textSecondary,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.caption.fontSize,
+    color: tokens.colors.text.mutedOnLight,
   },
   emptyBox: {
-    paddingVertical: 28,
-    paddingHorizontal: 16,
+    paddingVertical: tokens.spacing.lg,
+    paddingHorizontal: tokens.spacing.md,
     alignItems: "center",
-    gap: 8,
+    gap: 6,
   },
   emptyTitle: {
-    fontSize: 15,
-    fontWeight: "800",
-    color: theme.colors.textPrimary,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.body.fontSize,
+    fontWeight: "700",
+    color: tokens.colors.text.onLight,
   },
   emptySub: {
-    fontSize: 13,
-    color: theme.colors.textSecondary,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.caption.fontSize,
+    color: tokens.colors.text.mutedOnLight,
     textAlign: "center",
     lineHeight: 18,
   },
   confirmSection: {
-    gap: 14,
+    gap: tokens.spacing.sm + 4,
   },
   backLink: {
     flexDirection: "row",
@@ -962,83 +976,93 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   backLinkText: {
-    fontSize: 13,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
     fontWeight: "700",
-    color: theme.colors.accentDark,
+    color: tokens.colors.surfaces.meadowDeep,
   },
   selectedName: {
-    fontSize: 19,
-    fontWeight: "800",
-    color: theme.colors.textPrimary,
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.cardTitle.fontSize,
+    lineHeight: tokens.typography.roles.cardTitle.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.onLight,
   },
   selectedSub: {
-    fontSize: 13,
-    color: theme.colors.textSecondary,
-    marginTop: -8,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.caption.fontSize,
+    color: tokens.colors.text.mutedOnLight,
+    marginTop: -6,
   },
   gramInputRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: tokens.spacing.sm,
   },
   gramInput: {
     flex: 1,
-    height: 50,
-    borderRadius: theme.radii.input,
-    borderWidth: 1.5,
-    borderColor: theme.colors.accentDark,
-    paddingHorizontal: 14,
-    fontSize: 18,
-    fontWeight: "800",
-    color: theme.colors.textPrimary,
-    backgroundColor: "#ffffff",
+    height: 48,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    paddingHorizontal: tokens.spacing.sm + 4,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.body.fontSize,
+    fontWeight: "700",
+    color: tokens.colors.text.onDark,
+    backgroundColor: tokens.colors.surfaces.hudDeep,
   },
   smallInput: {
     width: 96,
-    height: 40,
-    borderRadius: theme.radii.input,
-    borderWidth: 1.5,
-    borderColor: theme.colors.border,
-    paddingHorizontal: 12,
-    fontSize: 14,
+    height: 42,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    paddingHorizontal: tokens.spacing.sm,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
     fontWeight: "700",
-    color: theme.colors.textPrimary,
-    backgroundColor: "#ffffff",
+    color: tokens.colors.text.onDark,
+    backgroundColor: tokens.colors.surfaces.hudDeep,
   },
   gramUnit: {
-    fontSize: 14,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
     fontWeight: "700",
-    color: theme.colors.textSecondary,
+    color: tokens.colors.text.mutedOnLight,
   },
   presetRow: {
     flexDirection: "row",
-    gap: 8,
+    gap: 6,
     flexWrap: "wrap",
   },
   presetChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: theme.radii.pill,
-    backgroundColor: theme.colors.surfaceMuted,
+    minHeight: 34,
+    paddingHorizontal: 10,
+    justifyContent: "center",
+    backgroundColor: tokens.colors.surfaces.cobbleLight,
+    borderWidth: 1,
+    borderColor: tokens.colors.surfaces.oakDark,
   },
   presetChipActive: {
-    backgroundColor: theme.colors.surfaceTint,
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    borderColor: tokens.colors.semantic.gralatGold,
   },
   presetChipText: {
-    fontSize: 12,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: 11,
     fontWeight: "700",
-    color: theme.colors.textSecondary,
+    color: tokens.colors.text.onLight,
   },
   presetChipTextActive: {
-    color: theme.colors.accentDark,
+    color: tokens.colors.text.gralatGold,
   },
   previewStrip: {
     flexDirection: "row",
     justifyContent: "space-between",
-    backgroundColor: theme.colors.surfaceMuted,
-    borderRadius: theme.radii.cardInner,
-    paddingVertical: 14,
-    paddingHorizontal: 10,
+    backgroundColor: tokens.colors.surfaces.cobbleLight,
+    borderWidth: 1,
+    borderColor: tokens.colors.surfaces.oakDark,
+    paddingVertical: tokens.spacing.sm + 2,
+    paddingHorizontal: tokens.spacing.sm,
   },
   previewCol: {
     flex: 1,
@@ -1046,45 +1070,47 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   previewNum: {
-    fontSize: 16,
-    fontWeight: "800",
-    color: theme.colors.textPrimary,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
+    fontWeight: "700",
+    color: tokens.colors.text.onLight,
   },
   proteinText: {
-    color: theme.colors.accentDark,
+    color: tokens.colors.surfaces.meadowDeep,
   },
   previewLbl: {
-    fontSize: 11,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: 10,
     fontWeight: "600",
-    color: theme.colors.textSecondary,
+    color: tokens.colors.text.mutedOnLight,
   },
   formContainer: {
-    gap: 10,
-    paddingBottom: 28,
+    gap: tokens.spacing.sm + 2,
+    paddingBottom: tokens.spacing.lg,
   },
   sectionMiniTitle: {
-    fontSize: 12,
-    fontWeight: "800",
-    color: theme.colors.textSecondary,
-    textTransform: "uppercase",
-    letterSpacing: 0.4,
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: 10,
+    lineHeight: 12,
+    fontWeight: "700",
+    color: tokens.colors.text.onLight,
   },
   input: {
-    height: 44,
-    borderRadius: theme.radii.input,
-    borderWidth: 1.5,
-    borderColor: theme.colors.border,
-    backgroundColor: "#ffffff",
-    paddingHorizontal: 12,
-    fontSize: 14,
+    height: 46,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    paddingHorizontal: tokens.spacing.sm + 2,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
     fontWeight: "600",
-    color: theme.colors.textPrimary,
+    color: tokens.colors.text.onDark,
   },
   twoCol: {
     flexDirection: "row",
     flexWrap: "wrap",
     justifyContent: "space-between",
-    rowGap: 10,
+    rowGap: tokens.spacing.sm,
   },
   colField: {
     width: "48.5%",
@@ -1094,49 +1120,57 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   fieldLbl: {
-    fontSize: 12,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: 11,
     fontWeight: "700",
-    color: theme.colors.textSecondary,
+    color: tokens.colors.text.mutedOnLight,
   },
   customActions: {
     flexDirection: "row",
-    gap: 10,
+    gap: tokens.spacing.sm,
     marginTop: 6,
   },
   flexBtn: {
     flex: 1,
   },
   primaryBtn: {
-    height: 48,
-    borderRadius: theme.radii.button,
-    backgroundColor: theme.colors.accentDark,
+    minHeight: 48,
+    backgroundColor: tokens.colors.surfaces.meadowBase,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 16,
+    paddingHorizontal: tokens.spacing.md,
   },
   primaryBtnText: {
-    fontSize: 15,
-    fontWeight: "800",
-    color: "#ffffff",
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: 11,
+    lineHeight: 14,
+    fontWeight: "700",
+    color: tokens.colors.text.onDark,
   },
   secondaryBtn: {
-    height: 44,
-    borderRadius: theme.radii.button,
-    backgroundColor: theme.colors.surfaceTint,
+    minHeight: 46,
+    backgroundColor: tokens.colors.surfaces.oakLight,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 14,
+    paddingHorizontal: tokens.spacing.sm + 4,
   },
   secondaryBtnText: {
-    fontSize: 13,
-    fontWeight: "800",
-    color: theme.colors.accentDark,
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: 10,
+    lineHeight: 12,
+    fontWeight: "700",
+    color: tokens.colors.text.onLight,
   },
   ingredientList: {
     gap: 6,
-    padding: 10,
-    borderRadius: theme.radii.cardInner,
-    backgroundColor: theme.colors.surfaceMuted,
+    padding: tokens.spacing.sm,
+    borderWidth: 1,
+    borderColor: tokens.colors.surfaces.oakDark,
+    backgroundColor: tokens.colors.surfaces.cobbleLight,
   },
   ingredientChip: {
     flexDirection: "row",
@@ -1144,27 +1178,31 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   ingredientText: {
-    fontSize: 13,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.caption.fontSize,
     fontWeight: "600",
-    color: theme.colors.textPrimary,
+    color: tokens.colors.text.onLight,
   },
   miniFoodRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderRadius: theme.radii.input,
-    backgroundColor: theme.colors.surfaceMuted,
+    paddingHorizontal: tokens.spacing.sm + 2,
+    borderWidth: 1,
+    borderColor: tokens.colors.surfaces.oakDark,
+    backgroundColor: tokens.colors.surfaces.cobbleLight,
   },
   addTag: {
-    fontSize: 12,
-    fontWeight: "800",
-    color: theme.colors.accentDark,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: 11,
+    fontWeight: "700",
+    color: tokens.colors.surfaces.meadowDeep,
   },
   errorText: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: theme.colors.danger,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.caption.fontSize,
+    fontWeight: "700",
+    color: tokens.colors.rarity.redShade,
   },
 });

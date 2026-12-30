@@ -228,7 +228,7 @@ export default function Profile() {
           <View style={styles.memberBadge}>
             <PixelGralat color="green" pixelSize={1} />
             <Text style={[styles.memberBadgeText, tokens.typography.crispPixelText]}>
-              Guild Pass
+              Member
             </Text>
           </View>
         </View>
@@ -307,7 +307,7 @@ export default function Profile() {
                   {accountSummary.characters}
                 </Text>
               </View>
-              <Text style={styles.statLabel}>Characters</Text>
+              <Text style={styles.statLabel}>Profiles</Text>
             </View>
 
             <View style={styles.statDivider} />

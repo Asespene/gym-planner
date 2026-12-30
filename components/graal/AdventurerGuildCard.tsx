@@ -135,7 +135,7 @@ export function AdventurerGuildCard({
             pixelSize={2}
           />
           <Text style={[styles.guildHeaderTitle, tokens.typography.crispPixelText]}>
-            ADVENTURER GUILD ID
+            TRAINING PROFILE
           </Text>
           <PixelStarGlint pixelSize={2} />
         </View>
@@ -156,7 +156,7 @@ export function AdventurerGuildCard({
           onFocus={() => setIsFocused(true)}
           onBlur={() => setIsFocused(false)}
           accessibilityRole="button"
-          accessibilityLabel={`Open ${name} character sheet`}
+          accessibilityLabel={`Open ${name} profile`}
           style={({ pressed }) => [
             styles.guildIdentityRow,
             pressed && styles.identityPressed,

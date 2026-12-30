@@ -1,17 +1,21 @@
-import { Ionicons } from "@expo/vector-icons";
 import { addDays, format, isToday, isYesterday, subDays } from "date-fns";
-import { useFocusEffect, useLocalSearchParams } from "expo-router";
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  ScrollView,
+  Platform,
+  Pressable,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 
+import {
+  type DossierBookmarkItem,
+  DossierBookShell,
+} from "../../../components/graal/DossierBook";
+import { PixelIcon, type PixelIconName } from "../../../components/graal/PixelArt";
+import { MoreToolsModal } from "../../../components/MoreToolsModal";
 import { AddFoodModal } from "../../../components/nutrition/AddFoodModal";
 import { EditLogModal } from "../../../components/nutrition/EditLogModal";
 import { MacroRing } from "../../../components/nutrition/MacroRing";
@@ -47,13 +51,18 @@ import {
   upsertNutritionTarget,
 } from "../../../lib/supabase/nutrition";
 import { useAuth } from "../../../src/context/AuthContext";
-import { theme } from "../../../src/theme/theme";
+import { CharacterToolId } from "../../../src/modules/tools/registry";
+import {
+  getRecentToolOrder,
+  useToolOrderStore,
+} from "../../../src/modules/tools/useToolOrderStore";
+import { tokens } from "../../../src/theme/tokens";
 
-const MEAL_ICONS: Record<MealType, keyof typeof Ionicons.glyphMap> = {
-  breakfast: "sunny-outline",
-  lunch: "restaurant-outline",
-  dinner: "moon-outline",
-  snack: "cafe-outline",
+const MEAL_ICONS: Record<MealType, PixelIconName> = {
+  breakfast: "lantern",
+  lunch: "fist",
+  dinner: "moon",
+  snack: "bomb",
 };
 
 function clampPercent(value: number, target: number): number {
@@ -64,9 +73,110 @@ function clampPercent(value: number, target: number): number {
 }
 
 export default function CharacterNutritionScreen() {
+  const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const characterId = Array.isArray(id) ? id[0] : id;
   const { user } = useAuth();
+  const [isMoreToolsOpen, setIsMoreToolsOpen] = useState(false);
+  const recentByCharacter = useToolOrderStore((state) => state.recentByCharacter);
+  const recordToolUse = useToolOrderStore((state) => state.recordToolUse);
+  const toolOrder = getRecentToolOrder(recentByCharacter, characterId);
+
+  const handleOpenTool = useCallback(
+    (toolId: CharacterToolId) => {
+      setIsMoreToolsOpen(false);
+      if (characterId) {
+        recordToolUse(characterId, toolId);
+      }
+      switch (toolId) {
+        case "plan":
+          router.replace(`/characters/${characterId ?? ""}/plan`);
+          return;
+        case "history":
+          router.replace(`/characters/${characterId ?? ""}/history`);
+          return;
+        case "progress":
+          router.replace({
+            pathname: "/characters/[id]/progress",
+            params: { id: characterId ?? "" },
+          });
+          return;
+        case "nutrition":
+          return;
+      }
+    },
+    [characterId, recordToolUse, router]
+  );
+
+  const bookmarks = useMemo<DossierBookmarkItem[]>(
+    () => [
+      {
+        id: "plan",
+        label: "Plan",
+        sub: "Schedule",
+        icon: "calendar",
+        ribbonBg: tokens.colors.surfaces.meadowBase,
+        ribbonLeft: tokens.colors.surfaces.meadowLight,
+        ribbonRight: tokens.colors.surfaces.meadowDeep,
+        textColor: tokens.colors.text.onDark,
+        subColor: tokens.colors.semantic.gralatGreenLight,
+        iconColor: tokens.colors.semantic.gralatGreenLight,
+        height: 78,
+        pageDepth: 0,
+        onPress: () => router.replace(`/characters/${characterId ?? ""}/plan`),
+      },
+      {
+        id: "history",
+        label: "Log",
+        sub: "History",
+        icon: "sword",
+        ribbonBg: tokens.colors.rarity.blueShade,
+        ribbonLeft: tokens.colors.semantic.pondBlue,
+        ribbonRight: tokens.colors.rarity.blueDeep,
+        textColor: tokens.colors.text.onDark,
+        subColor: tokens.colors.semantic.pondBlueLight,
+        iconColor: tokens.colors.semantic.pondBlueLight,
+        height: 88,
+        pageDepth: 2,
+        onPress: () => router.replace(`/characters/${characterId ?? ""}/history`),
+      },
+      {
+        id: "progress",
+        label: "PRs",
+        sub: "Records",
+        icon: "trophy",
+        ribbonBg: tokens.colors.surfaces.oakBase,
+        ribbonLeft: tokens.colors.surfaces.oakLight,
+        ribbonRight: tokens.colors.surfaces.oakDark,
+        textColor: tokens.colors.text.onLight,
+        subColor: tokens.colors.text.onLight,
+        iconColor: tokens.colors.semantic.gralatGold,
+        height: 82,
+        pageDepth: 1,
+        onPress: () =>
+          router.replace({
+            pathname: "/characters/[id]/progress",
+            params: { id: characterId ?? "" },
+          }),
+      },
+      {
+        id: "tools",
+        label: "Tools",
+        sub: "More",
+        icon: "shield",
+        ribbonBg: tokens.colors.rarity.redShade,
+        ribbonLeft: tokens.colors.semantic.heartRed,
+        ribbonRight: tokens.colors.rarity.redDeep,
+        textColor: tokens.colors.text.onDark,
+        subColor: tokens.colors.semantic.heartRedLight,
+        iconColor: tokens.colors.semantic.heartRedLight,
+        height: 84,
+        pageDepth: 3,
+        onPress: () => setIsMoreToolsOpen(true),
+      },
+    ],
+    [characterId, router]
+  );
 
   const [selectedDate, setSelectedDate] = useState<Date>(() => new Date());
   const dateKey = useMemo(() => formatLocalDateKey(selectedDate), [selectedDate]);
@@ -357,65 +467,74 @@ export default function CharacterNutritionScreen() {
 
   const ringSublabel =
     caloriesRemaining >= 0
-      ? `${caloriesRemaining} kcal left · Tap to log`
-      : `${Math.abs(caloriesRemaining)} kcal over · Tap to log`;
+      ? `${caloriesRemaining} kcal left — Tap to log`
+      : `${Math.abs(caloriesRemaining)} kcal over — Tap to log`;
 
   return (
-    <SafeAreaView style={styles.container} edges={["bottom"]}>
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* Top Greeting / Date Header + Calorie Pill */}
-        <View style={styles.topHeader}>
-          <View style={styles.headerLeft}>
-            <View style={styles.dateRow}>
-              <TouchableOpacity
-                onPress={() => setSelectedDate((d) => subDays(d, 1))}
-                style={styles.dateArrow}
-                activeOpacity={0.7}
-                accessibilityLabel="Previous day"
-              >
-                <Ionicons name="chevron-back" size={16} color={theme.colors.textSecondary} />
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={() => setSelectedDate(new Date())}
-                activeOpacity={0.7}
-              >
-                <Text style={styles.dateEyebrow}>
-                  {character?.name ? `${character.name} · ` : ""}
-                  {format(selectedDate, "MMM d")}
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={() => setSelectedDate((d) => addDays(d, 1))}
-                style={styles.dateArrow}
-                activeOpacity={0.7}
-                accessibilityLabel="Next day"
-              >
-                <Ionicons name="chevron-forward" size={16} color={theme.colors.textSecondary} />
-              </TouchableOpacity>
-            </View>
-            <Text style={styles.pageHeadline}>{dateTitle}</Text>
-          </View>
-
-          <TouchableOpacity
-            style={styles.caloriePill}
+    <>
+      <Stack.Screen options={{ headerShown: false }} />
+      <DossierBookShell
+        title="NUTRITION"
+        subtitle={character?.name ? `${character.name} — ${dateTitle}` : dateTitle}
+        activeBookmark="tools"
+        onBack={() => router.back()}
+        backAccessibilityLabel="Back to overview"
+        bookmarks={bookmarks}
+        ruledLineCount={26}
+        rightStamp={
+          <Pressable
+            style={({ pressed }) => [styles.calorieStamp, pressed && styles.pressed]}
             onPress={() => setIsTargetsOpen(true)}
-            activeOpacity={0.8}
             accessibilityRole="button"
             accessibilityLabel="Edit daily targets"
           >
-            <Text style={styles.caloriePillText}>
-              {totals.calories} / {effectiveTarget.calories} kcal
+            <Text style={[styles.calorieStampText, tokens.typography.crispPixelText]}>
+              {totals.calories}/{effectiveTarget.calories}
             </Text>
-            <Ionicons name="flame" size={15} color="#f59e0b" />
-          </TouchableOpacity>
+          </Pressable>
+        }
+      >
+        {/* Date Stepper Bar */}
+        <View style={styles.dateStepperBar}>
+          <Pressable
+            onPress={() => setSelectedDate((d) => subDays(d, 1))}
+            style={({ pressed }) => [styles.dateArrowBtn, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel="Previous day"
+          >
+            <View style={styles.flipLeft}>
+              <PixelIcon name="chevron" color={tokens.colors.text.onLight} pixelSize={2} />
+            </View>
+          </Pressable>
+
+          <Pressable
+            onPress={() => setSelectedDate(new Date())}
+            style={styles.dateCenterBtn}
+            accessibilityRole="button"
+          >
+            <Text style={[styles.pageHeadline, tokens.typography.crispPixelText]}>
+              {dateTitle}
+            </Text>
+            <Text style={styles.dateEyebrow}>{format(selectedDate, "EEE, MMM d")}</Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => setSelectedDate((d) => addDays(d, 1))}
+            style={({ pressed }) => [styles.dateArrowBtn, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel="Next day"
+          >
+            <PixelIcon name="chevron" color={tokens.colors.text.onLight} pixelSize={2} />
+          </Pressable>
         </View>
 
         {statusMessage ? (
           <View style={styles.toastBanner}>
-            <Ionicons name="checkmark-circle" size={16} color={theme.colors.accentDark} />
+            <PixelIcon
+              name="check"
+              color={tokens.colors.semantic.gralatGreenLight}
+              pixelSize={1}
+            />
             <Text style={styles.toastText}>{statusMessage}</Text>
           </View>
         ) : null}
@@ -423,31 +542,29 @@ export default function CharacterNutritionScreen() {
         {error ? (
           <View style={styles.errorBanner}>
             <Text style={styles.errorBannerText}>{error}</Text>
-            <TouchableOpacity onPress={() => void loadNutritionData()}>
+            <Pressable onPress={() => void loadNutritionData()}>
               <Text style={styles.retryText}>Retry</Text>
-            </TouchableOpacity>
+            </Pressable>
           </View>
         ) : null}
 
         {isLoading ? (
           <View style={styles.loadingBox}>
-            <ActivityIndicator size="large" color={theme.colors.accentDark} />
+            <ActivityIndicator size="large" color={tokens.colors.surfaces.meadowBase} />
           </View>
         ) : (
-          <>
-            {/* Hero Circular Macro Ring */}
-            <View style={styles.ringSection}>
-              <MacroRing
-                progress={proteinProgress}
-                headlineValue={ringHeadlineValue}
-                headlineLabel={ringHeadlineLabel}
-                sublabel={ringSublabel}
-                isGoalHit={isProteinHit}
-                onPress={() => setAddModalMeal(nextMealToLog)}
-              />
-            </View>
+          <View style={styles.bodyStack}>
+            {/* Segmented Protein & Calories Plate */}
+            <MacroRing
+              progress={proteinProgress}
+              headlineValue={ringHeadlineValue}
+              headlineLabel={ringHeadlineLabel}
+              sublabel={ringSublabel}
+              isGoalHit={isProteinHit}
+              onPress={() => setAddModalMeal(nextMealToLog)}
+            />
 
-            {/* 4-Column Segmented Macro & Targets Dock */}
+            {/* 4-Column Macro & Targets Ledger */}
             <View style={styles.segmentedDock}>
               {(
                 [
@@ -457,7 +574,7 @@ export default function CharacterNutritionScreen() {
                     value: `${Math.round(totals.protein_g)}g`,
                     goal: `/${effectiveTarget.protein_g}g`,
                     pct: clampPercent(totals.protein_g, effectiveTarget.protein_g),
-                    color: theme.colors.accentDark,
+                    color: tokens.colors.semantic.gralatGreen,
                   },
                   {
                     key: "carbs",
@@ -465,7 +582,7 @@ export default function CharacterNutritionScreen() {
                     value: `${Math.round(totals.carbs_g)}g`,
                     goal: `/${effectiveTarget.carbs_g}g`,
                     pct: clampPercent(totals.carbs_g, effectiveTarget.carbs_g),
-                    color: "#d97706",
+                    color: tokens.colors.semantic.gralatGold,
                   },
                   {
                     key: "fat",
@@ -473,15 +590,19 @@ export default function CharacterNutritionScreen() {
                     value: `${Math.round(totals.fat_g)}g`,
                     goal: `/${effectiveTarget.fat_g}g`,
                     pct: clampPercent(totals.fat_g, effectiveTarget.fat_g),
-                    color: "#7c3aed",
+                    color: tokens.colors.semantic.pondBlue,
                   },
                 ] as const
               ).map((macro) => (
-                <TouchableOpacity
+                <Pressable
                   key={macro.key}
-                  style={[styles.dockSegment, styles.dockDivider]}
+                  style={({ pressed }) => [
+                    styles.dockSegment,
+                    styles.dockDivider,
+                    pressed && styles.pressed,
+                  ]}
                   onPress={() => setIsTargetsOpen(true)}
-                  activeOpacity={0.75}
+                  accessibilityRole="button"
                 >
                   <Text style={styles.dockValue}>{macro.value}</Text>
                   <View style={styles.miniTrack}>
@@ -496,30 +617,35 @@ export default function CharacterNutritionScreen() {
                   <Text style={styles.dockGoal} numberOfLines={1}>
                     {macro.goal}
                   </Text>
-                </TouchableOpacity>
+                </Pressable>
               ))}
 
-              <TouchableOpacity
-                style={styles.dockSegment}
+              <Pressable
+                style={({ pressed }) => [styles.dockSegment, pressed && styles.pressed]}
                 onPress={() => setIsTargetsOpen(true)}
-                activeOpacity={0.75}
                 accessibilityRole="button"
                 accessibilityLabel="Daily Targets"
               >
                 <View style={styles.targetsIconWrap}>
-                  <Ionicons name="options-outline" size={18} color={theme.colors.accentDark} />
+                  <PixelIcon
+                    name="shield"
+                    color={tokens.colors.semantic.gralatGold}
+                    pixelSize={1}
+                  />
                 </View>
                 <Text style={styles.dockLabel}>Targets</Text>
                 <Text style={styles.dockGoal}>{target ? "Edit" : "Set"}</Text>
-              </TouchableOpacity>
+              </Pressable>
             </View>
 
             {/* Today's Meals Section */}
             <View style={styles.mealsSection}>
               <View style={styles.sectionHeader}>
-                <Text style={styles.sectionTitle}>Today's meals</Text>
+                <Text style={[styles.sectionTitle, tokens.typography.crispPixelText]}>
+                  TODAY&apos;S MEALS
+                </Text>
                 <Text style={styles.sectionProgress}>
-                  {completedMealCount} of {MEAL_TYPES.length} logged
+                  {completedMealCount}/{MEAL_TYPES.length} logged
                 </Text>
               </View>
 
@@ -537,71 +663,94 @@ export default function CharacterNutritionScreen() {
                           hasItems && styles.mealIconBoxActive,
                         ]}
                       >
-                        <Ionicons
+                        <PixelIcon
                           name={MEAL_ICONS[meal.key]}
-                          size={19}
-                          color={hasItems ? theme.colors.accentDark : theme.colors.textSecondary}
+                          pixelSize={2}
+                          color={
+                            hasItems
+                              ? tokens.colors.semantic.gralatGold
+                              : tokens.colors.text.mutedOnDark
+                          }
                         />
                       </View>
 
                       <View style={styles.mealCopy}>
+                        <Text style={styles.mealTitle}>{meal.label}</Text>
                         <Text style={styles.mealOverline} numberOfLines={1}>
                           {hasItems
-                            ? `${mealTotals.calories} kcal · P ${mealTotals.protein_g}g · C ${mealTotals.carbs_g}g · F ${mealTotals.fat_g}g`
+                            ? `${mealTotals.calories} kcal — P ${mealTotals.protein_g}g / C ${mealTotals.carbs_g}g / F ${mealTotals.fat_g}g`
                             : "Tap + to log food"}
                         </Text>
-                        <Text style={styles.mealTitle}>{meal.label}</Text>
                       </View>
 
                       <View style={styles.mealActions}>
-                        <TouchableOpacity
-                          style={styles.repeatIconBtn}
+                        <Pressable
+                          style={({ pressed }) => [
+                            styles.repeatBtn,
+                            pressed && styles.pressed,
+                            Platform.OS === "web"
+                              ? ({ outlineStyle: "none" } as object)
+                              : null,
+                          ]}
                           onPress={() => void handleRepeatMeal(meal.key, meal.label)}
                           disabled={isSubmitting}
-                          activeOpacity={0.75}
+                          accessibilityRole="button"
                           accessibilityLabel={`Repeat last ${meal.label}`}
                         >
-                          <Ionicons name="refresh" size={16} color={theme.colors.textSecondary} />
-                        </TouchableOpacity>
+                          <Text style={styles.repeatBtnText}>Last</Text>
+                        </Pressable>
 
-                        <TouchableOpacity
-                          style={[
-                            styles.addCircleBtn,
-                            hasItems && styles.addCircleBtnLogged,
+                        <Pressable
+                          style={({ pressed }) => [
+                            styles.addBtn,
+                            hasItems && styles.addBtnLogged,
+                            pressed && styles.pressed,
+                            Platform.OS === "web"
+                              ? ({ outlineStyle: "none" } as object)
+                              : null,
                           ]}
                           onPress={() => setAddModalMeal(meal.key)}
-                          activeOpacity={0.8}
+                          accessibilityRole="button"
                           accessibilityLabel={`Add food to ${meal.label}`}
                         >
-                          <Ionicons
-                            name="add"
-                            size={19}
-                            color={hasItems ? theme.colors.accentDark : "#ffffff"}
+                          <PixelIcon
+                            name="plus"
+                            pixelSize={1}
+                            color={
+                              hasItems
+                                ? tokens.colors.text.onLight
+                                : tokens.colors.text.onDark
+                            }
                           />
-                        </TouchableOpacity>
+                        </Pressable>
                       </View>
                     </View>
 
                     {hasItems ? (
                       <View style={styles.entriesList}>
                         {items.map((entry) => (
-                          <TouchableOpacity
+                          <Pressable
                             key={entry.id}
-                            style={styles.entryRow}
+                            style={({ pressed }) => [
+                              styles.entryRow,
+                              pressed && styles.pressed,
+                            ]}
                             onPress={() => setEditingEntry(entry)}
-                            activeOpacity={0.75}
+                            accessibilityRole="button"
                           >
                             <View style={styles.entryLeft}>
                               <Text style={styles.entryName} numberOfLines={1}>
                                 {entry.name}
                               </Text>
                               <Text style={styles.entrySub}>
-                                {entry.grams}g · P {entry.protein_g}g · C {entry.carbs_g}g · F{" "}
+                                {entry.grams}g — P {entry.protein_g}g / C {entry.carbs_g}g / F{" "}
                                 {entry.fat_g}g
                               </Text>
                             </View>
-                            <Text style={styles.entryKcal}>{Math.round(entry.calories)} kcal</Text>
-                          </TouchableOpacity>
+                            <Text style={styles.entryKcal}>
+                              {Math.round(entry.calories)} kcal
+                            </Text>
+                          </Pressable>
                         ))}
                       </View>
                     ) : null}
@@ -609,9 +758,9 @@ export default function CharacterNutritionScreen() {
                 );
               })}
             </View>
-          </>
+          </View>
         )}
-      </ScrollView>
+      </DossierBookShell>
 
       <TargetsModal
         visible={isTargetsOpen}
@@ -644,280 +793,309 @@ export default function CharacterNutritionScreen() {
         onSaveGrams={handleUpdateGrams}
         onDelete={handleDeleteEntry}
       />
-    </SafeAreaView>
+
+      <MoreToolsModal
+        visible={isMoreToolsOpen}
+        toolOrder={toolOrder}
+        onClose={() => setIsMoreToolsOpen(false)}
+        onSelectTool={handleOpenTool}
+      />
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: theme.colors.bg,
+  pressed: {
+    opacity: 0.82,
   },
-  scrollContent: {
-    paddingHorizontal: 18,
-    paddingTop: 12,
-    paddingBottom: 38,
-    gap: 18,
+  calorieStamp: {
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
   },
-  topHeader: {
+  calorieStampText: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: 9,
+    lineHeight: 11,
+    fontWeight: "700",
+    color: tokens.colors.text.gralatGold,
+  },
+  dateStepperBar: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: 12,
+    backgroundColor: tokens.colors.surfaces.cobbleLight,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    padding: 4,
+    marginBottom: tokens.spacing.sm + 2,
   },
-  headerLeft: {
+  dateArrowBtn: {
+    width: 44,
+    height: 44,
+    backgroundColor: tokens.colors.surfaces.cobbleBase,
+    borderWidth: tokens.borders.frameThinWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  flipLeft: {
+    transform: [{ scaleX: -1 }],
+  },
+  dateCenterBtn: {
     flex: 1,
+    alignItems: "center",
     gap: 2,
   },
-  dateRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
-  dateArrow: {
-    padding: 2,
+  pageHeadline: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.cardTitle.fontSize,
+    lineHeight: tokens.typography.roles.cardTitle.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.onLight,
   },
   dateEyebrow: {
-    fontSize: 13,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.caption.fontSize,
     fontWeight: "600",
-    color: theme.colors.textSecondary,
-  },
-  pageHeadline: {
-    fontSize: 24,
-    fontWeight: "900",
-    color: theme.colors.textPrimary,
-    letterSpacing: -0.4,
-  },
-  caloriePill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: theme.radii.pill,
-    backgroundColor: theme.colors.surface,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    ...theme.shadows.card,
-  },
-  caloriePillText: {
-    fontSize: 12,
-    fontWeight: "800",
-    color: theme.colors.textPrimary,
+    color: tokens.colors.text.mutedOnLight,
   },
   toastBanner: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: theme.radii.input,
-    backgroundColor: theme.colors.surfaceTint,
+    paddingHorizontal: tokens.spacing.sm + 4,
+    paddingVertical: tokens.spacing.sm,
+    backgroundColor: tokens.colors.surfaces.meadowDeep,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    marginBottom: tokens.spacing.sm,
   },
   toastText: {
-    fontSize: 13,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.caption.fontSize,
     fontWeight: "700",
-    color: theme.colors.accentDark,
+    color: tokens.colors.text.onDark,
   },
   errorBanner: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: theme.radii.input,
-    backgroundColor: theme.colors.dangerBg,
+    paddingHorizontal: tokens.spacing.sm + 4,
+    paddingVertical: tokens.spacing.sm,
+    backgroundColor: tokens.colors.rarity.redDeep,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    marginBottom: tokens.spacing.sm,
   },
   errorBannerText: {
     flex: 1,
-    fontSize: 13,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.caption.fontSize,
     fontWeight: "600",
-    color: theme.colors.danger,
+    color: tokens.colors.text.onDark,
   },
   retryText: {
-    fontSize: 13,
-    fontWeight: "800",
-    color: theme.colors.danger,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.caption.fontSize,
+    fontWeight: "700",
+    color: tokens.colors.text.gralatGold,
     marginLeft: 10,
   },
   loadingBox: {
-    paddingVertical: 64,
+    paddingVertical: 56,
     alignItems: "center",
   },
-  ringSection: {
-    paddingVertical: 6,
-    alignItems: "center",
+  bodyStack: {
+    gap: tokens.spacing.md,
   },
   segmentedDock: {
     flexDirection: "row",
-    backgroundColor: theme.colors.surface,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    paddingVertical: 14,
-    ...theme.shadows.card,
+    backgroundColor: tokens.colors.surfaces.cobbleLight,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    paddingVertical: tokens.spacing.sm + 2,
   },
   dockSegment: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 6,
+    paddingHorizontal: 4,
     gap: 4,
   },
   dockDivider: {
     borderRightWidth: 1,
-    borderRightColor: theme.colors.border,
+    borderRightColor: tokens.colors.surfaces.oakDark,
   },
   dockValue: {
-    fontSize: 15,
-    fontWeight: "800",
-    color: theme.colors.textPrimary,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
+    fontWeight: "700",
+    color: tokens.colors.text.onLight,
   },
   miniTrack: {
     width: "76%",
-    height: 4,
-    borderRadius: 999,
-    backgroundColor: theme.colors.surfaceMuted,
-    overflow: "hidden",
+    height: 5,
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    borderWidth: 1,
+    borderColor: tokens.colors.hardware.pixelInk,
   },
   miniFill: {
     height: "100%",
-    borderRadius: 999,
   },
   dockLabel: {
-    fontSize: 11,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: 10,
     fontWeight: "700",
-    color: theme.colors.textSecondary,
+    color: tokens.colors.text.onLight,
   },
   dockGoal: {
+    fontFamily: tokens.typography.fonts.body,
     fontSize: 10,
     fontWeight: "600",
-    color: theme.colors.textMuted,
+    color: tokens.colors.text.mutedOnLight,
   },
   targetsIconWrap: {
-    width: 28,
-    height: 28,
-    borderRadius: 9,
-    backgroundColor: theme.colors.surfaceTint,
+    width: 26,
+    height: 26,
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    borderWidth: 1,
+    borderColor: tokens.colors.hardware.pixelInk,
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 1,
   },
   mealsSection: {
-    gap: 10,
+    gap: tokens.spacing.sm + 2,
   },
   sectionHeader: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 2,
-    marginBottom: 2,
   },
   sectionTitle: {
-    fontSize: 17,
-    fontWeight: "800",
-    color: theme.colors.textPrimary,
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.caption.fontSize,
+    lineHeight: tokens.typography.roles.caption.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.onLight,
   },
   sectionProgress: {
-    fontSize: 13,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.caption.fontSize,
     fontWeight: "600",
-    color: theme.colors.textSecondary,
+    color: tokens.colors.text.mutedOnLight,
   },
   mealCard: {
-    backgroundColor: theme.colors.surface,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    padding: 14,
-    gap: 10,
-    ...theme.shadows.card,
+    backgroundColor: tokens.colors.surfaces.cobbleLight,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    padding: tokens.spacing.sm + 4,
+    gap: tokens.spacing.sm,
   },
   mealRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
+    gap: tokens.spacing.sm + 2,
   },
   mealIconBox: {
     width: 40,
     height: 40,
-    borderRadius: 13,
-    backgroundColor: theme.colors.surfaceMuted,
+    backgroundColor: tokens.colors.surfaces.hudBase,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
     alignItems: "center",
     justifyContent: "center",
   },
   mealIconBoxActive: {
-    backgroundColor: theme.colors.surfaceTint,
+    backgroundColor: tokens.colors.surfaces.meadowDeep,
   },
   mealCopy: {
     flex: 1,
     gap: 2,
   },
-  mealOverline: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: theme.colors.textSecondary,
-  },
   mealTitle: {
-    fontSize: 16,
-    fontWeight: "800",
-    color: theme.colors.textPrimary,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.body.fontSize,
+    fontWeight: "700",
+    color: tokens.colors.text.onLight,
+  },
+  mealOverline: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: 11,
+    fontWeight: "600",
+    color: tokens.colors.text.mutedOnLight,
   },
   mealActions: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: 6,
   },
-  repeatIconBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: theme.colors.surfaceMuted,
+  repeatBtn: {
+    minHeight: 38,
+    paddingHorizontal: 8,
+    backgroundColor: tokens.colors.surfaces.cobbleBase,
+    borderWidth: 1,
+    borderColor: tokens.colors.surfaces.oakDark,
     alignItems: "center",
     justifyContent: "center",
   },
-  addCircleBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: theme.colors.accentDark,
+  repeatBtnText: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: 11,
+    fontWeight: "700",
+    color: tokens.colors.text.onLight,
+  },
+  addBtn: {
+    width: 38,
+    height: 38,
+    backgroundColor: tokens.colors.surfaces.meadowBase,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
     alignItems: "center",
     justifyContent: "center",
   },
-  addCircleBtnLogged: {
-    backgroundColor: theme.colors.surfaceTint,
+  addBtnLogged: {
+    backgroundColor: tokens.colors.surfaces.oakLight,
   },
   entriesList: {
     gap: 6,
     borderTopWidth: 1,
-    borderTopColor: theme.colors.border,
-    paddingTop: 10,
+    borderTopColor: tokens.colors.surfaces.oakDark,
+    paddingTop: tokens.spacing.sm,
   },
   entryRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: 10,
+    gap: tokens.spacing.sm,
     paddingVertical: 8,
-    paddingHorizontal: 10,
-    borderRadius: theme.radii.input,
-    backgroundColor: theme.colors.surfaceMuted,
+    paddingHorizontal: tokens.spacing.sm,
+    backgroundColor: tokens.colors.surfaces.cobbleBase,
+    borderWidth: 1,
+    borderColor: tokens.colors.surfaces.cobbleDark,
   },
   entryLeft: {
     flex: 1,
     gap: 2,
   },
   entryName: {
-    fontSize: 14,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
     fontWeight: "700",
-    color: theme.colors.textPrimary,
+    color: tokens.colors.text.onLight,
   },
   entrySub: {
-    fontSize: 12,
-    color: theme.colors.textSecondary,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: 11,
+    fontWeight: "600",
+    color: tokens.colors.text.mutedOnLight,
   },
   entryKcal: {
-    fontSize: 13,
-    fontWeight: "800",
-    color: theme.colors.textPrimary,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.caption.fontSize,
+    fontWeight: "700",
+    color: tokens.colors.surfaces.meadowDeep,
   },
 });

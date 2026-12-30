@@ -267,8 +267,8 @@ export function computeCharacterProgression(
       howItWorks: `Averages your top 4 movement patterns (squat, hinge, push, pull) over 90 days using confirmed 1RM (sets of 12 reps or less) divided by ${safeBodyweight} ${unit} bodyweight.`,
       nextTip:
         current.best90dExerciseName
-          ? `Add 5 ${unit} to ${current.best90dExerciseName} or another main lift (12 reps or less) to push STR higher.`
-          : "Log heavy compound lifts (squat, press, deadlift, row) at 12 reps or fewer to build STR.",
+          ? `Add 5 ${unit} to ${current.best90dExerciseName} or another main lift (12 reps or less) to raise Strength.`
+          : "Log heavy compound lifts (squat, press, deadlift, row) at 12 reps or fewer to build Strength.",
       color: "#0f766e",
     },
     {
@@ -286,8 +286,8 @@ export function computeCharacterProgression(
         "Rolling 8-week work capacity: 60% valid sets/week (target 60), 25% average session duration (capped at 90m), and 15% cardio.",
       nextTip:
         setsGap > 0
-          ? `Add ${Math.min(10, setsGap)} more valid sets per week toward 60/wk to raise END.`
-          : "Maintain 60+ sets/week and steady session length to keep END high.",
+          ? `Add ${Math.min(10, setsGap)} more valid sets per week toward 60/wk to raise Endurance.`
+          : "Maintain 60+ sets/week and steady session length to keep Endurance high.",
       color: "#2563eb",
     },
     {
@@ -320,7 +320,7 @@ export function computeCharacterProgression(
       howItWorks:
         "Rolling 8-week progressive overload: 60% share of active lifts hitting a confirmed PR, plus 40% weekly volume growth (capped at +10%/wk).",
       nextTip:
-        "Beat your previous weight or reps on 1–2 exercises next session to trigger a new PR and boost PWR.",
+        "Beat your previous weight or reps on 1–2 exercises next session to trigger a new PR and boost Power.",
       color: "#7c3aed",
     },
   ];

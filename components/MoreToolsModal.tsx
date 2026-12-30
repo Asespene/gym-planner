@@ -72,7 +72,7 @@ export function MoreToolsModal({
         <Pressable
           style={styles.backdrop}
           onPress={onClose}
-          accessibilityLabel="Close guild tools"
+          accessibilityLabel="Close tools"
         />
 
         <View style={styles.sheet}>
@@ -86,14 +86,14 @@ export function MoreToolsModal({
                 pixelSize={2}
               />
               <Text style={[styles.title, tokens.typography.crispPixelText]}>
-                GUILD TOOLS
+                MORE TOOLS
               </Text>
             </View>
 
             <Pressable
               onPress={onClose}
               accessibilityRole="button"
-              accessibilityLabel="Close Guild Tools"
+              accessibilityLabel="Close tools"
               style={({ pressed }) => [
                 styles.closeButton,
                 pressed && styles.closeButtonPressed,

@@ -1,215 +1,261 @@
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { ActivityIndicator, Alert, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import {
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useAuth } from "../../src/context/AuthContext";
 
+import { OakButton } from "../../components/graal/GraalControls";
+import { PixelGralat } from "../../components/graal/PixelArt";
+import { useAuth } from "../../src/context/AuthContext";
+import { tokens } from "../../src/theme/tokens";
 
 export default function LogIn() {
-    const router = useRouter();
+  const router = useRouter();
 
-    const [email, setEmail] = useState("");
-    const [password, setPassword] = useState("");
-    const [isLoading, setIsLoading] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
 
-    const { signIn } = useAuth();
+  const { signIn } = useAuth();
 
-    const showAlert = (title: string, message: string) => {
-        if (Platform.OS === "web") {
-            window.alert(`${title}\n\n${message}`);
-            return;
-        }
-
-        Alert.alert(title, message);
-    };
-
-
-    const handleLogIn = async () => {
-        if (!email || !password){
-            showAlert("Error", "Fill out all of the fields");
-            return;
-        }
-
-    
-        setIsLoading(true);
-
-        try {
-            await signIn(email, password);
-            router.replace("/(tabs)");
-        } catch (error) {
-            if (error) {
-                console.error("Error", error);
-            }
-
-            showAlert("Error", "logging in failed");
-        } finally {
-            setIsLoading(false);
-        }
-
-        
+  const showAlert = (title: string, message: string) => {
+    if (Platform.OS === "web") {
+      window.alert(`${title}\n\n${message}`);
+      return;
     }
 
+    Alert.alert(title, message);
+  };
 
-    return (
-       <SafeAreaView edges={["top", "bottom"]} style={styles.safeArea}>
+  const handleLogIn = async () => {
+    if (!email || !password) {
+      showAlert("Error", "Fill out all of the fields");
+      return;
+    }
+
+    setIsLoading(true);
+
+    try {
+      await signIn(email, password);
+      router.replace("/(tabs)");
+    } catch (error) {
+      if (error) {
+        console.error("Error", error);
+      }
+
+      showAlert("Error", "Logging in failed");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  return (
+    <SafeAreaView edges={["top", "bottom"]} style={styles.safeArea}>
+      <KeyboardAvoidingView
+        style={styles.keyboardView}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
         <View style={styles.container}>
-            <View style={styles.brandMark}>
-                <Text style={styles.brandMarkText}>GP</Text>
-            </View>
+          <View style={styles.charterCard}>
+            <View style={styles.topTrim} accessibilityElementsHidden />
+            <View style={[styles.cornerPin, styles.pinTL]} accessibilityElementsHidden />
+            <View style={[styles.cornerPin, styles.pinTR]} accessibilityElementsHidden />
+            <View style={[styles.cornerPin, styles.pinBL]} accessibilityElementsHidden />
+            <View style={[styles.cornerPin, styles.pinBR]} accessibilityElementsHidden />
 
-            <View style={styles.copy}>
-                <Text style={styles.kicker}>Gym Planner</Text>
-                <Text style={styles.title}>Welcome back</Text>
-                <Text style={styles.subtitle}>
-                    Sign in to continue training.
+            <View style={styles.brandRow}>
+              <View style={styles.brandMark}>
+                <PixelGralat color="green" pixelSize={2} />
+              </View>
+              <View style={styles.brandCopy}>
+                <Text style={[styles.title, tokens.typography.crispPixelText]}>
+                  GYM PLANNER
                 </Text>
-
-                <TextInput 
-                    style={styles.input}
-                    placeholder="Email address" 
-                    placeholderTextColor="#999"
-                    keyboardType="email-address"
-                    autoComplete="email"
-                    autoCapitalize="none"
-                    value={email}
-                    onChangeText={setEmail}
-                />
-            
-
-
-                <TextInput 
-                    style={styles.input}
-                    placeholder="Password"
-                    placeholderTextColor="#999"
-                    autoComplete="password"
-                    autoCapitalize="none"
-                    secureTextEntry
-                    value={password}
-                    onChangeText={setPassword}
-                />
-
-
-                <TouchableOpacity
-                    style={styles.primaryButton}
-                    onPress={handleLogIn}
-                
-                >
-                    {isLoading ? 
-                    (<ActivityIndicator size={24} color="#fff"/>)
-                    :
-                    (<Text style={styles.primaryButtonText}>Sign In</Text>)
-                    }
-                </TouchableOpacity>
-
-
-                <TouchableOpacity
-                    style={styles.secondaryButton}
-
-                    onPress={() => router.push("/(auth)/signup")}
-                >
-                    <Text style={styles.secondaryButtonText}>
-                        Don&apos;t have an account? <Text style={styles.linkText}>Sign Up</Text>
-                    </Text>
-
-                </TouchableOpacity>
+                <Text style={styles.subtitle}>Sign in to continue training.</Text>
+              </View>
             </View>
+
+            <View style={styles.fields}>
+              <View style={styles.fieldGroup}>
+                <Text style={styles.fieldLabel}>Email</Text>
+                <TextInput
+                  style={[
+                    styles.input,
+                    Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null,
+                  ]}
+                  placeholder="Email address"
+                  placeholderTextColor={tokens.colors.text.mutedOnDark}
+                  keyboardType="email-address"
+                  autoComplete="email"
+                  autoCapitalize="none"
+                  value={email}
+                  onChangeText={setEmail}
+                />
+              </View>
+
+              <View style={styles.fieldGroup}>
+                <Text style={styles.fieldLabel}>Password</Text>
+                <TextInput
+                  style={[
+                    styles.input,
+                    Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null,
+                  ]}
+                  placeholder="Password"
+                  placeholderTextColor={tokens.colors.text.mutedOnDark}
+                  autoComplete="password"
+                  autoCapitalize="none"
+                  secureTextEntry
+                  value={password}
+                  onChangeText={setPassword}
+                />
+              </View>
+            </View>
+
+            <OakButton
+              label={isLoading ? "Signing In..." : "Sign In"}
+              variant="primary"
+              onPress={handleLogIn}
+              disabled={isLoading}
+            />
+
+            <Pressable
+              style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
+              onPress={() => router.push("/(auth)/signup")}
+              accessibilityRole="button"
+            >
+              <Text style={styles.secondaryButtonText}>
+                Don&apos;t have an account?{" "}
+                <Text style={styles.linkText}>Sign Up</Text>
+              </Text>
+            </Pressable>
+          </View>
         </View>
-       </SafeAreaView>
-    );
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
 }
 
 const styles = StyleSheet.create({
-    safeArea: {
-        flex: 1,
-        backgroundColor: "#f6f8fb",
-    },
-    container: {
-        flex: 1,
-        justifyContent: "center",
-        paddingHorizontal: 24,
-    },
-    brandMark: {
-        width: 78,
-        height: 78,
-        borderRadius: 8,
-        alignItems: "center",
-        justifyContent: "center",
-        marginBottom: 22,
-        backgroundColor: "#0f766e",
-        boxShadow: "0px 12px 24px rgba(15, 118, 110, 0.22)",
-        elevation: 7,
-    },
-    brandMarkText: {
-        color: "#ffffff",
-        fontSize: 26,
-        fontWeight: "900",
-        lineHeight: 32,
-    },
-    copy: {
-        gap: 8,
-    },
-    kicker: {
-        color: "#0f766e",
-        fontSize: 13,
-        fontWeight: "800",
-        lineHeight: 18,
-        textTransform: "uppercase",
-    },
-    title: {
-        color: "#172033",
-        fontSize: 34,
-        fontWeight: "900",
-        lineHeight: 40,
-    },
-    subtitle: {
-        maxWidth: 320,
-        color: "#64748b",
-        fontSize: 16,
-        fontWeight: "600",
-        lineHeight: 24,
-    },
-
-    
-    primaryButton: {
-        height: 52,
-        backgroundColor: "#0f766e",
-        borderRadius: 12,
-        alignItems: "center",
-        justifyContent: "center",
-        marginTop: 12,
-        boxShadow: "0px 8px 16px rgba(15, 118, 110, 0.25)",
-        elevation: 5,
-    },
-    primaryButtonText: {
-        color: "#ffffff",
-        fontSize: 16,
-        fontWeight: "700",
-    },
-    secondaryButton: {
-        alignItems: "center",
-        justifyContent: "center",
-        paddingVertical: 12,
-        marginTop: 4,
-    },
-    secondaryButtonText: {
-        color: "#64748b",
-        fontSize: 14,
-        fontWeight: "600",
-    },
-    linkText: {
-        color: "#0f766e",
-        fontWeight: "800",
-    },
-    input: {
-        height: 52,
-        backgroundColor: "#ffffff",
-        borderWidth: 1.5,
-        borderColor: "#e2e8f0",
-        borderRadius: 12,
-        paddingHorizontal: 16,
-        fontSize: 16,
-        color: "#172033",
-        boxShadow: "0px 1px 2px rgba(15, 23, 42, 0.05)",
-        elevation: 1,
+  safeArea: {
+    flex: 1,
+    backgroundColor: tokens.colors.surfaces.meadowDeep,
   },
-})
+  keyboardView: {
+    flex: 1,
+  },
+  container: {
+    flex: 1,
+    justifyContent: "center",
+    paddingHorizontal: tokens.spacing.md + 4,
+  },
+  charterCard: {
+    width: "100%",
+    maxWidth: 400,
+    alignSelf: "center",
+    position: "relative",
+    backgroundColor: tokens.colors.surfaces.cobbleBase,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    padding: tokens.spacing.lg,
+    gap: tokens.spacing.md,
+    ...tokens.elevation.raised1,
+  },
+  topTrim: {
+    height: 6,
+    backgroundColor: tokens.colors.surfaces.oakBase,
+    marginHorizontal: -tokens.spacing.lg,
+    marginTop: -tokens.spacing.lg,
+    borderBottomWidth: 2,
+    borderBottomColor: tokens.colors.hardware.pixelInk,
+  },
+  cornerPin: {
+    position: "absolute",
+    width: 6,
+    height: 6,
+    borderColor: tokens.colors.surfaces.oakDark,
+  },
+  pinTL: { top: 12, left: 6, borderTopWidth: 2, borderLeftWidth: 2 },
+  pinTR: { top: 12, right: 6, borderTopWidth: 2, borderRightWidth: 2 },
+  pinBL: { bottom: 6, left: 6, borderBottomWidth: 2, borderLeftWidth: 2 },
+  pinBR: { bottom: 6, right: 6, borderBottomWidth: 2, borderRightWidth: 2 },
+  brandRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: tokens.spacing.sm + 4,
+  },
+  brandMark: {
+    width: 52,
+    height: 52,
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.semantic.gralatGold,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  brandCopy: {
+    flex: 1,
+    gap: 2,
+  },
+  title: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.sectionTitle.fontSize,
+    lineHeight: tokens.typography.roles.sectionTitle.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.onLight,
+  },
+  subtitle: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
+    fontWeight: "600",
+    color: tokens.colors.text.mutedOnLight,
+  },
+  fields: {
+    gap: tokens.spacing.sm + 2,
+  },
+  fieldGroup: {
+    gap: 4,
+  },
+  fieldLabel: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: 11,
+    fontWeight: "700",
+    color: tokens.colors.text.mutedOnLight,
+  },
+  input: {
+    height: 48,
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    paddingHorizontal: tokens.spacing.sm + 4,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.body.fontSize,
+    fontWeight: "600",
+    color: tokens.colors.text.onDark,
+  },
+  secondaryButton: {
+    alignItems: "center",
+    justifyContent: "center",
+    minHeight: 44,
+  },
+  pressed: {
+    opacity: 0.82,
+  },
+  secondaryButtonText: {
+    fontFamily: tokens.typography.fonts.body,
+    color: tokens.colors.text.mutedOnLight,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
+    fontWeight: "600",
+  },
+  linkText: {
+    color: tokens.colors.surfaces.meadowDeep,
+    fontWeight: "700",
+  },
+});

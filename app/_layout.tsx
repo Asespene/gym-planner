@@ -187,8 +187,7 @@ function RouteGuard() {
           name="characters/[id]/nutrition"
           options={{
             title: "Nutrition Tracker",
-            headerShown: true,
-            headerBackTitle: "Back",
+            headerShown: false,
           }}
         />
 
@@ -196,8 +195,7 @@ function RouteGuard() {
           name="characters/create_workout_plan"
           options={{
             title: "Create Workout Plan",
-            headerShown: true,
-            headerBackTitle: "Back",
+            headerShown: false,
           }}
         />
 

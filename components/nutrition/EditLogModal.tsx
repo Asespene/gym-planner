@@ -1,7 +1,5 @@
-import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useState } from "react";
 import {
-  ActivityIndicator,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -9,12 +7,14 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from "react-native";
+import { useReducedMotion } from "react-native-reanimated";
 
 import { FoodLogEntry } from "../../lib/supabase/nutrition";
-import { theme } from "../../src/theme/theme";
+import { tokens } from "../../src/theme/tokens";
+import { OakButton } from "../graal/GraalControls";
+import { PixelIcon } from "../graal/PixelArt";
 
 interface EditLogModalProps {
   entry: FoodLogEntry | null;
@@ -31,6 +31,7 @@ export function EditLogModal({
   onSaveGrams,
   onDelete,
 }: EditLogModalProps) {
+  const reducedMotion = useReducedMotion();
   const [gramsText, setGramsText] = useState("");
 
   useEffect(() => {
@@ -53,7 +54,12 @@ export function EditLogModal({
   const previewFat = Math.round(entry.fat_g * ratio * 10) / 10;
 
   return (
-    <Modal visible={Boolean(entry)} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal
+      visible={Boolean(entry)}
+      transparent
+      animationType={reducedMotion ? "none" : "fade"}
+      onRequestClose={onClose}
+    >
       <KeyboardAvoidingView
         style={styles.overlay}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -61,23 +67,31 @@ export function EditLogModal({
         <Pressable style={styles.backdrop} onPress={onClose} />
         <View style={styles.card}>
           <View style={styles.header}>
-            <Text style={styles.title} numberOfLines={2}>
+            <Text style={[styles.title, tokens.typography.crispPixelText]} numberOfLines={2}>
               {entry.name}
             </Text>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn} activeOpacity={0.75}>
-              <Ionicons name="close" size={20} color={theme.colors.textSecondary} />
-            </TouchableOpacity>
+            <Pressable
+              onPress={onClose}
+              style={({ pressed }) => [styles.closeBtn, pressed && styles.pressed]}
+              accessibilityRole="button"
+              accessibilityLabel="Close edit entry modal"
+            >
+              <PixelIcon name="close" color={tokens.colors.text.onLight} pixelSize={2} />
+            </Pressable>
           </View>
 
           <View style={styles.field}>
             <Text style={styles.label}>Portion (grams)</Text>
             <TextInput
-              style={styles.input}
+              style={[
+                styles.input,
+                Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null,
+              ]}
               value={gramsText}
               onChangeText={setGramsText}
               keyboardType="decimal-pad"
               placeholder="100"
-              placeholderTextColor={theme.colors.textMuted}
+              placeholderTextColor={tokens.colors.text.mutedOnDark}
             />
           </View>
 
@@ -101,30 +115,24 @@ export function EditLogModal({
           </View>
 
           <View style={styles.actions}>
-            <TouchableOpacity
-              style={styles.deleteBtn}
+            <OakButton
+              label="Delete"
+              variant="destructive"
               onPress={() => void onDelete(entry)}
               disabled={isSubmitting}
-              activeOpacity={0.75}
-            >
-              <Ionicons name="trash-outline" size={18} color={theme.colors.danger} />
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.saveBtn, validGrams <= 0 && styles.saveBtnDisabled]}
+              style={styles.deleteFlex}
+            />
+            <OakButton
+              label={isSubmitting ? "Saving..." : "Update Entry"}
+              variant="primary"
               onPress={() => {
                 if (validGrams > 0) {
                   void onSaveGrams(entry, validGrams);
                 }
               }}
               disabled={isSubmitting || validGrams <= 0}
-              activeOpacity={0.8}
-            >
-              {isSubmitting ? (
-                <ActivityIndicator size="small" color="#ffffff" />
-              ) : (
-                <Text style={styles.saveText}>Update Entry</Text>
-              )}
-            </TouchableOpacity>
+              style={styles.saveFlex}
+            />
           </View>
         </View>
       </KeyboardAvoidingView>
@@ -137,7 +145,7 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
-    padding: 20,
+    padding: tokens.spacing.md,
   },
   backdrop: {
     position: "absolute",
@@ -145,64 +153,72 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     left: 0,
-    backgroundColor: "rgba(15, 23, 42, 0.5)",
+    backgroundColor: tokens.colors.surfaces.modalScrim,
   },
   card: {
     width: "100%",
     maxWidth: 380,
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.radii.card,
-    padding: 20,
-    gap: 16,
-    boxShadow: "0px 12px 28px rgba(15, 23, 42, 0.16)",
-    elevation: 10,
+    backgroundColor: tokens.colors.surfaces.cobbleBase,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    padding: tokens.spacing.md + 4,
+    gap: tokens.spacing.sm + 4,
+    ...tokens.elevation.raised1,
   },
   header: {
     flexDirection: "row",
     alignItems: "flex-start",
     justifyContent: "space-between",
-    gap: 12,
+    gap: tokens.spacing.sm,
   },
   title: {
     flex: 1,
-    fontSize: 17,
-    fontWeight: "800",
-    color: theme.colors.textPrimary,
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.cardTitle.fontSize,
+    lineHeight: tokens.typography.roles.cardTitle.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.onLight,
   },
   closeBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: theme.colors.surfaceMuted,
+    width: 40,
+    height: 40,
+    backgroundColor: tokens.colors.surfaces.cobbleLight,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
     alignItems: "center",
     justifyContent: "center",
   },
+  pressed: {
+    opacity: 0.82,
+  },
   field: {
-    gap: 6,
+    gap: 4,
   },
   label: {
-    fontSize: 12,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: 11,
     fontWeight: "700",
-    color: theme.colors.textSecondary,
+    color: tokens.colors.text.mutedOnLight,
   },
   input: {
     height: 48,
-    borderRadius: theme.radii.input,
-    borderWidth: 1.5,
-    borderColor: theme.colors.border,
-    backgroundColor: "#ffffff",
-    paddingHorizontal: 14,
-    fontSize: 17,
-    fontWeight: "800",
-    color: theme.colors.textPrimary,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    paddingHorizontal: tokens.spacing.sm + 4,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.body.fontSize,
+    fontWeight: "700",
+    color: tokens.colors.text.onDark,
   },
   previewRow: {
     flexDirection: "row",
     justifyContent: "space-between",
-    backgroundColor: theme.colors.surfaceMuted,
-    borderRadius: theme.radii.cardInner,
-    paddingVertical: 12,
-    paddingHorizontal: 10,
+    backgroundColor: tokens.colors.surfaces.cobbleLight,
+    borderWidth: 1,
+    borderColor: tokens.colors.surfaces.oakDark,
+    paddingVertical: tokens.spacing.sm + 2,
+    paddingHorizontal: tokens.spacing.sm,
   },
   previewItem: {
     flex: 1,
@@ -210,44 +226,28 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   previewValue: {
-    fontSize: 15,
-    fontWeight: "800",
-    color: theme.colors.textPrimary,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
+    fontWeight: "700",
+    color: tokens.colors.text.onLight,
   },
   proteinValue: {
-    color: theme.colors.accentDark,
+    color: tokens.colors.surfaces.meadowDeep,
   },
   previewLabel: {
-    fontSize: 11,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: 10,
     fontWeight: "600",
-    color: theme.colors.textSecondary,
+    color: tokens.colors.text.mutedOnLight,
   },
   actions: {
     flexDirection: "row",
-    gap: 10,
+    gap: tokens.spacing.sm,
   },
-  deleteBtn: {
-    width: 48,
-    height: 46,
-    borderRadius: theme.radii.button,
-    backgroundColor: theme.colors.dangerBg,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  saveBtn: {
+  deleteFlex: {
     flex: 1,
-    height: 46,
-    borderRadius: theme.radii.button,
-    backgroundColor: theme.colors.accentDark,
-    alignItems: "center",
-    justifyContent: "center",
   },
-  saveBtnDisabled: {
-    opacity: 0.5,
-  },
-  saveText: {
-    fontSize: 14,
-    fontWeight: "800",
-    color: "#ffffff",
+  saveFlex: {
+    flex: 1.5,
   },
 });

@@ -47,7 +47,7 @@ export default function PlanDossierPreviewScreen() {
       subtitle="Weekly Schedule"
       activeBookmark="plan"
       onBack={() => {}}
-      backAccessibilityLabel="Back to character dossier"
+      backAccessibilityLabel="Back to overview"
       ruledLineCount={26}
       testID="preview-ready"
       rightStamp={

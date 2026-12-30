@@ -1,4 +1,3 @@
-import { Ionicons } from "@expo/vector-icons";
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import {
@@ -50,7 +49,6 @@ import {
     upsertRoutineVariantOverride,
 } from "../../../lib/supabase/workout_plans";
 import { SET_REP_PRESETS } from "../../../src/data/exercises";
-import { theme } from "../../../src/theme/theme";
 import { CharacterToolId } from "../../../src/modules/tools/registry";
 import {
     getRecentToolOrder,
@@ -269,7 +267,7 @@ export default function PlanDashBoard() {
     const loadPlan = useCallback(async (showLoading = true) => {
         if (!characterId) {
             setIsLoading(false);
-            setError("Invalid or missing character ID.");
+            setError("Invalid or missing profile ID.");
             return;
         }
 
@@ -944,7 +942,7 @@ export default function PlanDashBoard() {
                 <View style={styles.dossierStateBox}>
                     <Text style={styles.dossierStateTitle}>No Active Plan</Text>
                     <Text style={styles.dossierStateText}>
-                        This character does not have an active workout plan yet.
+                        This profile does not have an active workout plan yet.
                     </Text>
                     <OakButton
                         label="Create Workout Plan"
@@ -991,7 +989,7 @@ export default function PlanDashBoard() {
                 subtitle="Weekly Schedule"
                 activeBookmark="plan"
                 onBack={() => router.back()}
-                backAccessibilityLabel="Back to character dossier"
+                backAccessibilityLabel="Back to overview"
                 bookmarks={bookmarks}
                 ruledLineCount={26}
                 rightStamp={
@@ -1536,7 +1534,7 @@ export default function PlanDashBoard() {
                         <TextInput
                             style={styles.input}
                             placeholder="Routine name (e.g., Chest + Tri, Upper)"
-                            placeholderTextColor="#94a3b8"
+                            placeholderTextColor={tokens.colors.text.mutedOnDark}
                             value={routineName}
                             onChangeText={setRoutineName}
                             autoFocus
@@ -1545,7 +1543,7 @@ export default function PlanDashBoard() {
                         <TextInput
                             style={[styles.input, styles.textArea]}
                             placeholder="Description or notes (optional)"
-                            placeholderTextColor="#94a3b8"
+                            placeholderTextColor={tokens.colors.text.mutedOnDark}
                             value={routineDescription}
                             onChangeText={setRoutineDescription}
                             multiline
@@ -1623,10 +1621,14 @@ export default function PlanDashBoard() {
                                         accessibilityRole="button"
                                         accessibilityLabel="Edit routine name and notes"
                                     >
-                                        <Ionicons
-                                            name={isEditingRoutineDetails ? "close" : "pencil-outline"}
-                                            size={15}
-                                            color={isEditingRoutineDetails ? "#0f766e" : "#475569"}
+                                        <PixelIcon
+                                            name={isEditingRoutineDetails ? "close" : "sword"}
+                                            pixelSize={1}
+                                            color={
+                                                isEditingRoutineDetails
+                                                    ? tokens.colors.text.onDark
+                                                    : tokens.colors.text.onLight
+                                            }
                                         />
                                     </TouchableOpacity>
                                 </View>
@@ -1661,7 +1663,7 @@ export default function PlanDashBoard() {
                                     <TextInput
                                         style={styles.input}
                                         placeholder="Routine name"
-                                        placeholderTextColor="#94a3b8"
+                                        placeholderTextColor={tokens.colors.text.mutedOnDark}
                                         value={editRoutineName}
                                         onChangeText={setEditRoutineName}
                                         autoFocus
@@ -1669,7 +1671,7 @@ export default function PlanDashBoard() {
                                     <TextInput
                                         style={styles.input}
                                         placeholder="Description or notes (optional)"
-                                        placeholderTextColor="#94a3b8"
+                                        placeholderTextColor={tokens.colors.text.mutedOnDark}
                                         value={editRoutineDescription}
                                         onChangeText={setEditRoutineDescription}
                                     />
@@ -1707,7 +1709,11 @@ export default function PlanDashBoard() {
                                             disabled={isSavingRoutineDetails || isDeletingRoutine}
                                             activeOpacity={0.78}
                                         >
-                                            <Ionicons name="trash-outline" size={15} color="#dc2626" />
+                                            <PixelIcon
+                                                name="cross"
+                                                pixelSize={1}
+                                                color={tokens.colors.rarity.redShade}
+                                            />
                                             <Text style={styles.deleteRoutineButtonText}>
                                                 Delete Routine
                                             </Text>
@@ -1815,7 +1821,7 @@ export default function PlanDashBoard() {
                                         <TextInput
                                             style={styles.input}
                                             placeholder="Variant name (e.g., Thursday, Variant B)"
-                                            placeholderTextColor="#94a3b8"
+                                            placeholderTextColor={tokens.colors.text.mutedOnDark}
                                             value={newVariantName}
                                             onChangeText={setNewVariantName}
                                             autoFocus
@@ -1862,7 +1868,11 @@ export default function PlanDashBoard() {
                                                 }}
                                                 accessibilityRole="button"
                                             >
-                                                <Ionicons name="search" size={16} color="#ffffff" />
+                                                <PixelIcon
+                                                    name="search"
+                                                    pixelSize={2}
+                                                    color={tokens.colors.text.onDark}
+                                                />
                                                 <Text style={styles.libraryPickerBtnText}>
                                                     Explore Exercises
                                                 </Text>
@@ -1884,7 +1894,7 @@ export default function PlanDashBoard() {
                                             <TextInput
                                                 style={styles.input}
                                                 placeholder="Exercise name (e.g. Incline DB Press)"
-                                                placeholderTextColor="#94a3b8"
+                                                placeholderTextColor={tokens.colors.text.mutedOnDark}
                                                 value={exerciseName}
                                                 onChangeText={setExerciseName}
                                                 autoFocus
@@ -2093,10 +2103,10 @@ export default function PlanDashBoard() {
                                                                             {exercise.target_sets} × {exercise.min_reps}–
                                                                             {exercise.max_reps}
                                                                         </Text>
-                                                                        <Ionicons
-                                                                            name="pencil-outline"
-                                                                            size={11}
-                                                                            color="#475569"
+                                                                        <PixelIcon
+                                                                            name="sword"
+                                                                            pixelSize={1}
+                                                                            color={tokens.colors.text.mutedOnLight}
                                                                         />
                                                                     </TouchableOpacity>
                                                                     <TouchableOpacity
@@ -2119,10 +2129,10 @@ export default function PlanDashBoard() {
                                                                         accessibilityRole="button"
                                                                         accessibilityLabel={`Edit rest time for ${exercise.exercise_name}`}
                                                                     >
-                                                                        <Ionicons
-                                                                            name="timer-outline"
-                                                                            size={12}
-                                                                            color="#0f766e"
+                                                                        <PixelIcon
+                                                                            name="lantern"
+                                                                            pixelSize={1}
+                                                                            color={tokens.colors.surfaces.meadowDeep}
                                                                         />
                                                                         <Text style={styles.restBadgeText}>
                                                                             {formatRestDuration(exercise.rest_seconds)}
@@ -2282,7 +2292,7 @@ export default function PlanDashBoard() {
                                                                     value={editingRestDraft}
                                                                     onChangeText={setEditingRestDraft}
                                                                     placeholder="Seconds (e.g. 90)"
-                                                                    placeholderTextColor="#94a3b8"
+                                                                    placeholderTextColor={tokens.colors.text.mutedOnDark}
                                                                 />
                                                                 <TouchableOpacity
                                                                     style={[
@@ -2420,14 +2430,18 @@ export default function PlanDashBoard() {
                                                                         style={styles.swapPickBtn}
                                                                         onPress={() => setExercisePickerMode("single")}
                                                                     >
-                                                                        <Ionicons name="search" size={13} color="#0f766e" />
+                                                                        <PixelIcon
+                                                                            name="search"
+                                                                            pixelSize={1}
+                                                                            color={tokens.colors.surfaces.meadowDeep}
+                                                                        />
                                                                         <Text style={styles.swapPickBtnText}>Library</Text>
                                                                     </TouchableOpacity>
                                                                 </View>
                                                                 <TextInput
                                                                     style={styles.input}
                                                                     placeholder="Replacement exercise (e.g. JM Press)"
-                                                                    placeholderTextColor="#94a3b8"
+                                                                    placeholderTextColor={tokens.colors.text.mutedOnDark}
                                                                     value={swapExerciseName}
                                                                     onChangeText={setSwapExerciseName}
                                                                     autoFocus
@@ -3306,669 +3320,250 @@ const styles = StyleSheet.create({
         fontWeight: "500",
         color: tokens.colors.text.mutedOnLight,
     },
-    container: {
-        flex: 1,
-        backgroundColor: theme.colors.bg,
-    },
-    content: {
-        flexGrow: 1,
-        paddingVertical: 14,
-        paddingBottom: 36,
-        gap: 18,
-    },
-    bevelHeader: {
-        paddingHorizontal: 20,
-        gap: 14,
-    },
-    heroTitle: {
-        color: theme.colors.textPrimary,
-        fontSize: 26,
-        fontWeight: "800",
-        letterSpacing: -0.4,
-    },
-    statusPillsRow: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 10,
-    },
-    bevelPill: {
-        flex: 1,
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 10,
-        backgroundColor: theme.colors.surface,
-        borderRadius: theme.radii.pill,
-        paddingVertical: 8,
-        paddingLeft: 8,
-        paddingRight: 16,
-        ...theme.shadows.card,
-    },
-    bevelPillPrimary: {
-        flex: 1.6,
-    },
-    bevelPillCompact: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 8,
-        backgroundColor: theme.colors.surface,
-        borderRadius: theme.radii.pill,
-        paddingVertical: 8,
-        paddingLeft: 8,
-        paddingRight: 14,
-        ...theme.shadows.card,
-    },
-    bevelPillIconCircle: {
-        width: 34,
-        height: 34,
-        borderRadius: 17,
-        backgroundColor: theme.colors.accent,
-        alignItems: "center",
-        justifyContent: "center",
-    },
-    bevelPillNeutralCircle: {
-        width: 34,
-        height: 34,
-        borderRadius: 17,
-        backgroundColor: theme.colors.surfaceMuted,
-        alignItems: "center",
-        justifyContent: "center",
-    },
-    bevelPillCopy: {
-        flex: 1,
-        minWidth: 0,
-    },
-    bevelPillTitle: {
-        color: theme.colors.textPrimary,
-        fontSize: 13,
-        fontWeight: "700",
-    },
-    bevelPillSubtitle: {
-        color: theme.colors.textSecondary,
-        fontSize: 11,
-        fontWeight: "500",
-    },
-    weekdayStrip: {
-        flexDirection: "row",
-        justifyContent: "space-between",
-        gap: 4,
-    },
-    weekdayPill: {
-        flex: 1,
-        alignItems: "center",
-        paddingVertical: 8,
-        borderRadius: theme.radii.cardInner,
-        backgroundColor: theme.colors.surface,
-        gap: 4,
-    },
-    weekdayPillSelected: {
-        backgroundColor: theme.colors.accent,
-    },
-    weekdayPillText: {
-        color: theme.colors.textSecondary,
-        fontSize: 12,
-        fontWeight: "700",
-    },
-    weekdayPillTextSelected: {
-        color: theme.colors.white,
-    },
-    weekdayDot: {
-        width: 5,
-        height: 5,
-        borderRadius: 2.5,
-        backgroundColor: "transparent",
-    },
-    weekdayDotActive: {
-        backgroundColor: theme.colors.accent,
-    },
-    weekdayDotOnSelected: {
-        backgroundColor: theme.colors.accentSoft,
-    },
-    carouselWrapper: {
-        width: "100%",
-    },
-    dayCarouselContent: {
-        paddingHorizontal: 20,
-        gap: 12,
-    },
-    bevelHeroCard: {
-        backgroundColor: theme.colors.surface,
-        borderRadius: theme.radii.card,
-        padding: 18,
-        gap: 16,
-        ...theme.shadows.card,
-    },
-    heroCardHeader: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: 8,
-    },
-    heroDayNav: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 6,
-    },
-    miniArrowBtn: {
-        width: 28,
-        height: 28,
-        borderRadius: 14,
-        backgroundColor: "#f1f5f9",
-        alignItems: "center",
-        justifyContent: "center",
-    },
-    heroDayTitle: {
-        color: "#172033",
-        fontSize: 20,
-        fontWeight: "900",
-        minWidth: 108,
-        textAlign: "center",
-    },
-    changeAssignPill: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 4,
-        backgroundColor: "#f0fdfa",
-        borderWidth: 1,
-        borderColor: "#99f6e4",
-        borderRadius: 999,
-        paddingHorizontal: 12,
-        paddingVertical: 6,
-    },
-    changeAssignPillText: {
-        color: "#0f766e",
-        fontSize: 12,
-        fontWeight: "800",
-    },
-    metricsStrip: {
-        flexDirection: "row",
-        alignItems: "center",
-        backgroundColor: "#f8fafc",
-        borderRadius: 16,
-        paddingVertical: 14,
-        paddingHorizontal: 8,
-    },
-    metricCol: {
-        flex: 1,
-        alignItems: "center",
-        gap: 3,
-        paddingHorizontal: 4,
-    },
-    metricDivider: {
-        width: 1,
-        height: 30,
-        backgroundColor: "#e2e8f0",
-    },
-    metricBigValue: {
-        color: "#172033",
-        fontSize: 18,
-        fontWeight: "900",
-        textAlign: "center",
-    },
-    metricCaption: {
-        color: "#64748b",
-        fontSize: 11,
-        fontWeight: "700",
-    },
-    restHeroBox: {
-        alignItems: "center",
-        justifyContent: "center",
-        backgroundColor: "#f8fafc",
-        borderRadius: 16,
-        paddingVertical: 26,
-        paddingHorizontal: 18,
-        gap: 8,
-    },
-    restIconCircle: {
-        width: 46,
-        height: 46,
-        borderRadius: 23,
-        backgroundColor: "#e2e8f0",
-        alignItems: "center",
-        justifyContent: "center",
-    },
-    restHeroTitle: {
-        color: "#172033",
-        fontSize: 18,
-        fontWeight: "800",
-    },
-    restHeroSubtitle: {
-        color: "#64748b",
-        fontSize: 13,
-        fontWeight: "600",
-        textAlign: "center",
-        lineHeight: 19,
-    },
-    heroDetailsSection: {
-        borderTopWidth: 1,
-        borderTopColor: "#f1f5f9",
-        paddingTop: 14,
-        gap: 10,
-    },
-    heroRoutineMetaRow: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: 8,
-    },
-    heroRoutineTitleWrap: {
-        flex: 1,
-        flexDirection: "row",
-        alignItems: "center",
-        flexWrap: "wrap",
-        gap: 8,
-    },
-    heroRoutineName: {
-        color: "#172033",
-        fontSize: 16,
-        fontWeight: "800",
-    },
-    heroEditLink: {
-        color: "#0f766e",
-        fontSize: 13,
-        fontWeight: "800",
-    },
-    heroRoutineDesc: {
-        color: "#64748b",
-        fontSize: 13,
-        lineHeight: 18,
-    },
-    heroExerciseList: {
-        gap: 8,
-    },
-    heroExerciseRow: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: 10,
-        paddingVertical: 2,
-    },
-    heroExerciseNameWrap: {
-        flex: 1,
-        flexDirection: "row",
-        alignItems: "center",
-        flexWrap: "wrap",
-        gap: 6,
-    },
-    routinesSection: {
-        paddingHorizontal: 20,
-    },
-    bevelCollapsibleCard: {
-        backgroundColor: "#ffffff",
-        borderRadius: 22,
-        padding: 16,
-        gap: 14,
-        boxShadow: "0px 6px 16px rgba(15, 23, 42, 0.05)",
-        elevation: 2,
-    },
-    collapsibleHeader: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: 10,
-    },
-    collapsibleLeft: {
-        flex: 1,
-        gap: 2,
-    },
-    collapsibleSubtitle: {
-        color: "#64748b",
-        fontSize: 12,
-        fontWeight: "600",
-    },
-    collapsibleRight: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 8,
-    },
-    addRoutinePill: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 3,
-        backgroundColor: "#0f766e",
-        borderRadius: 999,
-        paddingHorizontal: 11,
-        paddingVertical: 6,
-    },
-    moreTogglePill: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 4,
-        backgroundColor: "#f1f5f9",
-        borderRadius: 999,
-        paddingHorizontal: 12,
-        paddingVertical: 6,
-    },
-    moreToggleText: {
-        color: "#334155",
-        fontSize: 12,
-        fontWeight: "800",
-    },
-    collapsibleBody: {
-        borderTopWidth: 1,
-        borderTopColor: "#f1f5f9",
-        paddingTop: 12,
-        gap: 10,
-    },
-    sectionTitle: {
-        color: "#172033",
-        fontSize: 17,
-        fontWeight: "800",
-    },
-    addRoutineButtonText: {
-        color: "#ffffff",
-        fontSize: 12,
-        fontWeight: "800",
-    },
-    routineCard: {
-        padding: 14,
-        backgroundColor: "#f8fafc",
-        borderWidth: 1,
-        borderColor: "#e2e8f0",
-        borderRadius: 16,
-        gap: 10,
-    },
-    routineHeaderRow: {
-        flexDirection: "row",
-        alignItems: "flex-start",
-        justifyContent: "space-between",
-        gap: 12,
-    },
-    routineHeaderCopy: {
-        flex: 1,
-        gap: 4,
-    },
-    routineTitle: {
-        color: "#172033",
-        fontSize: 18,
-        fontWeight: "700",
-    },
-    routineDescription: {
-        color: "#64748b",
-        fontSize: 14,
-        lineHeight: 20,
-    },
-    editRoutineButton: {
-        paddingHorizontal: 12,
-        paddingVertical: 5,
-        backgroundColor: "#f1f5f9",
-        borderWidth: 1,
-        borderColor: "#cbd5e1",
-        borderRadius: 6,
-    },
-    editRoutineButtonText: {
-        color: "#334155",
-        fontSize: 12,
-        fontWeight: "700",
-    },
-    exerciseList: {
-        borderTopWidth: 1,
-        borderTopColor: "#f1f5f9",
-        paddingTop: 8,
-        gap: 8,
-    },
-    exerciseRow: {
-        flexDirection: "row",
-        justifyContent: "space-between",
-        alignItems: "center",
-        gap: 12,
-    },
-    exerciseName: {
-        flex: 1,
-        color: "#334155",
-        fontSize: 14,
-        fontWeight: "600",
-    },
-    exerciseTargets: {
-        color: "#64748b",
-        fontSize: 13,
-        textAlign: "right",
-    },
-    emptyExerciseText: {
-        color: "#94a3b8",
-        fontSize: 13,
-        fontStyle: "italic",
-    },
+    /* Graal-Classic Modals & Routine Editor */
     modalOverlay: {
         flex: 1,
-        backgroundColor: "rgba(0, 0, 0, 0.5)",
+        backgroundColor: tokens.colors.surfaces.modalScrim,
         justifyContent: "center",
         alignItems: "center",
-        padding: 20,
+        padding: tokens.spacing.md,
+    },
+    modalContent: {
+        width: "100%",
+        maxWidth: 420,
+        maxHeight: "88%",
+        backgroundColor: tokens.colors.surfaces.cobbleBase,
+        borderWidth: tokens.borders.frameStandardWidth,
+        borderColor: tokens.colors.hardware.pixelInk,
+        padding: tokens.spacing.md + 4,
+        gap: tokens.spacing.sm + 2,
+        ...tokens.elevation.raised1,
+    },
+    modalTitle: {
+        fontFamily: tokens.typography.fonts.display,
+        fontSize: tokens.typography.roles.cardTitle.fontSize,
+        lineHeight: tokens.typography.roles.cardTitle.lineHeight,
+        fontWeight: "700",
+        color: tokens.colors.text.onLight,
+    },
+    input: {
+        minHeight: 46,
+        backgroundColor: tokens.colors.surfaces.hudDeep,
+        borderWidth: tokens.borders.frameStandardWidth,
+        borderColor: tokens.colors.hardware.pixelInk,
+        paddingHorizontal: tokens.spacing.sm + 4,
+        paddingVertical: tokens.spacing.sm,
+        fontFamily: tokens.typography.fonts.body,
+        fontSize: tokens.typography.roles.bodySmall.fontSize,
+        fontWeight: "600",
+        color: tokens.colors.text.onDark,
+    },
+    textArea: {
+        minHeight: 76,
+        textAlignVertical: "top",
+    },
+    routineError: {
+        fontFamily: tokens.typography.fonts.body,
+        fontSize: tokens.typography.roles.caption.fontSize,
+        fontWeight: "700",
+        color: tokens.colors.rarity.redShade,
+    },
+    modalButtonRow: {
+        flexDirection: "row",
+        gap: tokens.spacing.sm,
+        marginTop: 4,
+    },
+    modalButton: {
+        flex: 1,
+        minHeight: 46,
+        borderWidth: tokens.borders.frameStandardWidth,
+        borderColor: tokens.colors.hardware.pixelInk,
+        alignItems: "center",
+        justifyContent: "center",
+        paddingHorizontal: tokens.spacing.sm,
+    },
+    cancelButton: {
+        backgroundColor: tokens.colors.surfaces.cobbleLight,
+    },
+    cancelButtonText: {
+        fontFamily: tokens.typography.fonts.display,
+        fontSize: 10,
+        lineHeight: 12,
+        fontWeight: "700",
+        color: tokens.colors.text.onLight,
+    },
+    submitButton: {
+        backgroundColor: tokens.colors.surfaces.meadowBase,
+    },
+    submitButtonText: {
+        fontFamily: tokens.typography.fonts.display,
+        fontSize: 10,
+        lineHeight: 12,
+        fontWeight: "700",
+        color: tokens.colors.text.onDark,
+    },
+    disabledButton: {
+        opacity: 0.45,
+    },
+    assignmentCancelButton: {
+        flex: 0,
+        width: "100%",
     },
     routineEditorOverlay: {
         flex: 1,
-        backgroundColor: "rgba(0, 0, 0, 0.5)",
+        backgroundColor: tokens.colors.surfaces.modalScrim,
         justifyContent: "flex-end",
     },
     modalSheetContent: {
-        backgroundColor: "#ffffff",
-        borderTopLeftRadius: 16,
-        borderTopRightRadius: 16,
-        padding: 18,
-        maxHeight: "85%",
-        width: "100%",
-        gap: 12,
+        backgroundColor: tokens.colors.surfaces.cobbleBase,
+        borderTopWidth: tokens.borders.frameStandardWidth,
+        borderLeftWidth: tokens.borders.frameStandardWidth,
+        borderRightWidth: tokens.borders.frameStandardWidth,
+        borderColor: tokens.colors.hardware.pixelInk,
+        paddingHorizontal: tokens.spacing.md,
+        paddingTop: tokens.spacing.md,
+        paddingBottom: tokens.spacing.lg,
+        maxHeight: "90%",
+        gap: tokens.spacing.sm + 2,
     },
     sheetHeader: {
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "space-between",
-        paddingBottom: 8,
-        borderBottomWidth: 1,
-        borderBottomColor: "#edf2f7",
-        gap: 12,
+        gap: tokens.spacing.sm,
+        paddingBottom: tokens.spacing.sm,
+        borderBottomWidth: tokens.borders.frameStandardWidth,
+        borderBottomColor: tokens.colors.surfaces.oakDark,
     },
     sheetHeadingCopy: {
         flex: 1,
-        gap: 4,
+        gap: 2,
     },
-    sheetTitle: {
-        fontSize: 18,
-        fontWeight: "800",
-        color: "#0f172a",
-    },
-    sheetSubtitle: {
-        fontSize: 12,
-        fontWeight: "600",
-        color: "#64748b",
-    },
-    closeSheetButton: {
-        paddingHorizontal: 12,
-        paddingVertical: 6,
-        backgroundColor: "#0f766e",
-        borderRadius: 6,
-    },
-    closeSheetButtonText: {
-        color: "#ffffff",
-        fontSize: 13,
-        fontWeight: "700",
-    },
-    routineEditorScroll: {
-        flexShrink: 1,
-    },
-    routineEditorContent: {
-        gap: 12,
-        paddingBottom: 8,
-    },
-    openAddExerciseBar: {
-        backgroundColor: "#f0fdfa",
-        borderWidth: 1,
-        borderColor: "#99f6e4",
-        borderStyle: "dashed",
-        borderRadius: 8,
-        paddingVertical: 12,
-        alignItems: "center",
-    },
-    openAddExerciseBarText: {
-        color: "#0f766e",
-        fontSize: 14,
-        fontWeight: "800",
-    },
-    inlineFormCard: {
-        backgroundColor: "#f8fafc",
-        borderWidth: 1,
-        borderColor: "#e2e8f0",
-        borderRadius: 8,
-        padding: 12,
-        gap: 8,
-    },
-    formHeading: {
-        fontSize: 13,
-        fontWeight: "700",
-        color: "#1e293b",
-    },
-    manageExerciseRow: {
+    sheetTitleRow: {
         flexDirection: "row",
         alignItems: "center",
-        justifyContent: "space-between",
-        paddingVertical: 10,
-        borderBottomWidth: 1,
-        borderBottomColor: "#f1f5f9",
-        gap: 12,
+        gap: tokens.spacing.sm,
     },
-    manageExerciseCopy: {
-        flex: 1,
-    },
-    manageExerciseName: {
-        fontSize: 15,
+    sheetTitle: {
+        fontFamily: tokens.typography.fonts.display,
+        fontSize: tokens.typography.roles.cardTitle.fontSize,
+        lineHeight: tokens.typography.roles.cardTitle.lineHeight,
         fontWeight: "700",
-        color: "#172033",
+        color: tokens.colors.text.onLight,
+        flexShrink: 1,
     },
-    manageExerciseMeta: {
-        fontSize: 12,
-        fontWeight: "600",
-        color: "#64748b",
-        marginTop: 2,
-    },
-    deleteExerciseButton: {
-        width: 32,
-        height: 32,
-        borderRadius: 16,
-        backgroundColor: "#fee2e2",
+    editTitleButton: {
+        width: 34,
+        height: 34,
+        backgroundColor: tokens.colors.surfaces.cobbleLight,
+        borderWidth: tokens.borders.frameThinWidth,
+        borderColor: tokens.colors.hardware.pixelInk,
         alignItems: "center",
         justifyContent: "center",
     },
-    deleteExerciseButtonText: {
-        fontSize: 20,
-        fontWeight: "800",
-        color: "#dc2626",
-        lineHeight: 22,
+    editTitleButtonActive: {
+        backgroundColor: tokens.colors.surfaces.meadowBase,
     },
-    modalContent: {
-        width: "100%",
-        maxWidth: 400,
-        backgroundColor: "#ffffff",
-        borderRadius: 12,
-        padding: 20,
-        gap: 14,
+    sheetSubtitle: {
+        fontFamily: tokens.typography.fonts.body,
+        fontSize: tokens.typography.roles.caption.fontSize,
+        fontWeight: "600",
+        color: tokens.colors.text.mutedOnLight,
     },
-    modalTitle: {
-        fontSize: 18,
-        fontWeight: "800",
-        color: "#172033",
+    closeSheetButton: {
+        minHeight: 40,
+        paddingHorizontal: 14,
+        backgroundColor: tokens.colors.surfaces.meadowBase,
+        borderWidth: tokens.borders.frameStandardWidth,
+        borderColor: tokens.colors.hardware.pixelInk,
+        alignItems: "center",
+        justifyContent: "center",
     },
-    input: {
-        borderWidth: 1,
-        borderColor: "#dbe4ee",
-        borderRadius: 8,
-        paddingHorizontal: 12,
-        paddingVertical: 10,
-        fontSize: 15,
-        color: "#172033",
+    closeSheetButtonText: {
+        fontFamily: tokens.typography.fonts.display,
+        fontSize: 10,
+        lineHeight: 12,
+        fontWeight: "700",
+        color: tokens.colors.text.onDark,
     },
-    numInputsRow: {
+    routineEditorScroll: {
+        flexGrow: 0,
+    },
+    routineEditorContent: {
+        gap: tokens.spacing.sm + 4,
+        paddingBottom: tokens.spacing.lg,
+    },
+    inlineFormCard: {
+        backgroundColor: tokens.colors.surfaces.cobbleLight,
+        borderWidth: tokens.borders.frameStandardWidth,
+        borderColor: tokens.colors.hardware.pixelInk,
+        padding: tokens.spacing.sm + 4,
+        gap: tokens.spacing.sm,
+    },
+    formHeading: {
+        fontFamily: tokens.typography.fonts.display,
+        fontSize: 11,
+        lineHeight: 14,
+        fontWeight: "700",
+        color: tokens.colors.text.onLight,
+    },
+    deleteRoutineDivider: {
+        height: 2,
+        backgroundColor: tokens.colors.surfaces.cobbleDark,
+        marginVertical: 4,
+    },
+    deleteRoutineButton: {
         flexDirection: "row",
-        gap: 10,
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 6,
+        minHeight: 44,
+        backgroundColor: tokens.colors.surfaces.cobbleBase,
+        borderWidth: tokens.borders.frameThinWidth,
+        borderColor: tokens.colors.rarity.redShade,
     },
-    numInputGroup: {
+    deleteRoutineButtonText: {
+        fontFamily: tokens.typography.fonts.body,
+        fontSize: tokens.typography.roles.bodySmall.fontSize,
+        fontWeight: "700",
+        color: tokens.colors.rarity.redShade,
+    },
+    confirmDeleteRoutineRow: {
+        flexDirection: "row",
+        gap: tokens.spacing.sm,
+    },
+    confirmDeleteCancelBtn: {
         flex: 1,
-        gap: 4,
-    },
-    inputLabel: {
-        color: "#64748b",
-        fontSize: 12,
-        fontWeight: "600",
-    },
-    textArea: {
-        height: 72,
-        textAlignVertical: "top",
-    },
-    routineError: {
-        color: "#b91c1c",
-        fontSize: 14,
-    },
-    modalButtonRow: {
-        flexDirection: "row",
-        justifyContent: "flex-end",
-        gap: 10,
-        marginTop: 6,
-    },
-    modalButton: {
-        paddingHorizontal: 16,
-        paddingVertical: 10,
-        borderRadius: 8,
+        minHeight: 44,
+        backgroundColor: tokens.colors.surfaces.cobbleBase,
+        borderWidth: tokens.borders.frameStandardWidth,
+        borderColor: tokens.colors.hardware.pixelInk,
         alignItems: "center",
+        justifyContent: "center",
     },
-    cancelButton: {
-        backgroundColor: "#f1f5f9",
-    },
-    cancelButtonText: {
-        color: "#64748b",
-        fontWeight: "600",
-        fontSize: 14,
-    },
-    submitButton: {
-        backgroundColor: "#0f766e",
-    },
-    submitButtonText: {
-        color: "#ffffff",
+    confirmDeleteCancelText: {
+        fontFamily: tokens.typography.fonts.body,
+        fontSize: tokens.typography.roles.bodySmall.fontSize,
         fontWeight: "700",
-        fontSize: 14,
+        color: tokens.colors.text.onLight,
     },
-    disabledButton: {
-        opacity: 0.5,
-    },
-    optionListScroll: {
-        maxHeight: 340,
-    },
-    optionList: {
-        gap: 8,
-    },
-    variantChip: {
-        marginTop: 4,
-        paddingHorizontal: 8,
-        paddingVertical: 2,
-        borderRadius: 999,
-        backgroundColor: "#ecfdf5",
-        borderWidth: 1,
-        borderColor: "#99f6e4",
-    },
-    variantChipText: {
-        color: "#0f766e",
-        fontSize: 11,
-        fontWeight: "800",
-    },
-    routineTitleWrap: {
-        flexDirection: "row",
+    confirmDeleteBtn: {
+        flex: 1,
+        minHeight: 44,
+        backgroundColor: tokens.colors.rarity.redShade,
+        borderWidth: tokens.borders.frameStandardWidth,
+        borderColor: tokens.colors.hardware.pixelInk,
         alignItems: "center",
-        flexWrap: "wrap",
-        gap: 8,
+        justifyContent: "center",
     },
-    variantCountBadge: {
-        paddingHorizontal: 7,
-        paddingVertical: 2,
-        borderRadius: 999,
-        backgroundColor: "#f0fdfa",
-        borderWidth: 1,
-        borderColor: "#99f6e4",
-    },
-    variantCountBadgeText: {
-        color: "#0f766e",
-        fontSize: 11,
+    confirmDeleteBtnText: {
+        fontFamily: tokens.typography.fonts.body,
+        fontSize: tokens.typography.roles.bodySmall.fontSize,
         fontWeight: "700",
+        color: tokens.colors.text.onDark,
     },
     variantSection: {
-        gap: 8,
+        gap: tokens.spacing.xs + 2,
     },
     variantSectionHeader: {
         flexDirection: "row",
@@ -3977,72 +3572,305 @@ const styles = StyleSheet.create({
     },
     addVariantLink: {
         paddingHorizontal: 10,
-        paddingVertical: 4,
-        borderRadius: 6,
-        backgroundColor: "#f0fdfa",
+        paddingVertical: 5,
+        backgroundColor: tokens.colors.surfaces.cobbleLight,
         borderWidth: 1,
-        borderColor: "#99f6e4",
+        borderColor: tokens.colors.surfaces.oakDark,
     },
     addVariantLinkText: {
-        color: "#0f766e",
-        fontSize: 12,
-        fontWeight: "800",
+        fontFamily: tokens.typography.fonts.body,
+        fontSize: 11,
+        fontWeight: "700",
+        color: tokens.colors.surfaces.meadowDeep,
     },
     variantPillsRow: {
         flexDirection: "row",
-        gap: 8,
-        paddingVertical: 2,
-    },
-    variantPill: {
-        paddingHorizontal: 14,
-        paddingVertical: 7,
-        borderRadius: 999,
-        backgroundColor: "#f1f5f9",
-        borderWidth: 1,
-        borderColor: "#cbd5e1",
-    },
-    variantPillActive: {
-        backgroundColor: "#0f766e",
-        borderColor: "#0f766e",
-    },
-    variantPillText: {
-        color: "#334155",
-        fontSize: 13,
-        fontWeight: "700",
-    },
-    variantPillTextActive: {
-        color: "#ffffff",
-    },
-    variantInfoBanner: {
-        backgroundColor: "#f0fdfa",
-        borderWidth: 1,
-        borderColor: "#99f6e4",
-        borderRadius: 8,
-        padding: 10,
+        flexWrap: "wrap",
         gap: 6,
     },
-    variantInfoText: {
-        color: "#115e59",
-        fontSize: 12,
-        fontWeight: "600",
-        lineHeight: 17,
+    variantPill: {
+        minHeight: 36,
+        paddingHorizontal: 12,
+        justifyContent: "center",
+        backgroundColor: tokens.colors.surfaces.cobbleLight,
+        borderWidth: tokens.borders.frameThinWidth,
+        borderColor: tokens.colors.hardware.pixelInk,
     },
-    deleteVariantText: {
-        color: "#dc2626",
-        fontSize: 12,
-        fontWeight: "800",
+    variantPillActive: {
+        backgroundColor: tokens.colors.surfaces.hudDeep,
+        borderColor: tokens.colors.semantic.gralatGold,
     },
-    variantSlotCard: {
-        borderBottomWidth: 1,
-        borderBottomColor: "#f1f5f9",
-        paddingVertical: 10,
+    variantPillText: {
+        fontFamily: tokens.typography.fonts.display,
+        fontSize: 10,
+        lineHeight: 12,
+        fontWeight: "700",
+        color: tokens.colors.text.onLight,
+    },
+    variantPillTextActive: {
+        color: tokens.colors.text.gralatGold,
+    },
+    addExerciseActionRow: {
+        flexDirection: "row",
+        gap: tokens.spacing.sm,
+    },
+    libraryPickerBtn: {
+        flex: 1.4,
+        minHeight: 48,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
         gap: 8,
+        backgroundColor: tokens.colors.surfaces.meadowBase,
+        borderWidth: tokens.borders.frameStandardWidth,
+        borderColor: tokens.colors.hardware.pixelInk,
+        paddingHorizontal: tokens.spacing.sm,
+    },
+    libraryPickerBtnText: {
+        fontFamily: tokens.typography.fonts.display,
+        fontSize: 10,
+        lineHeight: 12,
+        fontWeight: "700",
+        color: tokens.colors.text.onDark,
+    },
+    customExerciseBtn: {
+        flex: 1,
+        minHeight: 48,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: tokens.colors.surfaces.oakLight,
+        borderWidth: tokens.borders.frameStandardWidth,
+        borderColor: tokens.colors.hardware.pixelInk,
+        paddingHorizontal: tokens.spacing.sm,
+    },
+    openAddExerciseBarText: {
+        fontFamily: tokens.typography.fonts.display,
+        fontSize: 10,
+        lineHeight: 12,
+        fontWeight: "700",
+        color: tokens.colors.text.onLight,
+    },
+    presetChipsRow: {
+        flexDirection: "row",
+        flexWrap: "wrap",
+        gap: 6,
+    },
+    setRepPresetChip: {
+        minHeight: 34,
+        paddingHorizontal: 10,
+        justifyContent: "center",
+        backgroundColor: tokens.colors.surfaces.cobbleBase,
+        borderWidth: 1,
+        borderColor: tokens.colors.surfaces.oakDark,
+    },
+    setRepPresetChipActive: {
+        backgroundColor: tokens.colors.surfaces.hudDeep,
+        borderColor: tokens.colors.semantic.gralatGold,
+    },
+    setRepPresetText: {
+        fontFamily: tokens.typography.fonts.body,
+        fontSize: 11,
+        fontWeight: "700",
+        color: tokens.colors.text.onLight,
+    },
+    setRepPresetTextActive: {
+        color: tokens.colors.text.gralatGold,
+    },
+    numInputsRow: {
+        flexDirection: "row",
+        gap: tokens.spacing.sm,
+    },
+    numInputGroup: {
+        flex: 1,
+        gap: 4,
+    },
+    inputLabel: {
+        fontFamily: tokens.typography.fonts.body,
+        fontSize: 11,
+        fontWeight: "700",
+        color: tokens.colors.text.mutedOnLight,
+    },
+    restInlineGroup: {
+        gap: 6,
+    },
+    emptyExerciseText: {
+        fontFamily: tokens.typography.fonts.body,
+        fontSize: tokens.typography.roles.bodySmall.fontSize,
+        fontWeight: "600",
+        color: tokens.colors.text.mutedOnLight,
+        textAlign: "center",
+        paddingVertical: tokens.spacing.md,
+    },
+    manageExerciseBlock: {
+        backgroundColor: tokens.colors.surfaces.cobbleLight,
+        borderWidth: tokens.borders.frameThinWidth,
+        borderColor: tokens.colors.surfaces.oakDark,
+        paddingHorizontal: tokens.spacing.sm + 2,
+        paddingVertical: tokens.spacing.sm,
+        gap: tokens.spacing.xs + 2,
+    },
+    manageExerciseRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: tokens.spacing.sm,
     },
     manageExerciseRowBorderless: {
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "space-between",
-        gap: 10,
+        gap: tokens.spacing.sm,
+    },
+    manageExerciseCopy: {
+        flex: 1,
+        gap: 4,
+    },
+    manageExerciseName: {
+        fontFamily: tokens.typography.fonts.body,
+        fontSize: tokens.typography.roles.bodySmall.fontSize,
+        fontWeight: "700",
+        color: tokens.colors.text.onLight,
+    },
+    manageExerciseMeta: {
+        fontFamily: tokens.typography.fonts.body,
+        fontSize: tokens.typography.roles.caption.fontSize,
+        fontWeight: "600",
+        color: tokens.colors.text.mutedOnLight,
+    },
+    manageExerciseMetaRow: {
+        flexDirection: "row",
+        flexWrap: "wrap",
+        alignItems: "center",
+        gap: 6,
+    },
+    prescBadgePill: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 5,
+        paddingHorizontal: 8,
+        paddingVertical: 4,
+        backgroundColor: tokens.colors.surfaces.cobbleBase,
+        borderWidth: 1,
+        borderColor: tokens.colors.surfaces.oakDark,
+    },
+    prescBadgeText: {
+        fontFamily: tokens.typography.fonts.body,
+        fontSize: 11,
+        fontWeight: "700",
+        color: tokens.colors.text.onLight,
+    },
+    restBadgePill: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 4,
+        paddingHorizontal: 8,
+        paddingVertical: 4,
+        backgroundColor: tokens.colors.surfaces.cobbleBase,
+        borderWidth: 1,
+        borderColor: tokens.colors.surfaces.meadowDeep,
+    },
+    restBadgePillActive: {
+        backgroundColor: tokens.colors.surfaces.oakLight,
+        borderColor: tokens.colors.hardware.pixelInk,
+    },
+    restBadgeText: {
+        fontFamily: tokens.typography.fonts.body,
+        fontSize: 11,
+        fontWeight: "700",
+        color: tokens.colors.surfaces.meadowDeep,
+    },
+    deleteExerciseButton: {
+        width: 36,
+        height: 36,
+        backgroundColor: tokens.colors.rarity.redDeep,
+        borderWidth: tokens.borders.frameThinWidth,
+        borderColor: tokens.colors.hardware.pixelInk,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    deleteExerciseButtonText: {
+        fontFamily: tokens.typography.fonts.display,
+        fontSize: 14,
+        lineHeight: 16,
+        fontWeight: "700",
+        color: tokens.colors.text.onDark,
+    },
+    inlineRestEditor: {
+        backgroundColor: tokens.colors.surfaces.cobbleBase,
+        borderWidth: 1,
+        borderColor: tokens.colors.surfaces.oakDark,
+        padding: tokens.spacing.sm,
+        gap: tokens.spacing.sm,
+    },
+    restEditorTitle: {
+        fontFamily: tokens.typography.fonts.body,
+        fontSize: 11,
+        fontWeight: "700",
+        color: tokens.colors.text.onLight,
+    },
+    customRestRow: {
+        flexDirection: "row",
+        gap: tokens.spacing.sm,
+        alignItems: "center",
+    },
+    customRestInput: {
+        flex: 1,
+        minHeight: 40,
+        backgroundColor: tokens.colors.surfaces.hudDeep,
+        borderWidth: tokens.borders.frameStandardWidth,
+        borderColor: tokens.colors.hardware.pixelInk,
+        paddingHorizontal: tokens.spacing.sm,
+        fontFamily: tokens.typography.fonts.body,
+        fontSize: tokens.typography.roles.bodySmall.fontSize,
+        fontWeight: "700",
+        color: tokens.colors.text.onDark,
+    },
+    customRestSaveBtn: {
+        minHeight: 40,
+        paddingHorizontal: 14,
+        backgroundColor: tokens.colors.surfaces.meadowBase,
+        borderWidth: tokens.borders.frameStandardWidth,
+        borderColor: tokens.colors.hardware.pixelInk,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    customRestSaveText: {
+        fontFamily: tokens.typography.fonts.display,
+        fontSize: 10,
+        lineHeight: 12,
+        fontWeight: "700",
+        color: tokens.colors.text.onDark,
+    },
+    variantInfoBanner: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: tokens.spacing.sm,
+        backgroundColor: tokens.colors.surfaces.hudDeep,
+        borderWidth: 1,
+        borderColor: tokens.colors.semantic.gralatGold,
+        paddingHorizontal: tokens.spacing.sm + 2,
+        paddingVertical: tokens.spacing.sm,
+    },
+    variantInfoText: {
+        flex: 1,
+        fontFamily: tokens.typography.fonts.body,
+        fontSize: 11,
+        fontWeight: "600",
+        color: tokens.colors.text.onDark,
+    },
+    deleteVariantText: {
+        fontFamily: tokens.typography.fonts.body,
+        fontSize: 11,
+        fontWeight: "700",
+        color: tokens.colors.semantic.heartRedLight,
+    },
+    variantSlotCard: {
+        backgroundColor: tokens.colors.surfaces.cobbleLight,
+        borderWidth: tokens.borders.frameThinWidth,
+        borderColor: tokens.colors.surfaces.oakDark,
+        padding: tokens.spacing.sm + 2,
+        gap: tokens.spacing.sm,
     },
     slotNameRow: {
         flexDirection: "row",
@@ -4051,55 +3879,110 @@ const styles = StyleSheet.create({
         gap: 6,
     },
     swappedBadge: {
-        backgroundColor: "#fef3c7",
+        backgroundColor: tokens.colors.surfaces.oakLight,
         borderWidth: 1,
-        borderColor: "#fde68a",
-        borderRadius: 4,
+        borderColor: tokens.colors.surfaces.oakDark,
         paddingHorizontal: 6,
         paddingVertical: 1,
     },
     swappedBadgeText: {
-        color: "#92400e",
-        fontSize: 10,
-        fontWeight: "800",
-        textTransform: "uppercase",
+        fontFamily: tokens.typography.fonts.display,
+        fontSize: 8,
+        lineHeight: 10,
+        fontWeight: "700",
+        color: tokens.colors.text.onLight,
     },
     baseReferenceText: {
-        color: "#94a3b8",
+        fontFamily: tokens.typography.fonts.body,
         fontSize: 11,
         fontWeight: "600",
-        marginTop: 2,
+        color: tokens.colors.text.mutedOnLight,
     },
     swapActionsRow: {
         flexDirection: "row",
-        alignItems: "center",
         gap: 6,
     },
     swapButton: {
+        minHeight: 34,
         paddingHorizontal: 10,
-        paddingVertical: 6,
-        borderRadius: 6,
-        backgroundColor: "#f0fdfa",
+        backgroundColor: tokens.colors.surfaces.hudDeep,
         borderWidth: 1,
-        borderColor: "#99f6e4",
+        borderColor: tokens.colors.semantic.gralatGold,
+        alignItems: "center",
+        justifyContent: "center",
     },
     swapButtonText: {
-        color: "#0f766e",
-        fontSize: 12,
-        fontWeight: "800",
+        fontFamily: tokens.typography.fonts.display,
+        fontSize: 9,
+        lineHeight: 11,
+        fontWeight: "700",
+        color: tokens.colors.text.gralatGold,
     },
     resetSwapButton: {
-        paddingHorizontal: 9,
-        paddingVertical: 6,
-        borderRadius: 6,
-        backgroundColor: "#fef2f2",
+        minHeight: 34,
+        paddingHorizontal: 8,
+        backgroundColor: tokens.colors.surfaces.cobbleBase,
         borderWidth: 1,
-        borderColor: "#fecaca",
+        borderColor: tokens.colors.surfaces.oakDark,
+        alignItems: "center",
+        justifyContent: "center",
     },
     resetSwapButtonText: {
-        color: "#b91c1c",
-        fontSize: 12,
-        fontWeight: "800",
+        fontFamily: tokens.typography.fonts.body,
+        fontSize: 11,
+        fontWeight: "700",
+        color: tokens.colors.text.mutedOnLight,
+    },
+    swapHeadingRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: tokens.spacing.sm,
+    },
+    swapPickBtn: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 5,
+        paddingHorizontal: 8,
+        paddingVertical: 4,
+        backgroundColor: tokens.colors.surfaces.cobbleBase,
+        borderWidth: 1,
+        borderColor: tokens.colors.surfaces.meadowDeep,
+    },
+    swapPickBtnText: {
+        fontFamily: tokens.typography.fonts.body,
+        fontSize: 11,
+        fontWeight: "700",
+        color: tokens.colors.surfaces.meadowDeep,
+    },
+    optionListScroll: {
+        maxHeight: 360,
+    },
+    optionList: {
+        gap: tokens.spacing.sm,
+    },
+    optionCard: {
+        backgroundColor: tokens.colors.surfaces.cobbleLight,
+        borderWidth: tokens.borders.frameStandardWidth,
+        borderColor: tokens.colors.hardware.pixelInk,
+        padding: tokens.spacing.sm + 4,
+        gap: 2,
+    },
+    optionCardSelected: {
+        backgroundColor: tokens.colors.surfaces.oakLight,
+        borderColor: tokens.colors.surfaces.meadowDeep,
+    },
+    optionTitle: {
+        fontFamily: tokens.typography.fonts.body,
+        fontSize: tokens.typography.roles.bodySmall.fontSize,
+        fontWeight: "700",
+        color: tokens.colors.text.onLight,
+    },
+    optionSubtitle: {
+        fontFamily: tokens.typography.fonts.body,
+        fontSize: tokens.typography.roles.caption.fontSize,
+        fontWeight: "600",
+        color: tokens.colors.text.mutedOnLight,
     },
     assignRoutineGroup: {
         gap: 6,
@@ -4111,343 +3994,24 @@ const styles = StyleSheet.create({
         paddingLeft: 8,
     },
     assignVariantChip: {
+        minHeight: 32,
         paddingHorizontal: 10,
-        paddingVertical: 6,
-        borderRadius: 6,
-        backgroundColor: "#f8fafc",
+        justifyContent: "center",
+        backgroundColor: tokens.colors.surfaces.cobbleBase,
         borderWidth: 1,
-        borderColor: "#cbd5e1",
+        borderColor: tokens.colors.surfaces.oakDark,
     },
     assignVariantChipSelected: {
-        backgroundColor: "#f0fdfa",
-        borderColor: "#0f766e",
+        backgroundColor: tokens.colors.surfaces.hudDeep,
+        borderColor: tokens.colors.semantic.gralatGold,
     },
     assignVariantChipText: {
-        color: "#334155",
-        fontSize: 12,
+        fontFamily: tokens.typography.fonts.body,
+        fontSize: 11,
         fontWeight: "700",
+        color: tokens.colors.text.onLight,
     },
     assignVariantChipTextSelected: {
-        color: "#0f766e",
-    },
-    optionCard: {
-        padding: 14,
-        borderWidth: 1,
-        borderColor: "#dbe4ee",
-        borderRadius: 8,
-        backgroundColor: "#ffffff",
-    },
-    optionCardSelected: {
-        borderColor: "#0f766e",
-        backgroundColor: "#f0fdfa",
-    },
-    optionTitle: {
-        color: "#172033",
-        fontSize: 16,
-        fontWeight: "700",
-    },
-    optionSubtitle: {
-        color: "#64748b",
-        fontSize: 13,
-        marginTop: 2,
-    },
-    assignmentCancelButton: {
-        alignSelf: "flex-end",
-    },
-    centeredState: {
-        flex: 1,
-        alignItems: "center",
-        justifyContent: "center",
-        padding: 24,
-        gap: 12,
-        backgroundColor: "#f6f8fb",
-    },
-    stateCard: {
-        width: "100%",
-        maxWidth: 420,
-        alignItems: "center",
-        padding: 24,
-        gap: 12,
-        backgroundColor: "#ffffff",
-        borderWidth: 1,
-        borderColor: "#dbe4ee",
-        borderRadius: 8,
-    },
-    stateTitle: {
-        color: "#172033",
-        fontSize: 20,
-        fontWeight: "800",
-        textAlign: "center",
-    },
-    stateMessage: {
-        color: "#64748b",
-        fontSize: 15,
-        lineHeight: 22,
-        textAlign: "center",
-    },
-    button: {
-        alignSelf: "stretch",
-        alignItems: "center",
-        paddingHorizontal: 16,
-        paddingVertical: 12,
-        backgroundColor: "#0f766e",
-        borderRadius: 8,
-    },
-    buttonText: {
-        color: "#ffffff",
-        fontSize: 15,
-        fontWeight: "700",
-    },
-    addExerciseActionRow: {
-        flexDirection: "row",
-        gap: 8,
-    },
-    libraryPickerBtn: {
-        flex: 1.5,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 6,
-        paddingVertical: 11,
-        paddingHorizontal: 14,
-        borderRadius: 10,
-        backgroundColor: "#0f766e",
-    },
-    libraryPickerBtnText: {
-        color: "#ffffff",
-        fontSize: 14,
-        fontWeight: "800",
-    },
-    customExerciseBtn: {
-        flex: 1,
-        alignItems: "center",
-        justifyContent: "center",
-        paddingVertical: 11,
-        paddingHorizontal: 12,
-        borderRadius: 10,
-        borderWidth: 1.5,
-        borderColor: "#99f6e4",
-        backgroundColor: "#f0fdfa",
-    },
-    presetChipsRow: {
-        flexDirection: "row",
-        flexWrap: "wrap",
-        gap: 6,
-    },
-    setRepPresetChip: {
-        paddingHorizontal: 10,
-        paddingVertical: 6,
-        borderRadius: 8,
-        backgroundColor: "#f1f5f9",
-        borderWidth: 1,
-        borderColor: "#e2e8f0",
-    },
-    setRepPresetChipActive: {
-        backgroundColor: "#ccfbf1",
-        borderColor: "#0f766e",
-    },
-    setRepPresetText: {
-        fontSize: 12,
-        fontWeight: "700",
-        color: "#475569",
-    },
-    setRepPresetTextActive: {
-        color: "#0f766e",
-    },
-    swapHeadingRow: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: 8,
-    },
-    swapPickBtn: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 4,
-        paddingHorizontal: 10,
-        paddingVertical: 5,
-        borderRadius: 8,
-        backgroundColor: "#f0fdfa",
-        borderWidth: 1,
-        borderColor: "#99f6e4",
-    },
-    swapPickBtnText: {
-        fontSize: 12,
-        fontWeight: "800",
-        color: "#0f766e",
-    },
-    sheetTitleRow: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 8,
-    },
-    editTitleButton: {
-        width: 28,
-        height: 28,
-        borderRadius: 14,
-        backgroundColor: "#f1f5f9",
-        alignItems: "center",
-        justifyContent: "center",
-    },
-    editTitleButtonActive: {
-        backgroundColor: "#ccfbf1",
-    },
-    deleteRoutineDivider: {
-        height: 1,
-        backgroundColor: "#e2e8f0",
-        marginVertical: 2,
-    },
-    deleteRoutineButton: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 6,
-        paddingVertical: 10,
-        borderRadius: 10,
-        backgroundColor: "#fef2f2",
-        borderWidth: 1,
-        borderColor: "#fecaca",
-    },
-    deleteRoutineButtonText: {
-        fontSize: 13,
-        fontWeight: "700",
-        color: "#dc2626",
-    },
-    confirmDeleteRoutineRow: {
-        flexDirection: "row",
-        gap: 8,
-    },
-    confirmDeleteCancelBtn: {
-        flex: 1,
-        paddingVertical: 10,
-        borderRadius: 10,
-        backgroundColor: "#f1f5f9",
-        alignItems: "center",
-        justifyContent: "center",
-    },
-    confirmDeleteCancelText: {
-        fontSize: 13,
-        fontWeight: "700",
-        color: "#475569",
-    },
-    confirmDeleteBtn: {
-        flex: 1,
-        paddingVertical: 10,
-        borderRadius: 10,
-        backgroundColor: "#dc2626",
-        alignItems: "center",
-        justifyContent: "center",
-    },
-    confirmDeleteBtnText: {
-        fontSize: 13,
-        fontWeight: "800",
-        color: "#ffffff",
-    },
-    restInlineGroup: {
-        gap: 6,
-    },
-    manageExerciseBlock: {
-        gap: 6,
-    },
-    manageExerciseMetaRow: {
-        flexDirection: "row",
-        alignItems: "center",
-        flexWrap: "wrap",
-        gap: 8,
-    },
-    restBadgePill: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 4,
-        paddingHorizontal: 8,
-        paddingVertical: 3,
-        borderRadius: 999,
-        backgroundColor: "#f0fdfa",
-        borderWidth: 1,
-        borderColor: "#99f6e4",
-    },
-    restBadgePillActive: {
-        backgroundColor: "#ccfbf1",
-        borderColor: "#0f766e",
-    },
-    restBadgeText: {
-        fontSize: 11,
-        fontWeight: "700",
-        color: "#0f766e",
-    },
-    inlineRestEditor: {
-        backgroundColor: "#f8fafc",
-        borderRadius: 12,
-        borderWidth: 1,
-        borderColor: "#dbe4ee",
-        padding: 12,
-        gap: 8,
-    },
-    restEditorTitle: {
-        fontSize: 12,
-        fontWeight: "800",
-        color: "#334155",
-    },
-    customRestRow: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 8,
-    },
-    customRestInput: {
-        flex: 1,
-        height: 38,
-        borderRadius: 8,
-        borderWidth: 1,
-        borderColor: "#cbd5e1",
-        backgroundColor: "#ffffff",
-        paddingHorizontal: 10,
-        fontSize: 13,
-        fontWeight: "700",
-        color: "#172033",
-    },
-    customRestSaveBtn: {
-        height: 38,
-        paddingHorizontal: 14,
-        borderRadius: 8,
-        backgroundColor: "#0f766e",
-        alignItems: "center",
-        justifyContent: "center",
-    },
-    customRestSaveText: {
-        fontSize: 13,
-        fontWeight: "800",
-        color: "#ffffff",
-    },
-    reorderColumn: {
-        gap: 2,
-        alignItems: "center",
-        justifyContent: "center",
-    },
-    reorderBtn: {
-        width: 24,
-        height: 22,
-        borderRadius: 6,
-        backgroundColor: "#f1f5f9",
-        alignItems: "center",
-        justifyContent: "center",
-    },
-    reorderBtnDisabled: {
-        opacity: 0.3,
-    },
-    prescBadgePill: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 4,
-        paddingHorizontal: 8,
-        paddingVertical: 3,
-        borderRadius: 999,
-        backgroundColor: "#f1f5f9",
-        borderWidth: 1,
-        borderColor: "#dbe4ee",
-    },
-    prescBadgeText: {
-        fontSize: 11,
-        fontWeight: "700",
-        color: "#334155",
+        color: tokens.colors.text.gralatGold,
     },
 });

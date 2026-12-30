@@ -310,7 +310,7 @@ export default function Index() {
       await deleteCharacter(id);
     } catch {
       setItems(previous);
-      showAlert("Error", "Could not delete this character. Please try again.");
+      showAlert("Error", "Could not delete this profile. Please try again.");
     }
   };
 
@@ -439,7 +439,7 @@ export default function Index() {
 
       return {
         title: routineLabel,
-        statusLabel: "Incomplete",
+        statusLabel: "Ready",
         summary: `${plannedExercises.length} exercises, ${plannedSets} sets, about ${estMinutes} minutes.`,
         state: "available",
         xpReward: computeWorkoutXpReward(plannedSets),
@@ -563,7 +563,7 @@ export default function Index() {
               No workout plans yet
             </Text>
             <Text style={styles.emptySubtitle}>
-              Create your first training character and choose a weekly split to start logging
+              Create your first training profile and choose a weekly split to start logging
               workouts and earning experience.
             </Text>
             <OakButton
@@ -614,7 +614,7 @@ export default function Index() {
                 ? tokens.colors.semantic.gralatGreenLight
                 : isRest
                   ? tokens.colors.semantic.pondBlueLight
-                  : tokens.colors.semantic.heartRedLight;
+                  : tokens.colors.semantic.gralatGold;
 
               const emblemIcon = isComplete
                 ? "trophy"
@@ -639,7 +639,11 @@ export default function Index() {
                       pixelSize={2}
                     />
                   ) : (
-                    <PixelIcon name="cross" pixelSize={2} />
+                    <PixelIcon
+                      name="play"
+                      color={tokens.colors.semantic.gralatGold}
+                      pixelSize={2}
+                    />
                   )}
                   <Text style={[styles.statusChipText, { color: statusTextColor }]}>
                     {todayWorkout.statusLabel}
@@ -741,13 +745,13 @@ export default function Index() {
                 />
                 <TextInput
                   style={styles.searchInput}
-                  placeholder="Find a workout plan or character"
+                  placeholder="Find a workout plan or profile"
                   placeholderTextColor={tokens.colors.text.mutedOnDark}
                   value={searchQuery}
                   onChangeText={setSearchQuery}
                   onFocus={() => setIsSearchFocused(true)}
                   onBlur={() => setIsSearchFocused(false)}
-                  accessibilityLabel="Find a workout plan or character"
+                  accessibilityLabel="Find a workout plan or profile"
                 />
                 {searchQuery.length > 0 ? (
                   <Pressable
@@ -894,7 +898,7 @@ export default function Index() {
           title={`Remove "${selectedCharacter?.name}"`}
         >
           <OakButton
-            label="Delete character"
+            label="Delete profile"
             variant="destructive"
             onPress={() =>
               selectedCharacter ? void handleDeleteCharacter(selectedCharacter.id) : null

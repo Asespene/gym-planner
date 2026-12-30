@@ -1,27 +1,26 @@
-import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import {
-  ActivityIndicator,
   Alert,
   Image,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { OakButton } from "../../components/graal/GraalControls";
+import { PixelIcon } from "../../components/graal/PixelArt";
 import { uploadProfileImage } from "@/lib/supabase/storage";
 import { supabase } from "../../lib/supabase/client";
-
 import { useAuth } from "../../src/context/AuthContext";
-
 import { useImagePicker } from "../../src/hooks/useImagePicker";
+import { tokens } from "../../src/theme/tokens";
 
 export default function SetUpProfile() {
   const router = useRouter();
@@ -41,15 +40,12 @@ export default function SetUpProfile() {
     }
   };
 
-
   const handleTakePhotoPress = async () => {
     const uri = await takePhoto();
     if (uri) {
       setProfileImage(uri);
-    } 
+    }
   };
-
-
 
   const showAlert = (title: string, message: string) => {
     if (Platform.OS === "web") {
@@ -59,10 +55,6 @@ export default function SetUpProfile() {
 
     Alert.alert(title, message);
   };
-  
- 
-
- 
 
   const handleComplete = async () => {
     const trimmedName = name.trim();
@@ -86,52 +78,46 @@ export default function SetUpProfile() {
 
     setIsLoading(true);
     try {
-        const { data: existingUser, error: usernameError } = await supabase
-            .from("user_profile") 
-            .select("id") 
-            .eq("username", trimmedUsername)
-            .neq("id", user.id)
-            .maybeSingle();
+      const { data: existingUser, error: usernameError } = await supabase
+        .from("user_profile")
+        .select("id")
+        .eq("username", trimmedUsername)
+        .neq("id", user.id)
+        .maybeSingle();
 
-        if (usernameError) {
-          throw usernameError;
+      if (usernameError) {
+        throw usernameError;
+      }
+
+      if (existingUser) {
+        showAlert("Error", "Username already exists, choose another one");
+        return;
+      }
+
+      let profileImageUrl: string | undefined;
+      if (profileImage) {
+        try {
+          profileImageUrl = await uploadProfileImage(user.id, profileImage);
+        } catch (error) {
+          console.error("Error in uploading a profile image", error);
+          showAlert("Warning", "Failed to upload profile image");
         }
+      }
 
-        if (existingUser) {
-            showAlert("Error", "Username already exist, choose another one");
-            return;
-        }
+      await updateUser({
+        name: trimmedName,
+        username: trimmedUsername,
+        profileImage: profileImageUrl,
+        onboardingCompleted: true,
+      });
 
-        //upload profile image
-        let profileImageUrl: string | undefined;
-        if (profileImage) {
-          try {
-            profileImageUrl = await uploadProfileImage(user.id, profileImage);
-          } catch (error) {
-            console.error("Error in uploading a profile image", error);
-
-            showAlert("Warning", "Failed to upload profile image");
-          }
-        }
-
-        //update the profile
-        await updateUser({
-          name: trimmedName,
-          username: trimmedUsername,
-          profileImage: profileImageUrl,
-          onboardingCompleted: true,
-        })
-
-        router.replace("/(tabs)");
-
+      router.replace("/(tabs)");
     } catch (error) {
-        console.error("Error completing profile setup:", error);
-        showAlert("Error", "Failed to complete setting up profile");
+      console.error("Error completing profile setup:", error);
+      showAlert("Error", "Failed to complete setting up profile");
     } finally {
-    setIsLoading(false);
+      setIsLoading(false);
     }
-
-    
   };
 
   return (
@@ -145,88 +131,105 @@ export default function SetUpProfile() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <View style={styles.header}>
-            <View style={styles.brandMark}>
-              <Text style={styles.brandMarkText}>GP</Text>
-            </View>
-            <Text style={styles.kicker}>Profile</Text>
-            <Text style={styles.title}>Set up your profile</Text>
-            <Text style={styles.subtitle}>
-              Add your name, username, and a photo if you&apos;d like.
-            </Text>
-          </View>
-
           <View style={styles.formCard}>
+            <View style={styles.topTrim} accessibilityElementsHidden />
+
+            <View style={styles.header}>
+              <Text style={[styles.title, tokens.typography.crispPixelText]}>
+                PROFILE SETUP
+              </Text>
+              <Text style={styles.subtitle}>
+                Add your name, username, and a portrait photo.
+              </Text>
+            </View>
+
             <View style={styles.avatarWrap}>
-              <TouchableOpacity
-                activeOpacity={0.85}
+              <Pressable
                 onPress={handlePickImagePress}
-                style={styles.profileImageButton}
+                style={({ pressed }) => [
+                  styles.profileImageButton,
+                  pressed && styles.pressed,
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel="Pick profile photo"
               >
                 {profileImage ? (
                   <Image source={{ uri: profileImage }} style={styles.profileImage} />
                 ) : (
                   <View style={styles.avatarPlaceholder}>
-                    <Ionicons name="person" color="#0f766e" size={34} />
+                    <PixelIcon
+                      name="person"
+                      color={tokens.colors.semantic.gralatGold}
+                      pixelSize={3}
+                    />
                   </View>
                 )}
-
-                <View style={styles.editBadge}>
-                  <Ionicons name="camera" color="#ffffff" size={15} />
-                </View>
-              </TouchableOpacity>
+              </Pressable>
             </View>
 
             <View style={styles.photoActions}>
-              <TouchableOpacity style={styles.photoButton} onPress={handlePickImagePress}>
-                <Ionicons name="image-outline" color="#0f766e" size={18} />
+              <Pressable
+                style={({ pressed }) => [styles.photoButton, pressed && styles.pressed]}
+                onPress={handlePickImagePress}
+                accessibilityRole="button"
+              >
+                <PixelIcon name="plus" color={tokens.colors.text.onLight} pixelSize={1} />
                 <Text style={styles.photoButtonText}>Library</Text>
-              </TouchableOpacity>
+              </Pressable>
 
-              <TouchableOpacity style={styles.photoButton} onPress={handleTakePhotoPress}>
-                <Ionicons name="camera-outline" color="#0f766e" size={18} />
+              <Pressable
+                style={({ pressed }) => [styles.photoButton, pressed && styles.pressed]}
+                onPress={handleTakePhotoPress}
+                accessibilityRole="button"
+              >
+                <PixelIcon name="lantern" color={tokens.colors.text.onLight} pixelSize={1} />
                 <Text style={styles.photoButtonText}>Camera</Text>
-              </TouchableOpacity>
+              </Pressable>
             </View>
 
             <View style={styles.fields}>
-              <TextInput
-                style={styles.input}
-                placeholder="Name"
-                placeholderTextColor="#94a3b8"
-                autoComplete="name"
-                autoCapitalize="words"
-                returnKeyType="next"
-                value={name}
-                onChangeText={setName}
-              />
+              <View style={styles.fieldGroup}>
+                <Text style={styles.fieldLabel}>Name</Text>
+                <TextInput
+                  style={[
+                    styles.input,
+                    Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null,
+                  ]}
+                  placeholder="Your name"
+                  placeholderTextColor={tokens.colors.text.mutedOnDark}
+                  autoComplete="name"
+                  autoCapitalize="words"
+                  returnKeyType="next"
+                  value={name}
+                  onChangeText={setName}
+                />
+              </View>
 
-              <TextInput
-                style={styles.input}
-                placeholder="Username"
-                placeholderTextColor="#94a3b8"
-                autoComplete="username"
-                autoCapitalize="none"
-                returnKeyType="done"
-                value={username}
-                onChangeText={setUserName}
-              />
+              <View style={styles.fieldGroup}>
+                <Text style={styles.fieldLabel}>Username</Text>
+                <TextInput
+                  style={[
+                    styles.input,
+                    Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null,
+                  ]}
+                  placeholder="Username (3+ chars)"
+                  placeholderTextColor={tokens.colors.text.mutedOnDark}
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  returnKeyType="done"
+                  value={username}
+                  onChangeText={setUserName}
+                />
+              </View>
             </View>
 
-            <TouchableOpacity
-              disabled={isLoading}
-              style={[styles.primaryButton, isLoading && styles.primaryButtonDisabled]}
+            <OakButton
+              label={isLoading ? "Saving..." : "Complete Profile"}
+              variant="primary"
               onPress={handleComplete}
-            >
-              {isLoading ? (
-                <ActivityIndicator color="#ffffff" />
-              ) : (
-                <>
-                  <Text style={styles.primaryButtonText}>Complete Profile</Text>
-                  <Ionicons name="arrow-forward" color="#ffffff" size={18} />
-                </>
-              )}
-            </TouchableOpacity>
+              disabled={isLoading}
+              leftIcon={<PixelIcon name="check" pixelSize={2} />}
+            />
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -237,7 +240,7 @@ export default function SetUpProfile() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: "#f6f8fb",
+    backgroundColor: tokens.colors.surfaces.meadowDeep,
   },
   keyboardView: {
     flex: 1,
@@ -245,84 +248,62 @@ const styles = StyleSheet.create({
   scrollContent: {
     flexGrow: 1,
     justifyContent: "center",
-    paddingHorizontal: 24,
-    paddingVertical: 28,
+    paddingHorizontal: tokens.spacing.md + 4,
+    paddingVertical: tokens.spacing.lg,
   },
-  header: {
-    width: "100%",
-    maxWidth: 420,
-    alignSelf: "center",
-    marginBottom: 22,
-  },
-  brandMark: {
-    width: 58,
-    height: 58,
-    borderRadius: 8,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 18,
-    backgroundColor: "#0f766e",
-    boxShadow: "0px 10px 18px rgba(15, 118, 110, 0.2)",
-    elevation: 6,
-  },
-  brandMarkText: {
-    color: "#ffffff",
-    fontSize: 20,
-    fontWeight: "900",
-    lineHeight: 26,
-  },
-  kicker: {
-    color: "#0f766e",
-    fontSize: 13,
-    fontWeight: "800",
-    lineHeight: 18,
-    textTransform: "uppercase",
-  },
-  title: {
-    marginTop: 6,
-    color: "#172033",
-    fontSize: 34,
-    fontWeight: "900",
-    lineHeight: 40,
-  },
-  subtitle: {
-    maxWidth: 340,
-    marginTop: 8,
-    color: "#64748b",
-    fontSize: 16,
-    fontWeight: "600",
-    lineHeight: 24,
+  pressed: {
+    opacity: 0.82,
   },
   formCard: {
     width: "100%",
     maxWidth: 420,
     alignSelf: "center",
-    padding: 20,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "#dbe4ee",
-    backgroundColor: "#ffffff",
-    boxShadow: "0px 12px 24px rgba(16, 24, 40, 0.1)",
-    elevation: 6,
+    padding: tokens.spacing.lg,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    backgroundColor: tokens.colors.surfaces.cobbleBase,
+    gap: tokens.spacing.md,
+    ...tokens.elevation.raised1,
+  },
+  topTrim: {
+    height: 6,
+    backgroundColor: tokens.colors.surfaces.oakBase,
+    marginHorizontal: -tokens.spacing.lg,
+    marginTop: -tokens.spacing.lg,
+    borderBottomWidth: 2,
+    borderBottomColor: tokens.colors.hardware.pixelInk,
+  },
+  header: {
+    gap: 4,
+  },
+  title: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.sectionTitle.fontSize,
+    lineHeight: tokens.typography.roles.sectionTitle.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.onLight,
+  },
+  subtitle: {
+    fontFamily: tokens.typography.fonts.body,
+    color: tokens.colors.text.mutedOnLight,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
+    fontWeight: "600",
   },
   avatarWrap: {
     alignItems: "center",
-    marginBottom: 14,
   },
   profileImageButton: {
-    width: 112,
-    height: 112,
-    borderRadius: 56,
+    width: 96,
+    height: 96,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#ecfdf5",
-    borderWidth: 1.5,
-    borderColor: "#99f6e4",
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.semantic.gralatGold,
   },
   profileImage: {
     width: "100%",
     height: "100%",
-    borderRadius: 56,
   },
   avatarPlaceholder: {
     width: "100%",
@@ -330,76 +311,48 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  editBadge: {
-    position: "absolute",
-    right: 2,
-    bottom: 6,
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#0f766e",
-    borderWidth: 3,
-    borderColor: "#ffffff",
-  },
   photoActions: {
     flexDirection: "row",
-    gap: 10,
-    marginBottom: 18,
+    gap: tokens.spacing.sm,
   },
   photoButton: {
     flex: 1,
-    height: 44,
+    minHeight: 44,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "#ccfbf1",
-    backgroundColor: "#f0fdfa",
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    backgroundColor: tokens.colors.surfaces.cobbleLight,
   },
   photoButtonText: {
-    color: "#0f766e",
-    fontSize: 14,
-    fontWeight: "800",
-    lineHeight: 18,
+    fontFamily: tokens.typography.fonts.body,
+    color: tokens.colors.text.onLight,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
+    fontWeight: "700",
   },
   fields: {
-    gap: 10,
+    gap: tokens.spacing.sm + 2,
+  },
+  fieldGroup: {
+    gap: 4,
+  },
+  fieldLabel: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: 11,
+    fontWeight: "700",
+    color: tokens.colors.text.mutedOnLight,
   },
   input: {
-    height: 52,
-    backgroundColor: "#ffffff",
-    borderWidth: 1.5,
-    borderColor: "#e2e8f0",
-    borderRadius: 8,
-    paddingHorizontal: 16,
-    fontSize: 16,
-    color: "#172033",
-    boxShadow: "0px 1px 2px rgba(15, 23, 42, 0.05)",
-    elevation: 1,
-  },
-  primaryButton: {
-    height: 52,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    marginTop: 16,
-    borderRadius: 8,
-    backgroundColor: "#0f766e",
-    boxShadow: "0px 8px 16px rgba(15, 118, 110, 0.25)",
-    elevation: 5,
-  },
-  primaryButtonDisabled: {
-    opacity: 0.7,
-  },
-  primaryButtonText: {
-    color: "#ffffff",
-    fontSize: 16,
-    fontWeight: "800",
-    lineHeight: 20,
+    height: 48,
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    paddingHorizontal: tokens.spacing.sm + 4,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.body.fontSize,
+    fontWeight: "600",
+    color: tokens.colors.text.onDark,
   },
 });

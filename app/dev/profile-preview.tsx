@@ -84,7 +84,7 @@ export default function ProfilePreviewScreen() {
           <View style={styles.memberBadge}>
             <PixelGralat color="green" pixelSize={1} />
             <Text style={[styles.memberBadgeText, tokens.typography.crispPixelText]}>
-              Guild Pass
+              Member
             </Text>
           </View>
         </View>
@@ -149,7 +149,7 @@ export default function ProfilePreviewScreen() {
                   1
                 </Text>
               </View>
-              <Text style={styles.statLabel}>Characters</Text>
+              <Text style={styles.statLabel}>Profiles</Text>
             </View>
 
             <View style={styles.statDivider} />

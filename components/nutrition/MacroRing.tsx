@@ -1,7 +1,7 @@
-import { Ionicons } from "@expo/vector-icons";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 
-import { theme } from "../../src/theme/theme";
+import { tokens } from "../../src/theme/tokens";
+import { PixelIcon } from "../graal/PixelArt";
 
 interface MacroRingProps {
   size?: number;
@@ -14,9 +14,9 @@ interface MacroRingProps {
   onPress?: () => void;
 }
 
+const GAUGE_SEGMENTS = 16;
+
 export function MacroRing({
-  size = 212,
-  strokeWidth = 15,
   progress,
   headlineValue,
   headlineLabel,
@@ -25,185 +25,169 @@ export function MacroRing({
   onPress,
 }: MacroRingProps) {
   const clamped = Math.max(0, Math.min(1, progress));
-  const degrees = clamped * 360;
-  const rightDeg = Math.min(degrees, 180);
-  const leftDeg = Math.max(0, degrees - 180);
-  const radius = size / 2;
-
-  const activeColor = isGoalHit ? "#059669" : theme.colors.accentDark;
+  const filledCount = Math.round(clamped * GAUGE_SEGMENTS);
+  const pct = Math.round(clamped * 100);
 
   return (
-    <TouchableOpacity
-      activeOpacity={0.86}
+    <Pressable
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole={onPress ? "button" : undefined}
-      style={[styles.wrapper, { width: size + 24, height: size + 24 }]}
+      style={({ pressed }) => [
+        styles.plate,
+        isGoalHit && styles.plateHit,
+        pressed && styles.platePressed,
+        Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null,
+      ]}
     >
-      {/* Subtle ambient glow behind ring */}
-      <View
-        style={[
-          styles.ambientGlow,
-          {
-            width: size + 16,
-            height: size + 16,
-            borderRadius: (size + 16) / 2,
-          },
-        ]}
-      />
+      {/* Brass corner ticks */}
+      <View style={[styles.cornerTick, styles.tickTL]} accessibilityElementsHidden />
+      <View style={[styles.cornerTick, styles.tickTR]} accessibilityElementsHidden />
+      <View style={[styles.cornerTick, styles.tickBL]} accessibilityElementsHidden />
+      <View style={[styles.cornerTick, styles.tickBR]} accessibilityElementsHidden />
 
-      <View style={[styles.ringContainer, { width: size, height: size }]}>
-        {/* Base track circle */}
-        <View
-          style={[
-            styles.trackCircle,
-            {
-              width: size,
-              height: size,
-              borderRadius: radius,
-              borderWidth: strokeWidth,
-            },
-          ]}
-        />
-
-        {/* Right half arc (0° -> 180°) */}
-        <View
-          style={[
-            styles.halfClip,
-            {
-              right: 0,
-              width: radius,
-              height: size,
-            },
-          ]}
-        >
-          <View
-            style={[
-              styles.arcCircle,
-              {
-                width: size,
-                height: size,
-                borderRadius: radius,
-                borderWidth: strokeWidth,
-                left: -radius,
-                borderTopColor: activeColor,
-                borderRightColor: activeColor,
-                borderBottomColor: "transparent",
-                borderLeftColor: "transparent",
-                transform: [{ rotate: `${-135 + rightDeg}deg` }],
-              },
-            ]}
+      <View style={styles.topRow}>
+        <View style={styles.badgeCluster}>
+          <PixelIcon
+            name={isGoalHit ? "check" : "lantern"}
+            color={
+              isGoalHit
+                ? tokens.colors.semantic.gralatGreenLight
+                : tokens.colors.semantic.gralatGold
+            }
+            pixelSize={2}
           />
-        </View>
-
-        {/* Left half arc (180° -> 360°) */}
-        <View
-          style={[
-            styles.halfClip,
-            {
-              left: 0,
-              width: radius,
-              height: size,
-            },
-          ]}
-        >
-          <View
-            style={[
-              styles.arcCircle,
-              {
-                width: size,
-                height: size,
-                borderRadius: radius,
-                borderWidth: strokeWidth,
-                left: 0,
-                borderBottomColor: activeColor,
-                borderLeftColor: activeColor,
-                borderTopColor: "transparent",
-                borderRightColor: "transparent",
-                transform: [{ rotate: `${-135 + leftDeg}deg` }],
-              },
-            ]}
-          />
-        </View>
-
-        {/* Center interactive content */}
-        <View
-          style={[
-            styles.innerCircle,
-            {
-              width: size - strokeWidth * 2 - 4,
-              height: size - strokeWidth * 2 - 4,
-              borderRadius: (size - strokeWidth * 2 - 4) / 2,
-            },
-          ]}
-        >
-          <Ionicons
-            name={isGoalHit ? "checkmark-circle" : "restaurant-outline"}
-            size={20}
-            color={activeColor}
-          />
-          <Text style={styles.headlineValue}>{headlineValue}</Text>
-          <Text style={styles.headlineLabel}>{headlineLabel}</Text>
-          <Text style={styles.sublabel} numberOfLines={1}>
-            {sublabel}
+          <Text style={[styles.labelText, tokens.typography.crispPixelText]}>
+            {headlineLabel}
           </Text>
         </View>
+        <Text style={[styles.pctText, tokens.typography.crispPixelText]}>
+          {pct}%
+        </Text>
       </View>
-    </TouchableOpacity>
+
+      <Text style={[styles.headlineValue, tokens.typography.crispPixelText]}>
+        {headlineValue}
+      </Text>
+
+      {/* 16-segment pixel macro bar */}
+      <View style={styles.segTrack} accessibilityElementsHidden>
+        {Array.from({ length: GAUGE_SEGMENTS }).map((_, idx) => {
+          const filled = idx < filledCount;
+          return (
+            <View
+              key={idx}
+              style={[
+                styles.segCell,
+                filled && (isGoalHit ? styles.segCellHit : styles.segCellActive),
+              ]}
+            >
+              {filled ? <View style={styles.segShine} /> : null}
+            </View>
+          );
+        })}
+      </View>
+
+      <Text style={styles.sublabel} numberOfLines={1}>
+        {sublabel}
+      </Text>
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  wrapper: {
-    alignSelf: "center",
+  plate: {
+    width: "100%",
+    position: "relative",
+    backgroundColor: tokens.colors.surfaces.hudBase,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    padding: tokens.spacing.md,
+    gap: tokens.spacing.sm,
+    ...tokens.elevation.raised1,
+  },
+  plateHit: {
+    borderColor: tokens.colors.semantic.gralatGreen,
+  },
+  platePressed: {
+    opacity: 0.88,
+  },
+  cornerTick: {
+    position: "absolute",
+    width: 6,
+    height: 6,
+    borderColor: tokens.colors.semantic.gralatGold,
+  },
+  tickTL: { top: 4, left: 4, borderTopWidth: 2, borderLeftWidth: 2 },
+  tickTR: { top: 4, right: 4, borderTopWidth: 2, borderRightWidth: 2 },
+  tickBL: { bottom: 4, left: 4, borderBottomWidth: 2, borderLeftWidth: 2 },
+  tickBR: { bottom: 4, right: 4, borderBottomWidth: 2, borderRightWidth: 2 },
+  topRow: {
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
+    justifyContent: "space-between",
+    gap: tokens.spacing.sm,
   },
-  ambientGlow: {
-    position: "absolute",
-    backgroundColor: "rgba(20, 184, 166, 0.08)",
-  },
-  ringContainer: {
+  badgeCluster: {
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
+    gap: 6,
   },
-  trackCircle: {
-    position: "absolute",
-    borderColor: "#e2f1ee",
+  labelText: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: 10,
+    lineHeight: 12,
+    fontWeight: "700",
+    color: tokens.colors.text.mutedOnDark,
   },
-  halfClip: {
-    position: "absolute",
-    top: 0,
-    overflow: "hidden",
-  },
-  arcCircle: {
-    position: "absolute",
-    top: 0,
-  },
-  innerCircle: {
-    backgroundColor: theme.colors.surface,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 14,
-    gap: 3,
-    boxShadow: "0px 4px 18px rgba(15, 23, 42, 0.05)",
+  pctText: {
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: 10,
+    lineHeight: 12,
+    fontWeight: "700",
+    color: tokens.colors.text.gralatGold,
   },
   headlineValue: {
-    fontSize: 32,
-    fontWeight: "900",
-    color: theme.colors.textPrimary,
-    letterSpacing: -0.6,
-    lineHeight: 36,
-  },
-  headlineLabel: {
-    fontSize: 13,
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: 24,
+    lineHeight: 28,
     fontWeight: "700",
-    color: theme.colors.textSecondary,
+    color: tokens.colors.text.onDark,
+    ...tokens.typography.textShadows.onDark,
+  },
+  segTrack: {
+    flexDirection: "row",
+    gap: 2,
+    height: 12,
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    padding: 1,
+  },
+  segCell: {
+    flex: 1,
+    backgroundColor: tokens.colors.surfaces.hudRaised,
+    position: "relative",
+  },
+  segCellActive: {
+    backgroundColor: tokens.colors.semantic.gralatGreen,
+  },
+  segCellHit: {
+    backgroundColor: tokens.colors.semantic.gralatGold,
+  },
+  segShine: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 2,
+    backgroundColor: tokens.colors.text.onDark,
+    opacity: 0.45,
   },
   sublabel: {
-    marginTop: 2,
-    fontSize: 11,
-    fontWeight: "700",
-    color: theme.colors.accentDark,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.caption.fontSize,
+    fontWeight: "600",
+    color: tokens.colors.semantic.gralatGreenLight,
   },
 });

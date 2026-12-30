@@ -1,17 +1,18 @@
-import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useMemo, useState } from "react";
 import {
-  ActivityIndicator,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from "react-native";
+import { useReducedMotion } from "react-native-reanimated";
 
+import { OakButton } from "./graal/GraalControls";
+import { PixelIcon } from "./graal/PixelArt";
 import {
   ExerciseLibraryItem,
   filterExerciseLibrary,
@@ -20,7 +21,7 @@ import {
   SET_REP_PRESETS,
   SetRepPreset,
 } from "../src/data/exercises";
-import { theme } from "../src/theme/theme";
+import { tokens } from "../src/theme/tokens";
 
 export interface PickedExercisePayload {
   exercise_name: string;
@@ -50,6 +51,7 @@ export function ExercisePickerModal({
   onClose,
   onConfirm,
 }: ExercisePickerModalProps) {
+  const reducedMotion = useReducedMotion();
   const [query, setQuery] = useState("");
   const [muscleFilter, setMuscleFilter] = useState<MuscleGroup | "All">("All");
   const [selectedMap, setSelectedMap] = useState<Record<string, ExerciseLibraryItem>>({});
@@ -144,207 +146,264 @@ export function ExercisePickerModal({
   }
 
   const content = (
-      <View style={inline ? styles.inlineOverlay : styles.overlay}>
-        <Pressable style={styles.backdrop} onPress={onClose} />
-        <View style={styles.sheet}>
-          <View style={styles.handle} />
+    <View style={inline ? styles.inlineOverlay : styles.overlay}>
+      <Pressable style={styles.backdrop} onPress={onClose} />
+      <View style={styles.sheet}>
+        <View style={styles.topTrim} accessibilityElementsHidden />
 
-          <View style={styles.header}>
-            <View>
-              <Text style={styles.title}>{title}</Text>
-              <Text style={styles.subtitle}>
-                {mode === "multi"
-                  ? "Select one or more exercises"
-                  : "Choose a replacement"}
-              </Text>
-            </View>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn} activeOpacity={0.75}>
-              <Ionicons name="close" size={20} color={theme.colors.textSecondary} />
-            </TouchableOpacity>
+        <View style={styles.header}>
+          <View style={styles.headerCopy}>
+            <Text style={[styles.title, tokens.typography.crispPixelText]}>
+              {title}
+            </Text>
+            <Text style={styles.subtitle}>
+              {mode === "multi"
+                ? "Select one or more exercises"
+                : "Choose a replacement"}
+            </Text>
           </View>
-
-          {/* Search input */}
-          <View style={styles.searchRow}>
-            <Ionicons name="search" size={18} color="#64748b" />
-            <TextInput
-              style={styles.searchInput}
-              value={query}
-              onChangeText={setQuery}
-              placeholder="Search exercises..."
-              placeholderTextColor="#64748b"
-              autoCorrect={false}
-            />
-            {query.length > 0 ? (
-              <TouchableOpacity onPress={() => setQuery("")}>
-                <Ionicons name="close-circle" size={18} color="#94a3b8" />
-              </TouchableOpacity>
-            ) : null}
-          </View>
-
-          {/* Muscle group filter chips */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={styles.filterScroll}
-            contentContainerStyle={styles.filterContent}
+          <Pressable
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel="Close exercise library"
+            style={({ pressed }) => [
+              styles.closeBtn,
+              pressed && styles.pressedState,
+              Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null,
+            ]}
           >
-            {(["All", ...MUSCLE_GROUPS] as const).map((group) => {
-              const active = muscleFilter === group;
-              return (
-                <TouchableOpacity
-                  key={group}
-                  style={[styles.filterChip, active && styles.filterChipActive]}
-                  onPress={() => setMuscleFilter(group)}
-                  activeOpacity={0.78}
-                >
-                  <Text style={[styles.filterChipText, active && styles.filterChipTextActive]}>
-                    {group}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
+            <PixelIcon name="close" color={tokens.colors.text.onLight} pixelSize={2} />
+          </Pressable>
+        </View>
 
-          {/* Optional Set/Rep Preset override for batch add */}
-          {mode === "multi" ? (
-            <View style={styles.presetSection}>
-              <Text style={styles.presetLabel}>Sets × Reps:</Text>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.presetScroll}
-              >
-                <TouchableOpacity
-                  style={[styles.presetPill, activePreset === null && styles.presetPillActive]}
-                  onPress={() => setActivePreset(null)}
-                >
-                  <Text
-                    style={[
-                      styles.presetPillText,
-                      activePreset === null && styles.presetPillTextActive,
-                    ]}
-                  >
-                    Smart default
-                  </Text>
-                </TouchableOpacity>
-                {SET_REP_PRESETS.map((preset) => {
-                  const isActive = activePreset?.label === preset.label;
-                  return (
-                    <TouchableOpacity
-                      key={preset.label}
-                      style={[styles.presetPill, isActive && styles.presetPillActive]}
-                      onPress={() => setActivePreset(preset)}
-                    >
-                      <Text
-                        style={[
-                          styles.presetPillText,
-                          isActive && styles.presetPillTextActive,
-                        ]}
-                      >
-                        {preset.label}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-            </View>
-          ) : null}
-
-          {/* Exercise List */}
-          <ScrollView
-            style={styles.list}
-            contentContainerStyle={styles.listContent}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-          >
-            {trimmedQuery.length >= 2 && !hasExactMatch ? (
-              <TouchableOpacity
-                style={styles.customAddRow}
-                onPress={handleSelectCustom}
-                activeOpacity={0.78}
-              >
-                <Ionicons name="add-circle-outline" size={20} color="#0f766e" />
-                <Text style={styles.customAddText}>
-                  Add &quot;{trimmedQuery}&quot;
-                </Text>
-              </TouchableOpacity>
-            ) : null}
-
-            {filtered.map((item) => {
-              const isSelected = Boolean(selectedMap[item.id]);
-              const alreadyInRoutine = existingSet.has(item.name.toLowerCase());
-              const displaySets = activePreset ? activePreset.sets : item.defaultSets;
-              const displayMin = activePreset ? activePreset.minReps : item.defaultMinReps;
-              const displayMax = activePreset ? activePreset.maxReps : item.defaultMaxReps;
-
-              return (
-                <TouchableOpacity
-                  key={item.id}
-                  style={[styles.exerciseRow, isSelected && styles.exerciseRowSelected]}
-                  onPress={() => handleSelectItem(item)}
-                  activeOpacity={0.75}
-                >
-                  <View style={styles.exerciseCopy}>
-                    <View style={styles.nameLine}>
-                      <Text style={styles.exerciseName} numberOfLines={1}>
-                        {item.name}
-                      </Text>
-                      {alreadyInRoutine ? (
-                        <View style={styles.inRoutineBadge}>
-                          <Text style={styles.inRoutineBadgeText}>Added</Text>
-                        </View>
-                      ) : null}
-                    </View>
-                    <Text style={styles.exerciseMeta}>
-                      {item.muscleGroup} · {item.equipment} · {displaySets} × {displayMin}–
-                      {displayMax}
-                    </Text>
-                  </View>
-
-                  {mode === "multi" ? (
-                    <View
-                      style={[
-                        styles.checkCircle,
-                        isSelected && styles.checkCircleSelected,
-                      ]}
-                    >
-                      {isSelected ? (
-                        <Ionicons name="checkmark" size={16} color="#ffffff" />
-                      ) : null}
-                    </View>
-                  ) : (
-                    <Ionicons name="chevron-forward" size={18} color="#64748b" />
-                  )}
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-
-          {mode === "multi" ? (
-            <View style={styles.footer}>
-              <TouchableOpacity
-                style={[
-                  styles.confirmBtn,
-                  (selectedList.length === 0 || isSubmitting) && styles.confirmBtnDisabled,
-                ]}
-                onPress={handleConfirmMulti}
-                disabled={selectedList.length === 0 || isSubmitting}
-                activeOpacity={0.82}
-              >
-                {isSubmitting ? (
-                  <ActivityIndicator size="small" color="#ffffff" />
-                ) : (
-                  <Text style={styles.confirmBtnText}>
-                    {selectedList.length === 0
-                      ? "Select exercises to add"
-                      : `Add ${selectedList.length} exercise${selectedList.length === 1 ? "" : "s"}`}
-                  </Text>
-                )}
-              </TouchableOpacity>
-            </View>
+        {/* Recessed Search Input */}
+        <View style={styles.searchRow}>
+          <PixelIcon name="search" color={tokens.colors.text.mutedOnDark} pixelSize={2} />
+          <TextInput
+            style={[
+              styles.searchInput,
+              Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null,
+            ]}
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Search exercises..."
+            placeholderTextColor={tokens.colors.text.mutedOnDark}
+            autoCorrect={false}
+          />
+          {query.length > 0 ? (
+            <Pressable
+              onPress={() => setQuery("")}
+              accessibilityRole="button"
+              accessibilityLabel="Clear search"
+              style={styles.clearSearchBtn}
+            >
+              <PixelIcon name="close" color={tokens.colors.text.mutedOnDark} pixelSize={1} />
+            </Pressable>
           ) : null}
         </View>
+
+        {/* Muscle group filter chips */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.filterScroll}
+          contentContainerStyle={styles.filterContent}
+        >
+          {(["All", ...MUSCLE_GROUPS] as const).map((group) => {
+            const active = muscleFilter === group;
+            return (
+              <Pressable
+                key={group}
+                style={({ pressed }) => [
+                  styles.filterChip,
+                  active && styles.filterChipActive,
+                  pressed && styles.pressedState,
+                  Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null,
+                ]}
+                onPress={() => setMuscleFilter(group)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+              >
+                <Text
+                  style={[
+                    styles.filterChipText,
+                    tokens.typography.crispPixelText,
+                    active && styles.filterChipTextActive,
+                  ]}
+                >
+                  {group}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+
+        {/* Optional Set/Rep Preset override for batch add */}
+        {mode === "multi" ? (
+          <View style={styles.presetSection}>
+            <Text style={styles.presetLabel}>Sets × Reps:</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.presetScroll}
+            >
+              <Pressable
+                style={({ pressed }) => [
+                  styles.presetPill,
+                  activePreset === null && styles.presetPillActive,
+                  pressed && styles.pressedState,
+                ]}
+                onPress={() => setActivePreset(null)}
+                accessibilityRole="button"
+              >
+                <Text
+                  style={[
+                    styles.presetPillText,
+                    activePreset === null && styles.presetPillTextActive,
+                  ]}
+                >
+                  Smart default
+                </Text>
+              </Pressable>
+              {SET_REP_PRESETS.map((preset) => {
+                const isActive = activePreset?.label === preset.label;
+                return (
+                  <Pressable
+                    key={preset.label}
+                    style={({ pressed }) => [
+                      styles.presetPill,
+                      isActive && styles.presetPillActive,
+                      pressed && styles.pressedState,
+                    ]}
+                    onPress={() => setActivePreset(preset)}
+                    accessibilityRole="button"
+                  >
+                    <Text
+                      style={[
+                        styles.presetPillText,
+                        isActive && styles.presetPillTextActive,
+                      ]}
+                    >
+                      {preset.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+        ) : null}
+
+        {/* Exercise List */}
+        <ScrollView
+          style={styles.list}
+          contentContainerStyle={styles.listContent}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          {trimmedQuery.length >= 2 && !hasExactMatch ? (
+            <Pressable
+              style={({ pressed }) => [
+                styles.customAddRow,
+                pressed && styles.pressedState,
+              ]}
+              onPress={handleSelectCustom}
+              accessibilityRole="button"
+            >
+              <PixelIcon name="plus" color={tokens.colors.surfaces.meadowDeep} pixelSize={2} />
+              <Text style={styles.customAddText}>Add &quot;{trimmedQuery}&quot;</Text>
+            </Pressable>
+          ) : null}
+
+          {filtered.map((item) => {
+            const isSelected = Boolean(selectedMap[item.id]);
+            const alreadyInRoutine = existingSet.has(item.name.toLowerCase());
+            const displaySets = activePreset ? activePreset.sets : item.defaultSets;
+            const displayMin = activePreset ? activePreset.minReps : item.defaultMinReps;
+            const displayMax = activePreset ? activePreset.maxReps : item.defaultMaxReps;
+
+            return (
+              <Pressable
+                key={item.id}
+                style={({ pressed }) => [
+                  styles.exerciseRow,
+                  isSelected && styles.exerciseRowSelected,
+                  pressed && styles.pressedState,
+                  Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null,
+                ]}
+                onPress={() => handleSelectItem(item)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: isSelected }}
+              >
+                <View style={styles.exerciseCopy}>
+                  <View style={styles.nameLine}>
+                    <Text style={styles.exerciseName} numberOfLines={1}>
+                      {item.name}
+                    </Text>
+                    {alreadyInRoutine ? (
+                      <View style={styles.inRoutineBadge}>
+                        <Text
+                          style={[
+                            styles.inRoutineBadgeText,
+                            tokens.typography.crispPixelText,
+                          ]}
+                        >
+                          Added
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
+                  <Text style={styles.exerciseMeta}>
+                    {item.muscleGroup} / {item.equipment} — {displaySets} × {displayMin}–
+                    {displayMax}
+                  </Text>
+                </View>
+
+                {mode === "multi" ? (
+                  <View
+                    style={[
+                      styles.checkBox,
+                      isSelected && styles.checkBoxSelected,
+                    ]}
+                  >
+                    {isSelected ? (
+                      <PixelIcon
+                        name="check"
+                        color={tokens.colors.text.onDark}
+                        pixelSize={1}
+                      />
+                    ) : null}
+                  </View>
+                ) : (
+                  <PixelIcon
+                    name="chevron"
+                    color={tokens.colors.text.mutedOnLight}
+                    pixelSize={2}
+                  />
+                )}
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+
+        {mode === "multi" ? (
+          <View style={styles.footer}>
+            <OakButton
+              label={
+                isSubmitting
+                  ? "Adding..."
+                  : selectedList.length === 0
+                    ? "Select exercises to add"
+                    : `Add ${selectedList.length} exercise${selectedList.length === 1 ? "" : "s"}`
+              }
+              variant="primary"
+              onPress={handleConfirmMulti}
+              disabled={selectedList.length === 0 || isSubmitting}
+              style={styles.confirmBtn}
+            />
+          </View>
+        ) : null}
       </View>
+    </View>
   );
 
   if (inline) {
@@ -352,7 +411,12 @@ export function ExercisePickerModal({
   }
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType={reducedMotion ? "none" : "fade"}
+      onRequestClose={onClose}
+    >
       {content}
     </Modal>
   );
@@ -378,166 +442,190 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     left: 0,
-    backgroundColor: "rgba(15, 23, 42, 0.5)",
+    backgroundColor: tokens.colors.surfaces.modalScrim,
   },
   sheet: {
-    backgroundColor: theme.colors.surface,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingTop: 10,
-    paddingHorizontal: 16,
-    paddingBottom: 24,
-    height: "86%",
-    boxShadow: "0px -8px 24px rgba(15, 23, 42, 0.16)",
-    elevation: 12,
+    backgroundColor: tokens.colors.surfaces.cobbleBase,
+    borderTopWidth: tokens.borders.frameStandardWidth,
+    borderLeftWidth: tokens.borders.frameStandardWidth,
+    borderRightWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    paddingHorizontal: tokens.spacing.md,
+    paddingBottom: tokens.spacing.lg,
+    height: "88%",
   },
-  handle: {
-    alignSelf: "center",
-    width: 38,
+  topTrim: {
     height: 4,
-    borderRadius: 999,
-    backgroundColor: "#cbd5e1",
-    marginBottom: 12,
+    backgroundColor: tokens.colors.surfaces.oakBase,
+    marginHorizontal: -tokens.spacing.md,
+    marginBottom: tokens.spacing.sm + 2,
+    borderBottomWidth: 2,
+    borderBottomColor: tokens.colors.hardware.pixelInk,
   },
   header: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 12,
+    marginBottom: tokens.spacing.sm + 2,
+    gap: tokens.spacing.sm,
+  },
+  headerCopy: {
+    flex: 1,
   },
   title: {
-    fontSize: 18,
-    fontWeight: "800",
-    color: theme.colors.textPrimary,
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.cardTitle.fontSize,
+    lineHeight: tokens.typography.roles.cardTitle.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.onLight,
   },
   subtitle: {
-    fontSize: 12,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.caption.fontSize,
     fontWeight: "600",
-    color: theme.colors.textSecondary,
+    color: tokens.colors.text.mutedOnLight,
     marginTop: 2,
   },
   closeBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: theme.colors.surfaceMuted,
+    width: 44,
+    height: 44,
+    backgroundColor: tokens.colors.surfaces.cobbleLight,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
     alignItems: "center",
     justifyContent: "center",
+  },
+  pressedState: {
+    opacity: 0.82,
   },
   searchRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    height: 44,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: theme.colors.border,
-    backgroundColor: "#ffffff",
-    paddingHorizontal: 12,
-    marginBottom: 10,
+    gap: tokens.spacing.sm,
+    height: 48,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    paddingHorizontal: tokens.spacing.sm + 2,
+    marginBottom: tokens.spacing.sm + 2,
   },
   searchInput: {
     flex: 1,
-    fontSize: 14,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
     fontWeight: "600",
-    color: theme.colors.textPrimary,
+    color: tokens.colors.text.onDark,
+  },
+  clearSearchBtn: {
+    width: 32,
+    height: 32,
+    alignItems: "center",
+    justifyContent: "center",
   },
   filterScroll: {
     flexGrow: 0,
-    marginBottom: 10,
+    marginBottom: tokens.spacing.sm,
   },
   filterContent: {
     gap: 6,
     paddingRight: 8,
   },
   filterChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: theme.colors.surfaceMuted,
+    minHeight: 36,
+    paddingHorizontal: 10,
+    justifyContent: "center",
+    backgroundColor: tokens.colors.surfaces.cobbleLight,
+    borderWidth: tokens.borders.frameThinWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
   },
   filterChipActive: {
-    backgroundColor: theme.colors.accentDark,
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    borderColor: tokens.colors.semantic.gralatGold,
   },
   filterChipText: {
-    fontSize: 12,
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: 9,
+    lineHeight: 11,
     fontWeight: "700",
-    color: "#475569",
+    color: tokens.colors.text.onLight,
   },
   filterChipTextActive: {
-    color: "#ffffff",
+    color: tokens.colors.text.gralatGold,
   },
   presetSection: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    marginBottom: 10,
+    gap: tokens.spacing.sm,
+    marginBottom: tokens.spacing.sm,
   },
   presetLabel: {
-    fontSize: 12,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.caption.fontSize,
     fontWeight: "700",
-    color: "#475569",
+    color: tokens.colors.text.mutedOnLight,
   },
   presetScroll: {
     gap: 6,
   },
   presetPill: {
+    minHeight: 32,
     paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-    backgroundColor: "#f1f5f9",
+    justifyContent: "center",
+    backgroundColor: tokens.colors.surfaces.cobbleLight,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: tokens.colors.surfaces.oakDark,
   },
   presetPillActive: {
-    backgroundColor: theme.colors.surfaceTint,
-    borderColor: theme.colors.accentDark,
+    backgroundColor: tokens.colors.surfaces.meadowDeep,
+    borderColor: tokens.colors.hardware.pixelInk,
   },
   presetPillText: {
+    fontFamily: tokens.typography.fonts.body,
     fontSize: 11,
     fontWeight: "700",
-    color: "#475569",
+    color: tokens.colors.text.onLight,
   },
   presetPillTextActive: {
-    color: theme.colors.accentDark,
+    color: tokens.colors.text.onDark,
   },
   list: {
     flex: 1,
   },
   listContent: {
-    gap: 8,
-    paddingBottom: 16,
+    gap: tokens.spacing.sm,
+    paddingBottom: tokens.spacing.md,
   },
   customAddRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    padding: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderStyle: "dashed",
-    borderColor: "#0f766e",
-    backgroundColor: theme.colors.surfaceTint,
+    gap: tokens.spacing.sm,
+    padding: tokens.spacing.sm + 4,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.surfaces.meadowDeep,
+    backgroundColor: tokens.colors.surfaces.cobbleLight,
+    minHeight: 48,
   },
   customAddText: {
-    fontSize: 13,
-    fontWeight: "800",
-    color: "#0f766e",
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
+    fontWeight: "700",
+    color: tokens.colors.surfaces.meadowDeep,
   },
   exerciseRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: 12,
-    padding: 12,
-    borderRadius: 12,
-    backgroundColor: theme.colors.surfaceMuted,
-    borderWidth: 1.5,
-    borderColor: "transparent",
+    gap: tokens.spacing.sm + 2,
+    padding: tokens.spacing.sm + 2,
+    backgroundColor: tokens.colors.surfaces.cobbleLight,
+    borderWidth: tokens.borders.frameThinWidth,
+    borderColor: tokens.colors.surfaces.oakDark,
+    minHeight: 54,
   },
   exerciseRowSelected: {
-    backgroundColor: theme.colors.surfaceTint,
-    borderColor: theme.colors.accentDark,
+    backgroundColor: tokens.colors.surfaces.oakLight,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
   },
   exerciseCopy: {
     flex: 1,
@@ -549,58 +637,50 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   exerciseName: {
-    fontSize: 14,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
     fontWeight: "700",
-    color: theme.colors.textPrimary,
+    color: tokens.colors.text.onLight,
     flexShrink: 1,
   },
   inRoutineBadge: {
-    paddingHorizontal: 6,
+    paddingHorizontal: 5,
     paddingVertical: 2,
-    borderRadius: 6,
-    backgroundColor: "#e2e8f0",
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    borderWidth: 1,
+    borderColor: tokens.colors.semantic.gralatGold,
   },
   inRoutineBadgeText: {
-    fontSize: 10,
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: 8,
+    lineHeight: 10,
     fontWeight: "700",
-    color: "#475569",
+    color: tokens.colors.text.gralatGold,
   },
   exerciseMeta: {
-    fontSize: 12,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.caption.fontSize,
     fontWeight: "600",
-    color: "#475569",
+    color: tokens.colors.text.mutedOnLight,
   },
-  checkCircle: {
+  checkBox: {
     width: 24,
     height: 24,
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: "#94a3b8",
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    backgroundColor: tokens.colors.surfaces.cobbleBase,
     alignItems: "center",
     justifyContent: "center",
   },
-  checkCircleSelected: {
-    backgroundColor: theme.colors.accentDark,
-    borderColor: theme.colors.accentDark,
+  checkBoxSelected: {
+    backgroundColor: tokens.colors.surfaces.meadowBase,
   },
   footer: {
-    paddingTop: 10,
-    borderTopWidth: 1,
-    borderTopColor: theme.colors.border,
+    paddingTop: tokens.spacing.sm + 2,
+    borderTopWidth: tokens.borders.frameStandardWidth,
+    borderTopColor: tokens.colors.surfaces.oakDark,
   },
   confirmBtn: {
-    height: 48,
-    borderRadius: 12,
-    backgroundColor: theme.colors.accentDark,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  confirmBtnDisabled: {
-    opacity: 0.45,
-  },
-  confirmBtnText: {
-    fontSize: 15,
-    fontWeight: "800",
-    color: "#ffffff",
+    width: "100%",
   },
 });

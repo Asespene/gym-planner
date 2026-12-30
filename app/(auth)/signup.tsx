@@ -1,13 +1,24 @@
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { ActivityIndicator, Alert, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import {
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { OakButton } from "../../components/graal/GraalControls";
+import { PixelGralat } from "../../components/graal/PixelArt";
 import { useAuth } from "../../src/context/AuthContext";
+import { tokens } from "../../src/theme/tokens";
 
 export default function SignUp() {
   const router = useRouter();
-  
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -15,8 +26,6 @@ export default function SignUp() {
   const [isLoading, setIsLoading] = useState(false);
 
   const { signUp } = useAuth();
-
-  
 
   const showAlert = (title: string, message: string) => {
     if (Platform.OS === "web") {
@@ -34,7 +43,7 @@ export default function SignUp() {
     }
 
     if (password.length < 6) {
-      showAlert("Error","Password must be at least 6 characters!");
+      showAlert("Error", "Password must be at least 6 characters!");
       return;
     }
 
@@ -57,73 +66,109 @@ export default function SignUp() {
     } finally {
       setIsLoading(false);
     }
-
-
   };
 
   return (
     <SafeAreaView edges={["top", "bottom"]} style={styles.safeArea}>
-      <View style={styles.container}>
-        <View style={styles.brandMark}>
-          <Text style={styles.brandMarkText}>GP</Text>
+      <KeyboardAvoidingView
+        style={styles.keyboardView}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
+        <View style={styles.container}>
+          <View style={styles.charterCard}>
+            <View style={styles.topTrim} accessibilityElementsHidden />
+            <View style={[styles.cornerPin, styles.pinTL]} accessibilityElementsHidden />
+            <View style={[styles.cornerPin, styles.pinTR]} accessibilityElementsHidden />
+            <View style={[styles.cornerPin, styles.pinBL]} accessibilityElementsHidden />
+            <View style={[styles.cornerPin, styles.pinBR]} accessibilityElementsHidden />
+
+            <View style={styles.brandRow}>
+              <View style={styles.brandMark}>
+                <PixelGralat color="blue" pixelSize={2} />
+              </View>
+              <View style={styles.brandCopy}>
+                <Text style={[styles.title, tokens.typography.crispPixelText]}>
+                  CREATE ACCOUNT
+                </Text>
+                <Text style={styles.subtitle}>
+                  Track workouts, PRs, and nutrition.
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.fields}>
+              <View style={styles.fieldGroup}>
+                <Text style={styles.fieldLabel}>Email</Text>
+                <TextInput
+                  style={[
+                    styles.input,
+                    Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null,
+                  ]}
+                  placeholder="Email address"
+                  placeholderTextColor={tokens.colors.text.mutedOnDark}
+                  keyboardType="email-address"
+                  autoComplete="email"
+                  autoCapitalize="none"
+                  value={email}
+                  onChangeText={setEmail}
+                />
+              </View>
+
+              <View style={styles.fieldGroup}>
+                <Text style={styles.fieldLabel}>Password</Text>
+                <TextInput
+                  style={[
+                    styles.input,
+                    Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null,
+                  ]}
+                  placeholder="Password (6+ chars)"
+                  placeholderTextColor={tokens.colors.text.mutedOnDark}
+                  autoComplete="new-password"
+                  autoCapitalize="none"
+                  secureTextEntry
+                  value={password}
+                  onChangeText={setPassword}
+                />
+              </View>
+
+              <View style={styles.fieldGroup}>
+                <Text style={styles.fieldLabel}>Confirm password</Text>
+                <TextInput
+                  style={[
+                    styles.input,
+                    Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null,
+                  ]}
+                  placeholder="Confirm password"
+                  placeholderTextColor={tokens.colors.text.mutedOnDark}
+                  autoComplete="new-password"
+                  autoCapitalize="none"
+                  secureTextEntry
+                  value={confirmPassword}
+                  onChangeText={setConfirmPassword}
+                />
+              </View>
+            </View>
+
+            <OakButton
+              label={isLoading ? "Creating..." : "Sign Up"}
+              variant="primary"
+              onPress={handleSignUp}
+              disabled={isLoading}
+            />
+
+            <Pressable
+              style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
+              onPress={() => router.push("/(auth)/login")}
+              accessibilityRole="button"
+            >
+              <Text style={styles.secondaryButtonText}>
+                Already have an account?{" "}
+                <Text style={styles.linkText}>Log In</Text>
+              </Text>
+            </Pressable>
+          </View>
         </View>
-
-        <View style={styles.copy}>
-          <Text style={styles.kicker}>Gym Planner</Text>
-          <Text style={styles.title}>Create Account</Text>
-          <Text style={styles.subtitle}>
-            Track workouts, PRs, and nutrition in one place.
-          </Text>
-
-          <TextInput
-            style={styles.input}
-            placeholder="Email address"
-            placeholderTextColor="#94a3b8"
-            keyboardType="email-address"
-            autoComplete="email"
-            autoCapitalize="none"
-            value={email}
-            onChangeText={setEmail}
-          />
-
-          <TextInput
-            style={styles.input}
-            placeholder="Password"
-            placeholderTextColor="#94a3b8"
-            autoComplete="new-password"
-            autoCapitalize="none"
-            secureTextEntry
-            value={password}
-            onChangeText={setPassword}
-          />
-
-          <TextInput
-            style={styles.input}
-            placeholder="Confirm password"
-            placeholderTextColor="#94a3b8"
-            autoComplete="new-password"
-            autoCapitalize="none"
-            secureTextEntry
-            value={confirmPassword}
-            onChangeText={setConfirmPassword}
-          />
-
-          <TouchableOpacity style={styles.primaryButton} onPress={handleSignUp}>
-            { isLoading ? <ActivityIndicator/> :
-                <Text style={styles.primaryButtonText}>Sign Up</Text>
-            }
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.secondaryButton}
-            onPress={() => router.push("/(auth)/login")}
-          >
-            <Text style={styles.secondaryButtonText}>
-              Already have an account? <Text style={styles.linkText}>Log In</Text>
-            </Text>
-          </TouchableOpacity>
-        </View>
-      </View>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -131,94 +176,116 @@ export default function SignUp() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: "#f6f8fb",
+    backgroundColor: tokens.colors.surfaces.meadowDeep,
+  },
+  keyboardView: {
+    flex: 1,
   },
   container: {
     flex: 1,
     justifyContent: "center",
-    paddingHorizontal: 24,
+    paddingHorizontal: tokens.spacing.md + 4,
+  },
+  charterCard: {
+    width: "100%",
+    maxWidth: 400,
+    alignSelf: "center",
+    position: "relative",
+    backgroundColor: tokens.colors.surfaces.cobbleBase,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    padding: tokens.spacing.lg,
+    gap: tokens.spacing.md,
+    ...tokens.elevation.raised1,
+  },
+  topTrim: {
+    height: 6,
+    backgroundColor: tokens.colors.surfaces.oakBase,
+    marginHorizontal: -tokens.spacing.lg,
+    marginTop: -tokens.spacing.lg,
+    borderBottomWidth: 2,
+    borderBottomColor: tokens.colors.hardware.pixelInk,
+  },
+  cornerPin: {
+    position: "absolute",
+    width: 6,
+    height: 6,
+    borderColor: tokens.colors.surfaces.oakDark,
+  },
+  pinTL: { top: 12, left: 6, borderTopWidth: 2, borderLeftWidth: 2 },
+  pinTR: { top: 12, right: 6, borderTopWidth: 2, borderRightWidth: 2 },
+  pinBL: { bottom: 6, left: 6, borderBottomWidth: 2, borderLeftWidth: 2 },
+  pinBR: { bottom: 6, right: 6, borderBottomWidth: 2, borderRightWidth: 2 },
+  brandRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: tokens.spacing.sm + 4,
   },
   brandMark: {
-    width: 78,
-    height: 78,
-    borderRadius: 8,
+    width: 52,
+    height: 52,
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.semantic.gralatGold,
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 22,
-    backgroundColor: "#0f766e",
-    boxShadow: "0px 12px 24px rgba(15, 118, 110, 0.22)",
-    elevation: 7,
   },
-  brandMarkText: {
-    color: "#ffffff",
-    fontSize: 26,
-    fontWeight: "900",
-    lineHeight: 32,
-  },
-  copy: {
-    gap: 8,
-  },
-  kicker: {
-    color: "#0f766e",
-    fontSize: 13,
-    fontWeight: "800",
-    lineHeight: 18,
-    textTransform: "uppercase",
+  brandCopy: {
+    flex: 1,
+    gap: 2,
   },
   title: {
-    color: "#172033",
-    fontSize: 34,
-    fontWeight: "900",
-    lineHeight: 40,
+    fontFamily: tokens.typography.fonts.display,
+    fontSize: tokens.typography.roles.cardTitle.fontSize,
+    lineHeight: tokens.typography.roles.cardTitle.lineHeight,
+    fontWeight: "700",
+    color: tokens.colors.text.onLight,
   },
   subtitle: {
-    maxWidth: 320,
-    color: "#64748b",
-    fontSize: 16,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
     fontWeight: "600",
-    lineHeight: 24,
-    marginBottom: 8,
+    color: tokens.colors.text.mutedOnLight,
+  },
+  fields: {
+    gap: tokens.spacing.sm + 2,
+  },
+  fieldGroup: {
+    gap: 4,
+  },
+  fieldLabel: {
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: 11,
+    fontWeight: "700",
+    color: tokens.colors.text.mutedOnLight,
   },
   input: {
-    height: 52,
-    backgroundColor: "#ffffff",
-    borderWidth: 1.5,
-    borderColor: "#e2e8f0",
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    fontSize: 16,
-    color: "#172033",
-    boxShadow: "0px 1px 2px rgba(15, 23, 42, 0.05)",
-    elevation: 1,
-  },
-  primaryButton: {
-    height: 52,
-    backgroundColor: "#0f766e",
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 8,
-    boxShadow: "0px 8px 16px rgba(15, 118, 110, 0.25)",
-    elevation: 5,
-  },
-  primaryButtonText: {
-    color: "#ffffff",
-    fontSize: 16,
-    fontWeight: "700",
+    height: 48,
+    backgroundColor: tokens.colors.surfaces.hudDeep,
+    borderWidth: tokens.borders.frameStandardWidth,
+    borderColor: tokens.colors.hardware.pixelInk,
+    paddingHorizontal: tokens.spacing.sm + 4,
+    fontFamily: tokens.typography.fonts.body,
+    fontSize: tokens.typography.roles.body.fontSize,
+    fontWeight: "600",
+    color: tokens.colors.text.onDark,
   },
   secondaryButton: {
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 12,
-    marginTop: 4,
+    minHeight: 44,
+  },
+  pressed: {
+    opacity: 0.82,
   },
   secondaryButtonText: {
-    color: "#64748b",
-    fontSize: 14,
+    fontFamily: tokens.typography.fonts.body,
+    color: tokens.colors.text.mutedOnLight,
+    fontSize: tokens.typography.roles.bodySmall.fontSize,
     fontWeight: "600",
   },
   linkText: {
-    color: "#0f766e",
-    fontWeight: "800",
+    color: tokens.colors.surfaces.meadowDeep,
+    fontWeight: "700",
   },
 });

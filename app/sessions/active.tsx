@@ -395,7 +395,7 @@ export default function ActiveSessionScreen() {
             }
           }
         } else {
-          throw new Error("A character ID is required to start a workout session.");
+          throw new Error("A profile ID is required to start a workout session.");
         }
 
         const resolvedRoutineId = activeSession.routine_id ?? routineId;
@@ -820,7 +820,7 @@ export default function ActiveSessionScreen() {
     if (!sessionId || !targetCharId) {
       showCrossPlatformAlert(
         "Unable to save workout",
-        "The active workout session or character is missing."
+        "The active workout session or profile is missing."
       );
       return;
     }

@@ -1,4 +1,3 @@
-import { Ionicons } from "@expo/vector-icons";
 import { type ReactNode, useMemo, useRef } from "react";
 import {
   Animated,
@@ -7,6 +6,8 @@ import {
   StyleSheet,
   View,
 } from "react-native";
+
+import { tokens } from "../src/theme/tokens";
 
 interface DraggableExerciseRowProps {
   index: number;
@@ -126,11 +127,11 @@ export function DraggableExerciseRow({
           style={[styles.dragHandle, disabled && styles.dragHandleDisabled]}
           accessibilityLabel="Drag to reorder exercise"
         >
-          <Ionicons
-            name="reorder-three-outline"
-            size={22}
-            color={isDragging ? "#0f766e" : "#94a3b8"}
-          />
+          <View style={styles.gripStack} accessibilityElementsHidden>
+            <View style={[styles.gripBar, isDragging && styles.gripBarActive]} />
+            <View style={[styles.gripBar, isDragging && styles.gripBarActive]} />
+            <View style={[styles.gripBar, isDragging && styles.gripBarActive]} />
+          </View>
         </View>
         <View style={styles.contentWrap}>{children}</View>
       </Animated.View>
@@ -151,32 +152,42 @@ const styles = StyleSheet.create({
   rowWrap: {
     flexDirection: "row",
     alignItems: "center",
-    borderRadius: 12,
   },
   rowDragging: {
-    backgroundColor: "#f0fdfa",
-    boxShadow: "0px 8px 20px rgba(15, 23, 42, 0.14)",
-    elevation: 6,
+    backgroundColor: tokens.colors.surfaces.cobbleLight,
+    borderWidth: tokens.borders.frameThinWidth,
+    borderColor: tokens.colors.semantic.gralatGold,
     opacity: 0.96,
   },
   dragHandle: {
     width: 30,
-    height: 44,
+    height: 48,
     alignItems: "center",
     justifyContent: "center",
-    marginRight: 2,
+    marginRight: 4,
     ...(Platform.OS === "web" ? ({ cursor: "grab", userSelect: "none" } as object) : {}),
   },
   dragHandleDisabled: {
     opacity: 0.35,
+  },
+  gripStack: {
+    gap: 3,
+    alignItems: "center",
+  },
+  gripBar: {
+    width: 14,
+    height: 2,
+    backgroundColor: tokens.colors.surfaces.oakDark,
+  },
+  gripBarActive: {
+    backgroundColor: tokens.colors.surfaces.meadowBase,
   },
   contentWrap: {
     flex: 1,
   },
   dropIndicator: {
     height: 3,
-    borderRadius: 999,
-    backgroundColor: "#0f766e",
+    backgroundColor: tokens.colors.semantic.gralatGreen,
     marginVertical: 2,
   },
 });

@@ -143,7 +143,7 @@ export default function WorkoutHistoryScreen() {
 
       async function loadHistory() {
         if (!characterId) {
-          setLoadError("A character ID is required to load workout history.");
+          setLoadError("A profile ID is required to load workout history.");
           setHistory([]);
           setIsLoading(false);
           return;
@@ -196,7 +196,7 @@ export default function WorkoutHistoryScreen() {
       {
         id: "history",
         label: "Log",
-        sub: `${runCount} run${runCount === 1 ? "" : "s"}`,
+        sub: `${runCount} log${runCount === 1 ? "" : "s"}`,
         icon: "sword",
         ribbonBg: tokens.colors.rarity.blueShade,
         ribbonLeft: tokens.colors.semantic.pondBlue,
@@ -285,10 +285,10 @@ export default function WorkoutHistoryScreen() {
       <Stack.Screen options={{ headerShown: false }} />
       <DossierBookShell
         title="WORKOUT LOG"
-        subtitle="Battle History"
+        subtitle="Past Workouts"
         activeBookmark="history"
         onBack={() => router.back()}
-        backAccessibilityLabel="Back to character dossier"
+        backAccessibilityLabel="Back to overview"
         bookmarks={bookmarks}
         ruledLineCount={28}
         rightStamp={

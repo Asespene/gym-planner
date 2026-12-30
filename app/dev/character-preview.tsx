@@ -223,7 +223,7 @@ export default function CharacterSheetPreviewScreen() {
 
   return (
     <DossierBookShell
-      title="DOSSIER"
+      title="OVERVIEW"
       subtitle="Anime MC"
       onBack={() => {}}
       backAccessibilityLabel="Back to home"
@@ -422,7 +422,7 @@ export default function CharacterSheetPreviewScreen() {
               <PixelIcon name="fist" pixelSize={1} />
               <Text style={[styles.inkStatNum, tokens.typography.crispPixelText]}>6</Text>
             </View>
-            <Text style={styles.inkStatLabel}>Runs</Text>
+            <Text style={styles.inkStatLabel}>Sessions</Text>
           </View>
 
           <View style={styles.ledgerVertDivider} />

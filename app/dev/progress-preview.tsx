@@ -244,10 +244,10 @@ export default function ProgressDossierPreviewScreen() {
   return (
     <DossierBookShell
       title="PROGRESS & PRS"
-      subtitle="Field Records"
+      subtitle="Personal Bests"
       activeBookmark="progress"
       onBack={() => {}}
-      backAccessibilityLabel="Back to character dossier"
+      backAccessibilityLabel="Back to overview"
       ruledLineCount={24}
       testID="preview-ready"
       rightStamp={
@@ -273,7 +273,7 @@ export default function ProgressDossierPreviewScreen() {
             </Text>
           </View>
           <Text style={styles.inkSummaryLabel} numberOfLines={1}>
-            Runs
+            Sessions
           </Text>
         </View>
 
